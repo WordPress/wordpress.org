@@ -1,0 +1,256 @@
+<?php
+/**
+ * Tests photo retraction.
+ *
+ * @package WordPressdotorg\Photo_Directory
+ */
+
+declare( strict_types = 1 );
+
+use PHPUnit\Framework\Attributes\Group;
+use WordPressdotorg\Photo_Directory\Flagged;
+use WordPressdotorg\Photo_Directory\Photo;
+use WordPressdotorg\Photo_Directory\Posts;
+use WordPressdotorg\Photo_Directory\Registrations;
+use WordPressdotorg\Photo_Directory\Rejection;
+use WordPressdotorg\Photo_Directory\Retraction;
+use WordPressdotorg\Photo_Directory\User;
+
+/**
+ * Tests for `Retraction`.
+ *
+ * @group photo-directory
+ */
+#[Group( 'photo-directory' )]
+class Retraction_Test extends WP_UnitTestCase {
+
+	/**
+	 * The contributor.
+	 *
+	 * @var int
+	 */
+	protected static $contributor;
+
+	/**
+	 * A moderator.
+	 *
+	 * @var int
+	 */
+	protected static $moderator;
+
+	/**
+	 * Creates shared fixtures.
+	 *
+	 * @param WP_UnitTest_Factory $factory Factory.
+	 * @return void
+	 */
+	public static function wpSetUpBeforeClass( $factory ): void {
+		self::$contributor = $factory->user->create( array( 'role' => 'contributor' ) );
+		self::$moderator   = $factory->user->create( array( 'role' => 'administrator' ) );
+	}
+
+	/**
+	 * Resets the mailer before each test.
+	 *
+	 * @return void
+	 */
+	public function set_up(): void {
+		parent::set_up();
+		reset_phpmailer_instance();
+	}
+
+	/**
+	 * Creates a photo post.
+	 *
+	 * @param string $status Post status.
+	 * @param string $hash   File hash.
+	 * @return int Post ID.
+	 */
+	protected function create_photo( string $status = 'pending', string $hash = '' ): int {
+		// Published photos would otherwise be reverted for lacking taxonomy terms.
+		remove_action( 'transition_post_status', array( Posts::class, 'require_taxonomies_before_publishing' ), 1 );
+
+		$post_id = self::factory()->post->create( array(
+			'post_type'    => Registrations::get_post_type(),
+			'post_status'  => $status,
+			'post_author'  => self::$contributor,
+			'post_content' => 'A red bird sitting on a snowy branch in the early morning light.',
+		) );
+
+		add_action( 'transition_post_status', array( Posts::class, 'require_taxonomies_before_publishing' ), 1, 3 );
+
+		update_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ), $hash ?: md5( (string) $post_id ) );
+		update_post_meta( $post_id, Registrations::get_meta_key( 'original_filename' ), "photo-{$post_id}.jpg" );
+
+		return $post_id;
+	}
+
+	/**
+	 * Stores a log of pending retractions at the given ages for the contributor.
+	 *
+	 * @param int[] $ages_in_seconds Ages of the retractions.
+	 * @return void
+	 */
+	protected function set_pending_retraction_ages( array $ages_in_seconds ): void {
+		$retractions = array();
+		foreach ( $ages_in_seconds as $i => $age ) {
+			$retractions[] = array(
+				'post_id' => 1000 + $i,
+				'time'    => time() - $age,
+			);
+		}
+		update_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, $retractions );
+	}
+
+	/**
+	 * A contributor retracting their own pending photo.
+	 *
+	 * @return void
+	 */
+	public function test_self_retraction_of_pending_photo(): void {
+		$hash    = md5( 'self-retraction' );
+		$post_id = $this->create_photo( 'pending', $hash );
+		wp_set_current_user( self::$contributor );
+
+		$this->assertTrue( Retraction::can_user_retract( $post_id ) );
+		$this->assertTrue( Retraction::retract( $post_id ) );
+
+		$this->assertTrue( Rejection::is_post_rejected( $post_id ) );
+		$this->assertSame( Retraction::REJECTION_REASON, Rejection::get_rejection_reason( $post_id ) );
+		$this->assertSame( 'pending', Retraction::get_retracted_from( $post_id ) );
+		$this->assertTrue( Retraction::is_self_retraction( $post_id ) );
+		$this->assertSame( '', get_post_meta( $post_id, 'rejected_by', true ), 'Contributor must not be recorded as the rejecting moderator.' );
+		$this->assertFalse( Photo::hash_exists( $hash ), 'Retracted pending photo must be resubmittable.' );
+		$this->assertSame( 1, Retraction::count_retractions( self::$contributor, 'pending' ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor, 'publish' ) );
+		$this->assertSame( 0, User::count_rejected_photos( self::$contributor ), 'Retractions must not count as rejections.' );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent(), 'No email is sent for self-retractions.' );
+	}
+
+	/**
+	 * A moderator retracting a published photo on the contributor's behalf.
+	 *
+	 * @return void
+	 */
+	public function test_moderator_retraction_of_published_photo(): void {
+		$hash    = md5( 'published-retraction' );
+		$post_id = $this->create_photo( 'publish', $hash );
+		wp_set_current_user( self::$moderator );
+
+		$this->assertTrue( Retraction::retract( $post_id, array( 'note' => 'Removed as discussed.' ) ) );
+
+		$this->assertSame( 'publish', Retraction::get_retracted_from( $post_id ) );
+		$this->assertFalse( Retraction::is_self_retraction( $post_id ) );
+		$this->assertSame( self::$moderator, (int) get_post_meta( $post_id, 'rejected_by', true ) );
+		$this->assertTrue( Photo::hash_exists( $hash ), 'Retracted published photo must remain blocked from resubmission.' );
+		$this->assertSame( 1, Retraction::count_retractions( self::$contributor, 'publish' ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor, 'pending' ) );
+
+		$email = tests_retrieve_phpmailer_instance()->get_sent();
+		$this->assertNotEmpty( $email );
+		$this->assertStringContainsString( 'removed at your request', $email->subject );
+		$this->assertStringContainsString( 'CC0', $email->body );
+		$this->assertStringContainsString( 'Removed as discussed.', $email->body );
+	}
+
+	/**
+	 * Retraction emails can be suppressed, e.g. for bulk retractions.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_email_can_be_suppressed(): void {
+		$post_id = $this->create_photo( 'pending' );
+		wp_set_current_user( self::$moderator );
+
+		$this->assertTrue( Retraction::retract( $post_id, array( 'send_email' => false ) ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * Only recent pending retractions count towards the limit.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_limit_uses_rolling_window(): void {
+		$period = Retraction::get_retraction_limit_period();
+
+		$this->set_pending_retraction_ages( array( HOUR_IN_SECONDS, DAY_IN_SECONDS, 2 * DAY_IN_SECONDS, 3 * DAY_IN_SECONDS, $period + HOUR_IN_SECONDS ) );
+		$this->assertSame( 4, Retraction::count_recent_retractions( self::$contributor ) );
+		$this->assertFalse( Retraction::has_reached_retraction_limit( self::$contributor ) );
+		$this->assertSame( 0, Retraction::get_next_retraction_time( self::$contributor ) );
+
+		$this->set_pending_retraction_ages( array( HOUR_IN_SECONDS, DAY_IN_SECONDS, 2 * DAY_IN_SECONDS, 3 * DAY_IN_SECONDS, 4 * DAY_IN_SECONDS ) );
+		$this->assertTrue( Retraction::has_reached_retraction_limit( self::$contributor ) );
+
+		// Retracting becomes possible once the oldest recent retraction ages out.
+		$this->assertEqualsWithDelta( time() - 4 * DAY_IN_SECONDS + $period, Retraction::get_next_retraction_time( self::$contributor ), 2 );
+	}
+
+	/**
+	 * Self-service retraction is refused in the expected cases.
+	 *
+	 * @return void
+	 */
+	public function test_can_user_retract_refusals(): void {
+		$post_id = $this->create_photo( 'pending' );
+
+		$this->assertSame( 'invalid', Retraction::can_user_retract( $post_id, self::$moderator )->get_error_code() );
+
+		$flagged_id = $this->create_photo( Flagged::get_post_status() );
+		$this->assertSame( 'not_pending', Retraction::can_user_retract( $flagged_id, self::$contributor )->get_error_code() );
+
+		$published_id = $this->create_photo( 'publish' );
+		$this->assertSame( 'not_pending', Retraction::can_user_retract( $published_id, self::$contributor )->get_error_code() );
+
+		$this->set_pending_retraction_ages( array_fill( 0, Retraction::MAX_RECENT_RETRACTIONS, HOUR_IN_SECONDS ) );
+		$this->assertSame( 'limit_reached', Retraction::can_user_retract( $post_id, self::$contributor )->get_error_code() );
+	}
+
+	/**
+	 * Retractions by moderators count towards the limit without being blocked by it.
+	 *
+	 * @return void
+	 */
+	public function test_moderator_retraction_counts_towards_limit_but_is_not_blocked(): void {
+		$this->set_pending_retraction_ages( array_fill( 0, Retraction::MAX_RECENT_RETRACTIONS, HOUR_IN_SECONDS ) );
+		$post_id = $this->create_photo( 'pending' );
+		wp_set_current_user( self::$moderator );
+
+		$this->assertTrue( Retraction::retract( $post_id ) );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS + 1, Retraction::count_recent_retractions( self::$contributor ) );
+	}
+
+	/**
+	 * Rejecting with a different reason is not a retraction.
+	 *
+	 * @return void
+	 */
+	public function test_other_rejections_are_not_retractions(): void {
+		$post_id = $this->create_photo( 'pending' );
+		wp_set_current_user( self::$moderator );
+
+		update_post_meta( $post_id, 'rejected_reason', 'faces' );
+		wp_update_post( array(
+			'ID'          => $post_id,
+			'post_status' => Rejection::get_post_status(),
+		) );
+
+		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor, 'pending' ) );
+		$this->assertSame( 1, User::count_rejected_photos( self::$contributor ) );
+	}
+
+	/**
+	 * Photos that are already rejected can't be retracted.
+	 *
+	 * @return void
+	 */
+	public function test_rejected_photo_is_not_retractable(): void {
+		$post_id = $this->create_photo( 'pending' );
+		wp_set_current_user( self::$moderator );
+		Retraction::retract( $post_id );
+
+		$this->assertWPError( Retraction::retract( $post_id ) );
+		$this->assertSame( 1, Retraction::count_retractions( self::$contributor, 'pending' ) );
+	}
+}

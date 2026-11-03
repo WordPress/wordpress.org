@@ -536,6 +536,11 @@ https://wordpress.org/photos/
 				return;
 			}
 
+			if ( Retraction::REJECTION_REASON === $rejection_reason ) {
+				Retraction::send_retraction_email( $post );
+				return;
+			}
+
 			$reason_explanation = Rejection::get_rejection_reasons( $rejection_reason, 'email' );
 			if ( $reason_explanation ) {
 				$rejection_message .= "\n" . $reason_explanation . "\n";
@@ -723,6 +728,11 @@ https://wordpress.org/photos/
 		$copyright = Photo::get_exif( $post->ID, 'copyright' );
 		if ( $copyright && ! preg_match( '/\bCC[\s-]?0\b|public domain/i', $copyright['copyright']['value'] ) ) {
 			$flags[ __( 'copyright notice in metadata', 'wporg-photos' ) ] = 'likely';
+		}
+
+		// Flag if user has retracted too many submissions recently.
+		if ( Retraction::has_reached_retraction_limit( $post->post_author ) ) {
+			$flags[ 'retraction limit reached' ] = 'likely';
 		}
 
 		$user = get_user_by( 'id', $post->post_author );

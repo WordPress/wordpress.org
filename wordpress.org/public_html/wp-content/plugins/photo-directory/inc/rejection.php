@@ -96,6 +96,10 @@ class Rejection {
 					'https://meta.trac.wordpress.org/newticket?component=Photo%20Directory'
 				),
 			],
+			Retraction::REJECTION_REASON => [
+				'label' => __( 'By user request: Removed at the request of the contributor', 'wporg-photos' ),
+				'email' => __( 'The photo was removed at your request.', 'wporg-photos' ),
+			],
 			'text'          => [
 				'label' => __( 'Text: Predominantly text', 'wporg-photos' ),
 				'email' => __( 'The photo was predominantly text. Please refrain from submitting photos where text is a significant element of the photo.', 'wporg-photos' ),
@@ -865,7 +869,9 @@ class Rejection {
 		$rejection_date = self::get_rejection_date( $post, 'Y-m-d H:i:s' );
 
 		if ( ! $rejection_user ) {
-			$rejection_user = __( 'unknown', 'wporg-photos' );
+			$rejection_user = Retraction::is_self_retraction( $post )
+				? __( 'contributor (self-retracted)', 'wporg-photos' )
+				: __( 'unknown', 'wporg-photos' );
 		}
 
 		if ( ! $rejection_date ) {
@@ -878,6 +884,11 @@ class Rejection {
 		echo '<br>';
 		/* translators: %s: Rejection date. */
 		printf( esc_html__( 'Rejected on: %s', 'wporg-photos' ), '<b>' . esc_html( $rejection_date ) . '</b>' );
+		if ( $retracted_from = Retraction::get_retracted_from( $post ) ) {
+			echo '<br>';
+			/* translators: %s: Status of the photo when it was retracted, e.g. "Awaiting moderation" or "Published". */
+			printf( esc_html__( 'Retracted while: %s', 'wporg-photos' ), '<b>' . esc_html( Retraction::get_retracted_from_label( $retracted_from ) ) . '</b>' );
+		}
 		echo '</div>';
 	}
 
@@ -1201,7 +1212,11 @@ JS;
 	public static function custom_rejection_columns( $column_name, $post_id ) {
 		switch ( $column_name ) {
 			case 'rejected_by':
-				echo wp_kses_post( self::get_rejection_user( $post_id, 'link' ) );
+				$rejection_user = self::get_rejection_user( $post_id, 'link' );
+				if ( ! $rejection_user && Retraction::is_self_retraction( $post_id ) ) {
+					$rejection_user = esc_html__( 'contributor (self-retracted)', 'wporg-photos' );
+				}
+				echo wp_kses_post( $rejection_user );
 				break;
 			case 'rejected_on':
 				echo esc_html( self::get_rejection_date( $post_id ) );
@@ -1268,8 +1283,10 @@ JS;
 	 * @param WP_Post $post Post object.
 	 */
 	public static function log_rejection( $post ) {
-		// Can only save rejecting user ID if one can be obtained.
-		if ( $current_user_id = get_current_user_id() ) {
+		// Can only save rejecting user ID if one can be obtained. A contributor
+		// retracting their own photo must not be recorded as its moderator.
+		$current_user_id = get_current_user_id();
+		if ( $current_user_id && $current_user_id !== (int) $post->post_author ) {
 			update_post_meta( $post->ID, 'rejected_by', $current_user_id );
 		}
 
@@ -1364,9 +1381,11 @@ JS;
 		ksort( $rejection_reasons );
 		$rejection_reasons_counts = self::count_rejections_per_reason();
 
-		// Omit submission errors since they aren't true rejections.
-		unset( $rejection_reasons['submission-error'] );
-		unset( $rejection_reasons_counts['submission-error'] );
+		// Omit submission errors and retractions since they aren't true rejections.
+		foreach ( [ 'submission-error', Retraction::REJECTION_REASON ] as $omitted_reason ) {
+			unset( $rejection_reasons[ $omitted_reason ] );
+			unset( $rejection_reasons_counts[ $omitted_reason ] );
+		}
 
 		echo '<table id="dashboard-photo-rejection-stats" class="wp-list-table widefat fixed striped table-view-list">';
 		echo '<thead><tr>';

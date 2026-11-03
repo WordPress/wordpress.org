@@ -227,6 +227,9 @@ class User {
 	/**
 	 * Returns a count of rejected photos for a user.
 	 *
+	 * Photos removed at the user's request are never counted, since they aren't
+	 * a reflection of the photo's suitability.
+	 *
 	 * @param int $user_id                    Optional. The user ID. If not defined,
 	 *                                        assumes global author. Default false.
 	 * @param bool $exclude_submission_errors Optional. Should photos rejected due
@@ -255,13 +258,24 @@ class User {
 			'posts_per_page' => -1,
 		];
 
+		$excluded_reasons = [ Retraction::REJECTION_REASON ];
 		if ( $exclude_submission_errors ) {
-			$args['meta_query'] = [
-				[
-					'key'      => 'rejected_reason',
-					'value'    => 'submission-error',
-					'compare'  => '!=',
-				],
+			$excluded_reasons[] = 'submission-error';
+		}
+
+		$args['meta_query'] = [
+			[
+				'key'      => 'rejected_reason',
+				'value'    => $excluded_reasons,
+				'compare'  => 'NOT IN',
+			],
+		];
+
+		if ( ! $exclude_submission_errors ) {
+			$args['meta_query']['relation'] = 'OR';
+			$args['meta_query'][] = [
+				'key'     => 'rejected_reason',
+				'compare' => 'NOT EXISTS',
 			];
 		}
 

@@ -157,6 +157,173 @@ class CLI extends \WP_CLI_Command {
 		}
 	}
 
+	/**
+	 * Retracts photos at the request of their contributor.
+	 *
+	 * Rejects the photos with the "By user request" reason, which irrevocably
+	 * deletes their image files. Photos that were awaiting moderation may be
+	 * submitted again in the future; published photos remain blocked from
+	 * resubmission. Unless --skip-email is used, the contributor is sent a
+	 * single email summarizing all of the retracted photos.
+	 *
+	 * Run with --user=<moderator> so the retractions are attributed to the
+	 * moderator performing them.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <user>
+	 * : The contributor, as a user ID, login, or email address.
+	 *
+	 * [<photo-id>...]
+	 * : IDs of the photos to retract. Required unless --all is used.
+	 *
+	 * [--all]
+	 * : Retract all of the contributor's published and pending photos.
+	 *
+	 * [--note=<note>]
+	 * : Message from the moderator to include in the email to the contributor.
+	 *
+	 * [--skip-email]
+	 * : Don't email the contributor.
+	 *
+	 * [--dry-run]
+	 * : Report what would be retracted without changing anything.
+	 *
+	 * [--yes]
+	 * : Skip the confirmation prompt.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     # Preview the retraction of all of a contributor's photos.
+	 *     $ wp photos retract someuser --all --dry-run --user=moderator
+	 *
+	 *     # Retract specific photos.
+	 *     $ wp photos retract someuser 1234 5678 --user=moderator
+	 *
+	 * @when after_wp_load
+	 */
+	public function retract( $args, $assoc_args ) {
+		$user       = ( new \WP_CLI\Fetchers\User() )->get_check( array_shift( $args ) );
+		$all        = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'all', false );
+		$dry_run    = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false );
+		$skip_email = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'skip-email', false );
+		$note       = (string) WP_CLI\Utils\get_flag_value( $assoc_args, 'note', '' );
+
+		if ( $all && $args ) {
+			WP_CLI::error( 'Specify either photo IDs or --all, not both.' );
+		}
+
+		if ( ! $all && ! $args ) {
+			WP_CLI::error( 'Specify the IDs of the photos to retract, or use --all.' );
+		}
+
+		if ( $all ) {
+			$post_ids = get_posts( [
+				'author'         => $user->ID,
+				'fields'         => 'ids',
+				'order'          => 'ASC',
+				'orderby'        => 'ID',
+				'post_status'    => array_merge( Photo::get_pending_post_statuses(), [ 'publish' ] ),
+				'post_type'      => Registrations::get_post_type(),
+				'posts_per_page' => -1,
+			] );
+		} else {
+			$post_ids = array_unique( array_map( 'intval', $args ) );
+		}
+
+		$photos = [];
+		foreach ( $post_ids as $post_id ) {
+			$post = get_post( $post_id );
+
+			if ( ! $post || Registrations::get_post_type() !== $post->post_type ) {
+				WP_CLI::warning( "Skipping {$post_id}: not a photo." );
+			} elseif ( (int) $post->post_author !== (int) $user->ID ) {
+				WP_CLI::warning( "Skipping {$post_id}: not submitted by {$user->user_login}." );
+			} elseif ( ! Retraction::is_retractable( $post ) ) {
+				WP_CLI::warning( "Skipping {$post_id}: photos with status '{$post->post_status}' cannot be retracted." );
+			} else {
+				$photos[] = $post;
+			}
+		}
+
+		if ( ! $photos ) {
+			WP_CLI::error( 'No photos to retract.' );
+		}
+
+		WP_CLI\Utils\format_items(
+			'table',
+			array_map( function ( $post ) {
+				return [
+					'ID'       => $post->ID,
+					'status'   => $post->post_status,
+					'date'     => get_the_date( 'Y-m-d', $post ),
+					'filename' => get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ),
+					'caption'  => wp_html_excerpt( html_entity_decode( $post->post_content, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 50, '...' ),
+				];
+			}, $photos ),
+			[ 'ID', 'status', 'date', 'filename', 'caption' ]
+		);
+
+		$published_count = count( array_filter( $photos, function ( $post ) {
+			return 'publish' === $post->post_status;
+		} ) );
+
+		WP_CLI::log( sprintf(
+			'%d photo(s) by %s (ID %d): %d published, %d awaiting moderation.',
+			count( $photos ),
+			$user->user_login,
+			$user->ID,
+			$published_count,
+			count( $photos ) - $published_count
+		) );
+		WP_CLI::log( 'Photos awaiting moderation will be resubmittable; published photos will remain blocked from resubmission.' );
+		WP_CLI::log( $skip_email ? 'The contributor will not be emailed.' : "A summary email will be sent to {$user->user_email}." );
+
+		if ( $dry_run ) {
+			WP_CLI::success( 'Dry run: no photos were retracted.' );
+			return;
+		}
+
+		if ( ! get_current_user_id() ) {
+			WP_CLI::warning( 'No acting user specified (use --user=<moderator>), so the retractions will not be attributed to anyone.' );
+		}
+
+		WP_CLI::confirm(
+			sprintf( 'Retract these %d photo(s)? Their image files will be IRREVOCABLY DELETED.', count( $photos ) ),
+			$assoc_args
+		);
+
+		$retracted = [];
+		foreach ( $photos as $post ) {
+			$result = Retraction::retract( $post, [
+				'note'       => $note,
+				'send_email' => false,
+			] );
+
+			if ( is_wp_error( $result ) ) {
+				WP_CLI::warning( "Failed to retract {$post->ID}: " . $result->get_error_message() );
+			} else {
+				WP_CLI::log( "Retracted {$post->ID}." );
+				$retracted[] = get_post( $post->ID );
+			}
+		}
+
+		if ( $retracted && ! $skip_email ) {
+			if ( Retraction::send_email( $user, $retracted, $note ) ) {
+				WP_CLI::log( "Emailed {$user->user_email}." );
+			} else {
+				WP_CLI::warning( "Failed to email {$user->user_email}." );
+			}
+		}
+
+		$failed_count = count( $photos ) - count( $retracted );
+		if ( $failed_count ) {
+			WP_CLI::error( sprintf( 'Retracted %d photo(s), but %d failed.', count( $retracted ), $failed_count ) );
+		}
+
+		WP_CLI::success( sprintf( 'Retracted %d photo(s).', count( $retracted ) ) );
+	}
+
 }
 
 WP_CLI::add_command( 'photos', 'WordPressdotorg\Photo_Directory\CLI' );

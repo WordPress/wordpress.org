@@ -26,6 +26,7 @@ require_once __DIR__ . '/inc/posts.php';
 require_once __DIR__ . '/inc/random.php';
 require_once __DIR__ . '/inc/registrations.php';
 require_once __DIR__ . '/inc/rejection.php';
+require_once __DIR__ . '/inc/retraction.php';
 require_once __DIR__ . '/inc/search.php';
 require_once __DIR__ . '/inc/settings.php';
 require_once __DIR__ . '/inc/tags.php';

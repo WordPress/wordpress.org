@@ -1,0 +1,866 @@
+<?php
+/**
+ * Photo retraction functionality.
+ *
+ * A retraction is the removal of a photo at the request of its contributor. It
+ * is handled as a rejection using a dedicated rejection reason. Contributors
+ * can retract their own submissions while they await moderation (subject to a
+ * rate limit), and moderators can retract pending or published photos on a
+ * contributor's behalf.
+ *
+ * @package WordPressdotorg\Photo_Directory
+ */
+
+namespace WordPressdotorg\Photo_Directory;
+
+class Retraction {
+
+	/**
+	 * The rejection reason used for retractions.
+	 *
+	 * @var string
+	 */
+	const REJECTION_REASON = 'user-request';
+
+	/**
+	 * Maximum number of pending submissions a user can have retracted within
+	 * the retraction limit period before self-service retraction is disabled.
+	 *
+	 * Retractions performed by moderators on the user's behalf count towards
+	 * this limit, but moderators are never prevented from performing them.
+	 *
+	 * @see `get_retraction_limit()` for the actual (filterable) value.
+	 * @var int
+	 */
+	const MAX_RECENT_RETRACTIONS = 5;
+
+	/**
+	 * The length of the rolling window, in seconds, used for the retraction limit.
+	 *
+	 * @see `get_retraction_limit_period()` for the actual (filterable) value.
+	 * @var int
+	 */
+	const RETRACTION_LIMIT_PERIOD = WEEK_IN_SECONDS;
+
+	/**
+	 * Post meta key for the state of the photo ('pending' or 'publish') when it was retracted.
+	 *
+	 * @var string
+	 */
+	const META_KEY_RETRACTED_FROM = 'retracted_from';
+
+	/**
+	 * Post meta key for the ID of the user who performed the retraction.
+	 *
+	 * @var string
+	 */
+	const META_KEY_RETRACTED_BY = 'retracted_by';
+
+	/**
+	 * User meta key for the log of the user's photos retracted while pending.
+	 *
+	 * @var string
+	 */
+	const USER_META_PENDING_RETRACTIONS = 'wporg_photos_pending_retractions';
+
+	/**
+	 * User meta key for the log of the user's photos retracted after being published.
+	 *
+	 * @var string
+	 */
+	const USER_META_PUBLISHED_RETRACTIONS = 'wporg_photos_published_retractions';
+
+	/**
+	 * Name of the form field submitting the ID of the photo to retract.
+	 *
+	 * @var string
+	 */
+	const FORM_ACTION = 'wporg_photos_retract';
+
+	/**
+	 * Query var for the ID of the photo whose retraction is to be confirmed.
+	 *
+	 * @var string
+	 */
+	const QUERY_VAR_CONFIRM = 'retract';
+
+	/**
+	 * Query var for the result of a retraction request.
+	 *
+	 * @var string
+	 */
+	const QUERY_VAR_RESULT = 'retraction';
+
+	/**
+	 * HTML ID of the container for retraction notices on the submit page.
+	 *
+	 * @var string
+	 */
+	const NOTICE_ID = 'wporg-photos-retraction';
+
+	/**
+	 * Post statuses of photos being updated, as they were prior to the update.
+	 *
+	 * @var string[]
+	 */
+	protected static $status_before_update = [];
+
+	/**
+	 * Whether the email to the contributor about a retraction should be suppressed.
+	 *
+	 * @var bool
+	 */
+	protected static $suppress_email = false;
+
+	/**
+	 * Initializes component.
+	 */
+	public static function init() {
+		// Register post meta.
+		add_action( 'init',                         [ __CLASS__, 'register_meta' ] );
+		add_filter( 'is_protected_meta',            [ __CLASS__, 'is_protected_meta' ], 10, 2 );
+
+		// Record retractions, regardless of how they were initiated.
+		add_action( 'post_updated',                 [ __CLASS__, 'record_status_before_update' ], 4, 3 );
+		add_action( 'wporg_photos_reject_post',     [ __CLASS__, 'handle_rejection' ], 2 );
+
+		// Handle self-service retractions on the submit page.
+		add_action( 'template_redirect',            [ __CLASS__, 'handle_retraction_request' ] );
+		add_filter( 'wporg_photos_pre_upload_form', [ __CLASS__, 'output_retraction_notices' ], 5 );
+
+		// Alert moderators when a contributor has reached the retraction limit.
+		add_action( 'admin_notices',                [ __CLASS__, 'add_notice_if_author_at_retraction_limit' ] );
+	}
+
+	/**
+	 * Registers the post meta fields.
+	 */
+	public static function register_meta() {
+		$post_type = Registrations::get_post_type();
+
+		register_post_meta( $post_type, self::META_KEY_RETRACTED_FROM, [
+			'type'              => 'string',
+			'description'       => __( 'The state of the photo when it was retracted, either "pending" or "publish".', 'wporg-photos' ),
+			'single'            => true,
+			'sanitize_callback' => 'sanitize_key',
+			'auth_callback'     => [ Rejection::class, 'current_user_can_delete_photos' ],
+			'show_in_rest'      => false,
+		] );
+
+		register_post_meta( $post_type, self::META_KEY_RETRACTED_BY, [
+			'type'              => 'integer',
+			'description'       => __( 'The user who retracted the photo', 'wporg-photos' ),
+			'single'            => true,
+			'sanitize_callback' => 'absint',
+			'auth_callback'     => [ Rejection::class, 'current_user_can_delete_photos' ],
+			'show_in_rest'      => false,
+		] );
+	}
+
+	/**
+	 * Hides meta keys from the custom field dropdown.
+	 *
+	 * @param bool   $protected Is the meta key protected?
+	 * @param string $meta_key  The meta key.
+	 * @return bool True if meta key is protected, else false.
+	 */
+	public static function is_protected_meta( $protected, $meta_key ) {
+		return in_array( $meta_key, [ self::META_KEY_RETRACTED_FROM, self::META_KEY_RETRACTED_BY ], true ) ? true : $protected;
+	}
+
+	/**
+	 * Returns the maximum number of pending submissions a user can have
+	 * retracted within the retraction limit period.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return int
+	 */
+	public static function get_retraction_limit( $user_id ) {
+		return (int) apply_filters( 'wporg_photos_max_recent_retractions', self::MAX_RECENT_RETRACTIONS, $user_id );
+	}
+
+	/**
+	 * Returns the length of the rolling window, in seconds, used for the retraction limit.
+	 *
+	 * @return int
+	 */
+	public static function get_retraction_limit_period() {
+		return (int) apply_filters( 'wporg_photos_retraction_limit_period', self::RETRACTION_LIMIT_PERIOD );
+	}
+
+	/**
+	 * Returns the log of a user's retractions.
+	 *
+	 * @param int    $user_id The user ID.
+	 * @param string $type    Optional. The state of the photos when retracted. Either
+	 *                        'pending' or 'publish'. Default 'pending'.
+	 * @return array[] Array of retractions, each an associative array with the
+	 *                 keys 'post_id' and 'time' (a Unix timestamp).
+	 */
+	public static function get_retractions( $user_id, $type = 'pending' ) {
+		if ( ! $user_id ) {
+			return [];
+		}
+
+		$meta_key = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
+		$retractions = get_user_meta( $user_id, $meta_key, true );
+
+		return is_array( $retractions ) ? $retractions : [];
+	}
+
+	/**
+	 * Returns the lifetime count of a user's retractions.
+	 *
+	 * @param int    $user_id The user ID.
+	 * @param string $type    Optional. The state of the photos when retracted. Either
+	 *                        'pending' or 'publish'. Default 'pending'.
+	 * @return int
+	 */
+	public static function count_retractions( $user_id, $type = 'pending' ) {
+		return count( self::get_retractions( $user_id, $type ) );
+	}
+
+	/**
+	 * Returns the timestamps of a user's pending retractions that fall within
+	 * the retraction limit period, oldest first.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return int[]
+	 */
+	protected static function get_recent_retraction_times( $user_id ) {
+		$since = time() - self::get_retraction_limit_period();
+
+		$times = array_map(
+			function ( $retraction ) {
+				return (int) ( $retraction['time'] ?? 0 );
+			},
+			self::get_retractions( $user_id, 'pending' )
+		);
+
+		$times = array_values( array_filter( $times, function ( $time ) use ( $since ) {
+			return $time > $since;
+		} ) );
+		sort( $times );
+
+		return $times;
+	}
+
+	/**
+	 * Returns the number of a user's pending retractions within the retraction limit period.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return int
+	 */
+	public static function count_recent_retractions( $user_id ) {
+		return count( self::get_recent_retraction_times( $user_id ) );
+	}
+
+	/**
+	 * Determines if a user has reached the retraction limit.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return bool True if the user can no longer retract their own submissions, else false.
+	 */
+	public static function has_reached_retraction_limit( $user_id ) {
+		if ( ! $user_id ) {
+			return false;
+		}
+
+		return self::count_recent_retractions( $user_id ) >= self::get_retraction_limit( $user_id );
+	}
+
+	/**
+	 * Returns when a user at the retraction limit will be able to retract again.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return int Unix timestamp, or 0 if the user is not at the retraction limit.
+	 */
+	public static function get_next_retraction_time( $user_id ) {
+		$times = self::get_recent_retraction_times( $user_id );
+		$limit = self::get_retraction_limit( $user_id );
+
+		if ( count( $times ) < $limit ) {
+			return 0;
+		}
+
+		// Enough of the recent retractions must age out to drop below the limit.
+		return $times[ count( $times ) - $limit ] + self::get_retraction_limit_period();
+	}
+
+	/**
+	 * Determines if a photo is in a state that permits it to be retracted.
+	 *
+	 * @param int|WP_Post $post The post or post ID.
+	 * @return bool
+	 */
+	public static function is_retractable( $post ) {
+		$post = get_post( $post );
+
+		if ( ! $post || Registrations::get_post_type() !== $post->post_type ) {
+			return false;
+		}
+
+		$statuses = Photo::get_pending_post_statuses();
+		$statuses[] = 'publish';
+
+		return in_array( $post->post_status, $statuses, true );
+	}
+
+	/**
+	 * Determines if a user can retract one of their own photos.
+	 *
+	 * @param int|WP_Post $post    The post or post ID.
+	 * @param int         $user_id Optional. The user ID. Default current user.
+	 * @return true|\WP_Error True if the user can retract the photo, else an error
+	 *                        whose code is suitable for use as a retraction result.
+	 */
+	public static function can_user_retract( $post, $user_id = 0 ) {
+		$user_id = $user_id ?: get_current_user_id();
+		$post    = get_post( $post );
+
+		if (
+			! $user_id
+			|| ! $post
+			|| Registrations::get_post_type() !== $post->post_type
+			|| (int) $post->post_author !== (int) $user_id
+		) {
+			return new \WP_Error( 'invalid', __( 'That submission could not be found.', 'wporg-photos' ) );
+		}
+
+		// Flagged photos also count as pending, but are under review by admins
+		// and must not be removable by their contributor.
+		if ( 'pending' !== $post->post_status ) {
+			return new \WP_Error( 'not_pending', __( 'That submission can no longer be retracted.', 'wporg-photos' ) );
+		}
+
+		if ( self::has_reached_retraction_limit( $user_id ) ) {
+			return new \WP_Error( 'limit_reached', self::get_limit_reached_message( $user_id ) );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Retracts a photo.
+	 *
+	 * Does not check whether the current user is permitted to do so.
+	 *
+	 * @param int|WP_Post $post The post or post ID.
+	 * @param array       $args {
+	 *     Optional. Retraction arguments.
+	 *
+	 *     @type string $note       Note to include in the email to the contributor. Default ''.
+	 *     @type bool   $send_email Whether to email the contributor. The email is
+	 *                              never sent for retractions by the contributor
+	 *                              themselves. Default true.
+	 * }
+	 * @return true|\WP_Error True on success, else an error.
+	 */
+	public static function retract( $post, $args = [] ) {
+		$args = wp_parse_args( $args, [
+			'note'       => '',
+			'send_email' => true,
+		] );
+
+		$post = get_post( $post );
+
+		if ( ! self::is_retractable( $post ) ) {
+			return new \WP_Error( 'not_retractable', __( 'This photo cannot be retracted.', 'wporg-photos' ) );
+		}
+
+		update_post_meta( $post->ID, 'rejected_reason', self::REJECTION_REASON );
+		if ( $args['note'] ) {
+			update_post_meta( $post->ID, 'moderator_note_to_user', $args['note'] );
+		}
+
+		self::$suppress_email = ! $args['send_email'];
+
+		$result = wp_update_post( [
+			'ID'          => $post->ID,
+			'post_status' => Rejection::get_post_status(),
+			// Preserve the submission date, which would otherwise be reset for pending posts.
+			'edit_date'   => true,
+		], true );
+
+		self::$suppress_email = false;
+
+		if ( ! is_wp_error( $result ) && ! Rejection::is_post_rejected( $post->ID ) ) {
+			$result = new \WP_Error( 'retraction_failed', __( 'The photo could not be retracted.', 'wporg-photos' ) );
+		}
+
+		if ( is_wp_error( $result ) ) {
+			delete_post_meta( $post->ID, 'rejected_reason' );
+			if ( $args['note'] ) {
+				delete_post_meta( $post->ID, 'moderator_note_to_user' );
+			}
+			return $result;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Records the post status of a photo prior to its update.
+	 *
+	 * @param int     $post_id     Post ID.
+	 * @param WP_Post $post_after  Post object following the update.
+	 * @param WP_Post $post_before Post object before the update.
+	 */
+	public static function record_status_before_update( $post_id, $post_after, $post_before ) {
+		if ( Registrations::get_post_type() === $post_before->post_type ) {
+			self::$status_before_update[ $post_id ] = $post_before->post_status;
+		}
+	}
+
+	/**
+	 * Records a rejection as a retraction if it was done for the retraction reason.
+	 *
+	 * @param WP_Post $post Post object.
+	 */
+	public static function handle_rejection( $post ) {
+		if ( self::REJECTION_REASON !== Rejection::get_rejection_reason( $post ) ) {
+			return;
+		}
+
+		$type = ( 'publish' === ( self::$status_before_update[ $post->ID ] ?? '' ) ) ? 'publish' : 'pending';
+
+		update_post_meta( $post->ID, self::META_KEY_RETRACTED_FROM, $type );
+
+		$current_user_id = get_current_user_id();
+		if ( $current_user_id ) {
+			update_post_meta( $post->ID, self::META_KEY_RETRACTED_BY, $current_user_id );
+		}
+
+		// Allow the photo to be submitted again by removing the hash used for duplicate detection.
+		if ( 'pending' === $type ) {
+			delete_post_meta( $post->ID, Registrations::get_meta_key( 'file_hash' ) );
+		}
+
+		self::log_retraction( $post, $type );
+	}
+
+	/**
+	 * Adds a retraction to the contributor's log of retractions.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @param string  $type The state of the photo when retracted. Either 'pending' or 'publish'.
+	 */
+	protected static function log_retraction( $post, $type ) {
+		$user_id = (int) $post->post_author;
+		if ( ! $user_id ) {
+			return;
+		}
+
+		$retractions = self::get_retractions( $user_id, $type );
+
+		if ( in_array( $post->ID, array_column( $retractions, 'post_id' ), true ) ) {
+			return;
+		}
+
+		$retractions[] = [
+			'post_id' => $post->ID,
+			'time'    => time(),
+		];
+
+		$meta_key = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
+		update_user_meta( $user_id, $meta_key, $retractions );
+	}
+
+	/**
+	 * Returns the state of a photo when it was retracted.
+	 *
+	 * @param int|WP_Post $post The post or post ID.
+	 * @return string Either 'pending' or 'publish', or an empty string if the photo was not retracted.
+	 */
+	public static function get_retracted_from( $post ) {
+		$post = get_post( $post );
+
+		if ( ! $post || ! Rejection::is_post_rejected( $post ) ) {
+			return '';
+		}
+
+		return (string) get_post_meta( $post->ID, self::META_KEY_RETRACTED_FROM, true );
+	}
+
+	/**
+	 * Returns a label for the state of a photo when it was retracted.
+	 *
+	 * @param string $retracted_from Either 'pending' or 'publish'.
+	 * @return string
+	 */
+	public static function get_retracted_from_label( $retracted_from ) {
+		return ( 'publish' === $retracted_from )
+			? __( 'Published', 'wporg-photos' )
+			: __( 'Awaiting moderation', 'wporg-photos' );
+	}
+
+	/**
+	 * Determines if a photo was retracted by its contributor.
+	 *
+	 * @param int|WP_Post $post The post or post ID.
+	 * @return bool
+	 */
+	public static function is_self_retraction( $post ) {
+		$post = get_post( $post );
+
+		if ( ! $post || ! self::get_retracted_from( $post ) ) {
+			return false;
+		}
+
+		return (int) get_post_meta( $post->ID, self::META_KEY_RETRACTED_BY, true ) === (int) $post->post_author;
+	}
+
+	/**
+	 * Returns the message explaining that a user has reached the retraction limit.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return string
+	 */
+	public static function get_limit_reached_message( $user_id ) {
+		$next_time = self::get_next_retraction_time( $user_id );
+
+		return sprintf(
+			/* translators: 1: Maximum number of retractions, 2: Number of days, 3: Date and time when retractions are next possible. */
+			__( 'You have reached the limit of %1$d retracted submissions within %2$d days. You will be able to retract submissions again after %3$s. Until then, please contact the moderators if you need a submission removed.', 'wporg-photos' ),
+			self::get_retraction_limit( $user_id ),
+			(int) round( self::get_retraction_limit_period() / DAY_IN_SECONDS ),
+			wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next_time )
+		);
+	}
+
+	/**
+	 * Returns the URL for the photo submission page.
+	 *
+	 * @return string
+	 */
+	protected static function get_submit_page_url() {
+		$page = get_page_by_path( Uploads::SUBMIT_PAGE_SLUG );
+
+		return $page ? get_permalink( $page ) : home_url( '/' . Uploads::SUBMIT_PAGE_SLUG . '/' );
+	}
+
+	/**
+	 * Returns markup for contacting the moderators.
+	 *
+	 * @return string
+	 */
+	protected static function get_contact_moderators_markup() {
+		return sprintf(
+			/* translators: 1: Email address for the moderators, 2: Link to the #photos channel in Making WordPress Slack. */
+			__( 'by email at %1$s or in the %2$s channel on Making WordPress Slack', 'wporg-photos' ),
+			sprintf( '<a href="mailto:%1$s">%1$s</a>', esc_attr( Moderation::WPORG_PHOTO_DIRECTORY_ADMIN_EMAIL ) ),
+			'<a href="https://make.wordpress.org/chat/">#photos</a>'
+		);
+	}
+
+	/**
+	 * Returns markup for a front-end notice.
+	 *
+	 * @param string $message Notice message. Can contain markup.
+	 * @param string $type    Notice type, one of 'tip', 'info', 'alert', or 'warning'.
+	 * @return string
+	 */
+	protected static function get_notice_markup( $message, $type ) {
+		return do_blocks(
+			sprintf(
+				'<!-- wp:wporg/notice {"type":"%1$s"} -->
+				<div class="wp-block-wporg-notice is-%1$s-notice">
+					<div class="wp-block-wporg-notice__icon"></div>
+					<div class="wp-block-wporg-notice__content">%2$s</div>
+				</div>
+				<!-- /wp:wporg/notice -->',
+				esc_attr( $type ),
+				$message
+			)
+		);
+	}
+
+	/**
+	 * Returns the content for the retraction cell of a row in the table of a
+	 * user's pending submissions.
+	 *
+	 * @param WP_Post $post    The photo post.
+	 * @param int     $user_id The user ID.
+	 * @return string
+	 */
+	public static function get_retract_link( $post, $user_id ) {
+		if ( true !== self::can_user_retract( $post, $user_id ) ) {
+			return '&mdash;<span class="screen-reader-text">' . esc_html__( 'Not available', 'wporg-photos' ) . '</span>';
+		}
+
+		return sprintf(
+			'<a href="%s">%s</a>',
+			esc_url( add_query_arg( self::QUERY_VAR_CONFIRM, $post->ID, self::get_submit_page_url() ) . '#' . self::NOTICE_ID ),
+			esc_html__( 'Retract', 'wporg-photos' )
+		);
+	}
+
+	/**
+	 * Returns guidance on retractions for display with a user's pending submissions.
+	 *
+	 * @param int $user_id The user ID.
+	 * @return string
+	 */
+	public static function get_pending_submissions_guidance( $user_id ) {
+		$output = '<p class="photo-retraction-guidance">' . sprintf(
+			/* translators: %s: Ways to contact the moderators. */
+			__( 'Submitted a photo by mistake? You can retract a submission while it awaits moderation. To change the description of a submission instead, please contact the moderators %s.', 'wporg-photos' ),
+			self::get_contact_moderators_markup()
+		) . "</p>\n";
+
+		if ( self::has_reached_retraction_limit( $user_id ) ) {
+			$output .= '<p class="photo-retraction-limit">' . esc_html( self::get_limit_reached_message( $user_id ) ) . "</p>\n";
+		}
+
+		return $output;
+	}
+
+	/**
+	 * Handles the submission of a retraction confirmation from the submit page.
+	 */
+	public static function handle_retraction_request() {
+		if ( empty( $_POST[ self::FORM_ACTION ] ) || ! is_page( Uploads::SUBMIT_PAGE_SLUG ) ) {
+			return;
+		}
+
+		$post_id = absint( $_POST[ self::FORM_ACTION ] );
+		$result  = 'invalid';
+
+		if (
+			is_user_logged_in()
+			&& wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['_wpnonce'] ?? '' ) ), self::FORM_ACTION . '-' . $post_id )
+		) {
+			$can_retract = self::can_user_retract( $post_id );
+
+			if ( is_wp_error( $can_retract ) ) {
+				$result = $can_retract->get_error_code();
+			} else {
+				$result = is_wp_error( self::retract( $post_id ) ) ? 'failed' : 'retracted';
+			}
+		}
+
+		wp_safe_redirect( add_query_arg( self::QUERY_VAR_RESULT, $result, self::get_submit_page_url() ) . '#' . self::NOTICE_ID );
+		exit;
+	}
+
+	/**
+	 * Outputs the result of a retraction request, or the confirmation form for one.
+	 *
+	 * @param string $content Content preceding the upload form.
+	 * @return string
+	 */
+	public static function output_retraction_notices( $content ) {
+		$user_id = get_current_user_id();
+		if ( ! $user_id ) {
+			return $content;
+		}
+
+		$result = isset( $_GET[ self::QUERY_VAR_RESULT ] ) ? sanitize_key( $_GET[ self::QUERY_VAR_RESULT ] ) : '';
+
+		if ( $result ) {
+			switch ( $result ) {
+				case 'retracted':
+					$message = esc_html__( 'Your submission has been retracted and the photo has been deleted.', 'wporg-photos' );
+					$type    = 'tip';
+					break;
+				case 'limit_reached':
+					$message = esc_html( self::get_limit_reached_message( $user_id ) );
+					$type    = 'alert';
+					break;
+				default:
+					$message = sprintf(
+						/* translators: %s: Ways to contact the moderators. */
+						__( 'That submission could not be retracted. If you need it removed, please contact the moderators %s.', 'wporg-photos' ),
+						self::get_contact_moderators_markup()
+					);
+					$type    = 'alert';
+			}
+
+			return $content . '<div id="' . esc_attr( self::NOTICE_ID ) . '">' . self::get_notice_markup( '<p>' . $message . '</p>', $type ) . "</div>\n";
+		}
+
+		$post_id = isset( $_GET[ self::QUERY_VAR_CONFIRM ] ) ? absint( $_GET[ self::QUERY_VAR_CONFIRM ] ) : 0;
+		if ( ! $post_id ) {
+			return $content;
+		}
+
+		$can_retract = self::can_user_retract( $post_id, $user_id );
+		if ( is_wp_error( $can_retract ) ) {
+			return $content . '<div id="' . esc_attr( self::NOTICE_ID ) . '">' . self::get_notice_markup( '<p>' . esc_html( $can_retract->get_error_message() ) . '</p>', 'alert' ) . "</div>\n";
+		}
+
+		$post = get_post( $post_id );
+
+		$message = '<p><strong>' . esc_html__( 'Retract this submission?', 'wporg-photos' ) . "</strong></p>\n";
+		$message .= '<ul>';
+		$message .= '<li>' . sprintf(
+			/* translators: %s: Original filename of the photo. */
+			esc_html__( 'File: %s', 'wporg-photos' ),
+			'<strong>' . esc_html( get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ) ?: __( '(unknown)', 'wporg-photos' ) ) . '</strong>'
+		) . '</li>';
+		$message .= '<li>' . sprintf(
+			/* translators: %s: Date the photo was submitted. */
+			esc_html__( 'Submitted: %s', 'wporg-photos' ),
+			esc_html( get_the_date( 'Y-m-d', $post ) )
+		) . '</li>';
+		$message .= '<li>' . sprintf(
+			/* translators: %s: Caption of the photo. */
+			esc_html__( 'Caption: %s', 'wporg-photos' ),
+			esc_html( get_the_content( null, false, $post ) ?: __( '(none provided)', 'wporg-photos' ) )
+		) . '</li>';
+		$message .= "</ul>\n";
+		$message .= '<p>' . esc_html__( 'Your submission will be withdrawn from moderation and the photo will be permanently deleted from our servers. This cannot be undone.', 'wporg-photos' ) . "</p>\n";
+		$message .= '<p>' . esc_html__( 'Retracting the photo will not prevent you from submitting it again in the future.', 'wporg-photos' ) . "</p>\n";
+		$message .= '<p>' . sprintf(
+			/* translators: %s: Ways to contact the moderators. */
+			__( 'If you only want to change the description of the photo, do not retract it. Instead, contact the moderators %s.', 'wporg-photos' ),
+			self::get_contact_moderators_markup()
+		) . "</p>\n";
+		$message .= sprintf(
+			'<form method="post" action="%1$s">%2$s<input type="hidden" name="%3$s" value="%4$d" />'
+			. '<button type="submit" class="wp-block-button__link wp-element-button">%5$s</button> <a href="%1$s">%6$s</a></form>' . "\n",
+			esc_url( self::get_submit_page_url() ),
+			wp_nonce_field( self::FORM_ACTION . '-' . $post->ID, '_wpnonce', false, false ),
+			esc_attr( self::FORM_ACTION ),
+			$post->ID,
+			esc_html__( 'Retract and delete photo', 'wporg-photos' ),
+			esc_html__( 'Cancel', 'wporg-photos' )
+		);
+
+		return $content . '<div id="' . esc_attr( self::NOTICE_ID ) . '">' . self::get_notice_markup( $message, 'warning' ) . "</div>\n";
+	}
+
+	/**
+	 * Outputs an admin notice when editing a photo if its contributor has
+	 * reached the retraction limit.
+	 */
+	public static function add_notice_if_author_at_retraction_limit() {
+		$screen    = get_current_screen();
+		$post_type = Registrations::get_post_type();
+
+		if ( ! $screen || 'post' !== $screen->base || $post_type !== $screen->post_type ) {
+			return;
+		}
+
+		$post = get_post();
+		if ( ! $post || Rejection::is_post_rejected( $post ) || 'trash' === $post->post_status ) {
+			return;
+		}
+
+		if ( ! self::has_reached_retraction_limit( $post->post_author ) ) {
+			return;
+		}
+
+		printf(
+			'<div class="notice notice-warning"><p>%s</p></div>' . "\n",
+			sprintf(
+				/* translators: 1: Maximum number of retractions, 2: Number of days, 3: Date and time when the contributor can next retract. */
+				esc_html__( 'This contributor has reached the retraction limit (%1$d retracted submissions within %2$d days) and cannot retract their own submissions until %3$s. You can still remove photos at their request.', 'wporg-photos' ),
+				(int) self::get_retraction_limit( $post->post_author ),
+				(int) round( self::get_retraction_limit_period() / DAY_IN_SECONDS ),
+				esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), self::get_next_retraction_time( $post->post_author ) ) )
+			)
+		);
+	}
+
+	/**
+	 * Sends the email to the contributor about the retraction of a photo.
+	 *
+	 * Not sent if the contributor retracted the photo themselves or if emails
+	 * are being suppressed (e.g. for bulk retractions that send a summary).
+	 *
+	 * @param WP_Post $post Post object.
+	 */
+	public static function send_retraction_email( $post ) {
+		$post = get_post( $post );
+		if ( ! $post || self::$suppress_email || self::is_self_retraction( $post ) ) {
+			return;
+		}
+
+		$user = get_user_by( 'id', $post->post_author );
+		if ( ! $user ) {
+			return;
+		}
+
+		self::send_email( $user, [ $post ], Rejection::get_moderator_note_to_user( $post, 'reject' ) );
+
+		do_action( 'wporg_photos_moderation_email_sent', $post, 'retraction', $user );
+	}
+
+	/**
+	 * Sends an email to a contributor about the retraction of one or more of their photos.
+	 *
+	 * @param WP_User   $user  The contributor.
+	 * @param WP_Post[] $posts The retracted photo posts.
+	 * @param string    $note  Optional. Note from the moderator. Default ''.
+	 * @return bool Whether the email was sent successfully.
+	 */
+	public static function send_email( $user, $posts, $note = '' ) {
+		$photo_details = '';
+		$had_pending   = false;
+		$had_published = false;
+
+		foreach ( $posts as $post ) {
+			$retracted_from = self::get_retracted_from( $post ) ?: 'pending';
+			if ( 'publish' === $retracted_from ) {
+				$had_published = true;
+			} else {
+				$had_pending = true;
+			}
+
+			$photo_details .= sprintf(
+				/* translators: 1: submission date, 2: original filename of photo, 3: image caption, 4: state of the photo when removed */
+				__( "Submission date: %1\$s\nOriginal filename: %2\$s\nCaption: %3\$s\nStatus when removed: %4\$s", 'wporg-photos' ),
+				get_the_date( 'Y-m-d', $post ),
+				get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ) ?: '(unknown)',
+				html_entity_decode( get_the_content( null, false, $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ?: __( '(none provided)', 'wporg-photos' ),
+				self::get_retracted_from_label( $retracted_from )
+			) . "\n\n";
+		}
+
+		$notes = '';
+		if ( $had_pending ) {
+			$notes .= __( 'Photos that were still awaiting moderation may be submitted again in the future.', 'wporg-photos' ) . "\n";
+		}
+		if ( $had_published ) {
+			$notes .= __( 'Photos that had been published were made available under the CC0 license, so copies obtained by others while they were published may continue to be used.', 'wporg-photos' ) . "\n";
+		}
+		if ( $note ) {
+			$notes .= "\n" . __( 'Message from the moderator:', 'wporg-photos' ) . "\n" . $note . "\n";
+		}
+
+		$subject = sprintf(
+			'[%s] %s',
+			__( 'WordPress Photo Directory', 'wporg-photos' ),
+			_n( 'Photo removed at your request', 'Photos removed at your request', count( $posts ), 'wporg-photos' )
+		);
+		$content = sprintf(
+			/* translators: 1: user's display name, 2: sentence stating the photo(s) were removed, 3: details of each removed photo, 4: additional notes */
+			__(
+'Hello %1$s,
+
+%2$s
+
+%3$s%4$s
+--
+The WordPress Photo Directory Team
+https://wordpress.org/photos/
+', 'wporg-photos'
+			),
+			$user->display_name,
+			_n(
+				'As you requested, the following photo has been removed from the WordPress Photo Directory and its image file has been deleted from our servers.',
+				'As you requested, the following photos have been removed from the WordPress Photo Directory and their image files have been deleted from our servers.',
+				count( $posts ),
+				'wporg-photos'
+			),
+			$photo_details,
+			$notes
+		);
+
+		return wp_mail( $user->user_email, $subject, $content, 'From: ' . Moderation::WPORG_PHOTO_DIRECTORY_ADMIN_EMAIL );
+	}
+
+}
+
+add_action( 'plugins_loaded', [ __NAMESPACE__ . '\Retraction', 'init' ] );
