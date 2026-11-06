@@ -70,14 +70,16 @@ class Retraction_Test extends WP_UnitTestCase {
 		// Published photos would otherwise be reverted for lacking taxonomy terms.
 		remove_action( 'transition_post_status', array( Posts::class, 'require_taxonomies_before_publishing' ), 1 );
 
-		$post_id = self::factory()->post->create( array(
-			'post_type'    => Registrations::get_post_type(),
-			'post_status'  => $status,
-			'post_author'  => self::$contributor,
-			'post_content' => 'A red bird sitting on a snowy branch in the early morning light.',
-		) );
+		$post_id = self::factory()->post->create(
+			[
+				'post_type'    => Registrations::get_post_type(),
+				'post_status'  => $status,
+				'post_author'  => self::$contributor,
+				'post_content' => 'A red bird sitting on a snowy branch in the early morning light.',
+			]
+		);
 
-		add_action( 'transition_post_status', array( Posts::class, 'require_taxonomies_before_publishing' ), 1, 3 );
+		add_action( 'transition_post_status', [ Posts::class, 'require_taxonomies_before_publishing' ], 1, 3 );
 
 		update_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ), $hash ?: md5( (string) $post_id ) );
 		update_post_meta( $post_id, Registrations::get_meta_key( 'original_filename' ), "photo-{$post_id}.jpg" );
@@ -230,10 +232,12 @@ class Retraction_Test extends WP_UnitTestCase {
 		wp_set_current_user( self::$moderator );
 
 		update_post_meta( $post_id, 'rejected_reason', 'faces' );
-		wp_update_post( array(
-			'ID'          => $post_id,
-			'post_status' => Rejection::get_post_status(),
-		) );
+		wp_update_post(
+			[
+				'ID'          => $post_id,
+				'post_status' => Rejection::get_post_status(),
+			]
+		);
 
 		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
 		$this->assertSame( 0, Retraction::count_retractions( self::$contributor, 'pending' ) );

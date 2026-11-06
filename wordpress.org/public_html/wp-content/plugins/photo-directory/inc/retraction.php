@@ -13,6 +13,9 @@
 
 namespace WordPressdotorg\Photo_Directory;
 
+/**
+ * Photo retraction functionality.
+ */
 class Retraction {
 
 	/**
@@ -117,19 +120,19 @@ class Retraction {
 	 */
 	public static function init() {
 		// Register post meta.
-		add_action( 'init',                         [ __CLASS__, 'register_meta' ] );
-		add_filter( 'is_protected_meta',            [ __CLASS__, 'is_protected_meta' ], 10, 2 );
+		add_action( 'init', [ __CLASS__, 'register_meta' ] );
+		add_filter( 'is_protected_meta', [ __CLASS__, 'is_protected_meta' ], 10, 2 );
 
 		// Record retractions, regardless of how they were initiated.
-		add_action( 'post_updated',                 [ __CLASS__, 'record_status_before_update' ], 4, 3 );
-		add_action( 'wporg_photos_reject_post',     [ __CLASS__, 'handle_rejection' ], 2 );
+		add_action( 'post_updated', [ __CLASS__, 'record_status_before_update' ], 4, 3 );
+		add_action( 'wporg_photos_reject_post', [ __CLASS__, 'handle_rejection' ], 2 );
 
 		// Handle self-service retractions on the submit page.
-		add_action( 'template_redirect',            [ __CLASS__, 'handle_retraction_request' ] );
+		add_action( 'template_redirect', [ __CLASS__, 'handle_retraction_request' ] );
 		add_filter( 'wporg_photos_pre_upload_form', [ __CLASS__, 'output_retraction_notices' ], 5 );
 
 		// Alert moderators when a contributor has reached the retraction limit.
-		add_action( 'admin_notices',                [ __CLASS__, 'add_notice_if_author_at_retraction_limit' ] );
+		add_action( 'admin_notices', [ __CLASS__, 'add_notice_if_author_at_retraction_limit' ] );
 	}
 
 	/**
@@ -138,34 +141,42 @@ class Retraction {
 	public static function register_meta() {
 		$post_type = Registrations::get_post_type();
 
-		register_post_meta( $post_type, self::META_KEY_RETRACTED_FROM, [
-			'type'              => 'string',
-			'description'       => __( 'The state of the photo when it was retracted, either "pending" or "publish".', 'wporg-photos' ),
-			'single'            => true,
-			'sanitize_callback' => 'sanitize_key',
-			'auth_callback'     => [ Rejection::class, 'current_user_can_delete_photos' ],
-			'show_in_rest'      => false,
-		] );
+		register_post_meta(
+			$post_type,
+			self::META_KEY_RETRACTED_FROM,
+			[
+				'type'              => 'string',
+				'description'       => __( 'The state of the photo when it was retracted, either "pending" or "publish".', 'wporg-photos' ),
+				'single'            => true,
+				'sanitize_callback' => 'sanitize_key',
+				'auth_callback'     => [ Rejection::class, 'current_user_can_delete_photos' ],
+				'show_in_rest'      => false,
+			]
+		);
 
-		register_post_meta( $post_type, self::META_KEY_RETRACTED_BY, [
-			'type'              => 'integer',
-			'description'       => __( 'The user who retracted the photo', 'wporg-photos' ),
-			'single'            => true,
-			'sanitize_callback' => 'absint',
-			'auth_callback'     => [ Rejection::class, 'current_user_can_delete_photos' ],
-			'show_in_rest'      => false,
-		] );
+		register_post_meta(
+			$post_type,
+			self::META_KEY_RETRACTED_BY,
+			[
+				'type'              => 'integer',
+				'description'       => __( 'The user who retracted the photo', 'wporg-photos' ),
+				'single'            => true,
+				'sanitize_callback' => 'absint',
+				'auth_callback'     => [ Rejection::class, 'current_user_can_delete_photos' ],
+				'show_in_rest'      => false,
+			]
+		);
 	}
 
 	/**
 	 * Hides meta keys from the custom field dropdown.
 	 *
-	 * @param bool   $protected Is the meta key protected?
-	 * @param string $meta_key  The meta key.
+	 * @param bool   $is_protected If the meta key is protected.
+	 * @param string $meta_key     The meta key.
 	 * @return bool True if meta key is protected, else false.
 	 */
-	public static function is_protected_meta( $protected, $meta_key ) {
-		return in_array( $meta_key, [ self::META_KEY_RETRACTED_FROM, self::META_KEY_RETRACTED_BY ], true ) ? true : $protected;
+	public static function is_protected_meta( $is_protected, $meta_key ) {
+		return in_array( $meta_key, [ self::META_KEY_RETRACTED_FROM, self::META_KEY_RETRACTED_BY ], true ) ? true : $is_protected;
 	}
 
 	/**
@@ -202,7 +213,7 @@ class Retraction {
 			return [];
 		}
 
-		$meta_key = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
+		$meta_key    = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
 		$retractions = get_user_meta( $user_id, $meta_key, true );
 
 		return is_array( $retractions ) ? $retractions : [];
@@ -237,9 +248,14 @@ class Retraction {
 			self::get_retractions( $user_id, 'pending' )
 		);
 
-		$times = array_values( array_filter( $times, function ( $time ) use ( $since ) {
-			return $time > $since;
-		} ) );
+		$times = array_values(
+			array_filter(
+				$times,
+				function ( $time ) use ( $since ) {
+					return $time > $since;
+				},
+			)
+		);
 		sort( $times );
 
 		return $times;
@@ -300,7 +316,7 @@ class Retraction {
 			return false;
 		}
 
-		$statuses = Photo::get_pending_post_statuses();
+		$statuses   = Photo::get_pending_post_statuses();
 		$statuses[] = 'publish';
 
 		return in_array( $post->post_status, $statuses, true );
@@ -357,10 +373,13 @@ class Retraction {
 	 * @return true|\WP_Error True on success, else an error.
 	 */
 	public static function retract( $post, $args = [] ) {
-		$args = wp_parse_args( $args, [
-			'note'       => '',
-			'send_email' => true,
-		] );
+		$args = wp_parse_args(
+			$args,
+			[
+				'note'       => '',
+				'send_email' => true,
+			]
+		);
 
 		$post = get_post( $post );
 
@@ -375,12 +394,15 @@ class Retraction {
 
 		self::$suppress_email = ! $args['send_email'];
 
-		$result = wp_update_post( [
-			'ID'          => $post->ID,
-			'post_status' => Rejection::get_post_status(),
-			// Preserve the submission date, which would otherwise be reset for pending posts.
-			'edit_date'   => true,
-		], true );
+		$result = wp_update_post(
+			[
+				'ID'          => $post->ID,
+				'post_status' => Rejection::get_post_status(),
+				// Preserve the submission date, which would otherwise be reset for pending posts.
+				'edit_date'   => true,
+			],
+			true
+		);
 
 		self::$suppress_email = false;
 
@@ -655,31 +677,34 @@ class Retraction {
 			return $content;
 		}
 
-		$result = isset( $_GET[ self::QUERY_VAR_RESULT ] ) ? sanitize_key( $_GET[ self::QUERY_VAR_RESULT ] ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only display of the result of a nonce-protected retraction.
+		$result = isset( $_GET[ self::QUERY_VAR_RESULT ] ) ? sanitize_key( wp_unslash( $_GET[ self::QUERY_VAR_RESULT ] ) ) : '';
 
 		if ( $result ) {
 			switch ( $result ) {
 				case 'retracted':
-					$message = esc_html__( 'Your submission has been retracted and the photo has been deleted.', 'wporg-photos' );
 					$type    = 'tip';
+					$message = esc_html__( 'Your submission has been retracted and the photo has been deleted.', 'wporg-photos' );
 					break;
 				case 'limit_reached':
-					$message = esc_html( self::get_limit_reached_message( $user_id ) );
 					$type    = 'alert';
+					$message = esc_html( self::get_limit_reached_message( $user_id ) );
 					break;
 				default:
+					$type    = 'alert';
 					$message = sprintf(
 						/* translators: %s: Ways to contact the moderators. */
 						__( 'That submission could not be retracted. If you need it removed, please contact the moderators %s.', 'wporg-photos' ),
 						self::get_contact_moderators_markup()
 					);
-					$type    = 'alert';
 			}
 
 			return $content . '<div id="' . esc_attr( self::NOTICE_ID ) . '">' . self::get_notice_markup( '<p>' . $message . '</p>', $type ) . "</div>\n";
 		}
 
-		$post_id = isset( $_GET[ self::QUERY_VAR_CONFIRM ] ) ? absint( $_GET[ self::QUERY_VAR_CONFIRM ] ) : 0;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Shows the confirmation form; the retraction itself is a nonce-protected POST.
+		$post_id = isset( $_GET[ self::QUERY_VAR_CONFIRM ] ) ? absint( wp_unslash( $_GET[ self::QUERY_VAR_CONFIRM ] ) ) : 0;
+
 		if ( ! $post_id ) {
 			return $content;
 		}
@@ -691,7 +716,7 @@ class Retraction {
 
 		$post = get_post( $post_id );
 
-		$message = '<p><strong>' . esc_html__( 'Retract this submission?', 'wporg-photos' ) . "</strong></p>\n";
+		$message  = '<p><strong>' . esc_html__( 'Retract this submission?', 'wporg-photos' ) . "</strong></p>\n";
 		$message .= '<ul>';
 		$message .= '<li>' . sprintf(
 			/* translators: %s: Original filename of the photo. */
@@ -837,7 +862,7 @@ class Retraction {
 		$content = sprintf(
 			/* translators: 1: user's display name, 2: sentence stating the photo(s) were removed, 3: details of each removed photo, 4: additional notes */
 			__(
-'Hello %1$s,
+				'Hello %1$s,
 
 %2$s
 
@@ -845,7 +870,8 @@ class Retraction {
 --
 The WordPress Photo Directory Team
 https://wordpress.org/photos/
-', 'wporg-photos'
+',
+				'wporg-photos'
 			),
 			$user->display_name,
 			_n(
@@ -860,7 +886,6 @@ https://wordpress.org/photos/
 
 		return wp_mail( $user->user_email, $subject, $content, 'From: ' . Moderation::WPORG_PHOTO_DIRECTORY_ADMIN_EMAIL );
 	}
-
 }
 
 add_action( 'plugins_loaded', [ __NAMESPACE__ . '\Retraction', 'init' ] );

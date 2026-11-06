@@ -1250,7 +1250,8 @@ class Admin {
 							$flagged_link ? sprintf( '<a href="%s">%d</a>', esc_url( $flagged_link ), (int) $flagged_count ) : (int) $flagged_count
 						);
 					?></li>
-					<li><?php
+					<li>
+					<?php
 						$pending_count = User::count_pending_photos( $author->ID );
 						$link_args = [
 							'post_type'   => Registrations::get_post_type(),
@@ -1264,26 +1265,35 @@ class Admin {
 								? (int) $pending_count
 								: sprintf( '<a href="%s">%d</a>', esc_url( add_query_arg( $link_args, 'edit.php' ) ), (int) $pending_count )
 						);
-					?></li>
+					?>
+					</li>
 					<?php
-						$pending_retractions_count = Retraction::count_retractions( $author->ID, 'pending' );
-						if ( $pending_retractions_count ) : ?>
-					<li><?php
+					$pending_retractions_count = Retraction::count_retractions( $author->ID, 'pending' );
+					if ( $pending_retractions_count ) :
+						?>
+					<li>
+						<?php
 						printf(
 							/* translators: %s: Number of pending submissions retracted at the user's request. */
 							wp_kses_post( __( 'Retracted while pending: <strong>%s</strong>', 'wporg-photos' ) ),
 							(int) $pending_retractions_count
 						);
-					?></li>
+						?>
+					</li>
 					<?php endif; ?>
-					<?php if ( $published_retractions_count = Retraction::count_retractions( $author->ID, 'publish' ) ) : ?>
-					<li><?php
+					<?php
+					$published_retractions_count = Retraction::count_retractions( $author->ID, 'publish' );
+					if ( $published_retractions_count ) :
+						?>
+					<li>
+						<?php
 						printf(
 							/* translators: %s: Number of published photos removed at the user's request. */
 							wp_kses_post( __( 'Retracted after publication: <strong>%s</strong>', 'wporg-photos' ) ),
 							(int) $published_retractions_count
 						);
-					?></li>
+						?>
+					</li>
 					<?php endif; ?>
 					<?php if ( Retraction::has_reached_retraction_limit( $author->ID ) ) : ?>
 					<li class="photo-contributor-retraction-limit"><strong><?php esc_html_e( 'At retraction limit', 'wporg-photos' ); ?></strong></li>

@@ -732,7 +732,7 @@ https://wordpress.org/photos/
 
 		// Flag if user has retracted too many submissions recently.
 		if ( Retraction::has_reached_retraction_limit( $post->post_author ) ) {
-			$flags[ 'retraction limit reached' ] = 'likely';
+			$flags['retraction limit reached'] = 'likely';
 		}
 
 		$user = get_user_by( 'id', $post->post_author );

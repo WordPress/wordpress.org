@@ -265,15 +265,15 @@ class User {
 
 		$args['meta_query'] = [
 			[
-				'key'      => 'rejected_reason',
-				'value'    => $excluded_reasons,
-				'compare'  => 'NOT IN',
+				'key'     => 'rejected_reason',
+				'value'   => $excluded_reasons,
+				'compare' => 'NOT IN',
 			],
 		];
 
 		if ( ! $exclude_submission_errors ) {
 			$args['meta_query']['relation'] = 'OR';
-			$args['meta_query'][] = [
+			$args['meta_query'][]           = [
 				'key'     => 'rejected_reason',
 				'compare' => 'NOT EXISTS',
 			];

@@ -201,6 +201,8 @@ class CLI extends \WP_CLI_Command {
 	 *     $ wp photos retract someuser 1234 5678 --user=moderator
 	 *
 	 * @when after_wp_load
+	 * @param array $args The command arguments.
+	 * @param array $assoc_args The command associative arguments.
 	 */
 	public function retract( $args, $assoc_args ) {
 		$user       = ( new \WP_CLI\Fetchers\User() )->get_check( array_shift( $args ) );
@@ -218,15 +220,17 @@ class CLI extends \WP_CLI_Command {
 		}
 
 		if ( $all ) {
-			$post_ids = get_posts( [
-				'author'         => $user->ID,
-				'fields'         => 'ids',
-				'order'          => 'ASC',
-				'orderby'        => 'ID',
-				'post_status'    => array_merge( Photo::get_pending_post_statuses(), [ 'publish' ] ),
-				'post_type'      => Registrations::get_post_type(),
-				'posts_per_page' => -1,
-			] );
+			$post_ids = get_posts(
+				[
+					'author'         => $user->ID,
+					'fields'         => 'ids',
+					'order'          => 'ASC',
+					'orderby'        => 'ID',
+					'post_status'    => array_merge( Photo::get_pending_post_statuses(), [ 'publish' ] ),
+					'post_type'      => Registrations::get_post_type(),
+					'posts_per_page' => -1,
+				]
+			);
 		} else {
 			$post_ids = array_unique( array_map( 'intval', $args ) );
 		}
@@ -252,30 +256,40 @@ class CLI extends \WP_CLI_Command {
 
 		WP_CLI\Utils\format_items(
 			'table',
-			array_map( function ( $post ) {
-				return [
-					'ID'       => $post->ID,
-					'status'   => $post->post_status,
-					'date'     => get_the_date( 'Y-m-d', $post ),
-					'filename' => get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ),
-					'caption'  => wp_html_excerpt( html_entity_decode( $post->post_content, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 50, '...' ),
-				];
-			}, $photos ),
+			array_map(
+				function ( $post ) {
+					return [
+						'ID'       => $post->ID,
+						'status'   => $post->post_status,
+						'date'     => get_the_date( 'Y-m-d', $post ),
+						'filename' => get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ),
+						'caption'  => wp_html_excerpt( html_entity_decode( $post->post_content, ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 50, '...' ),
+					];
+				},
+				$photos
+			),
 			[ 'ID', 'status', 'date', 'filename', 'caption' ]
 		);
 
-		$published_count = count( array_filter( $photos, function ( $post ) {
-			return 'publish' === $post->post_status;
-		} ) );
+		$published_count = count(
+			array_filter(
+				$photos,
+				function ( $post ) {
+					return 'publish' === $post->post_status;
+				}
+			)
+		);
 
-		WP_CLI::log( sprintf(
-			'%d photo(s) by %s (ID %d): %d published, %d awaiting moderation.',
-			count( $photos ),
-			$user->user_login,
-			$user->ID,
-			$published_count,
-			count( $photos ) - $published_count
-		) );
+		WP_CLI::log(
+			sprintf(
+				'%d photo(s) by %s (ID %d): %d published, %d awaiting moderation.',
+				count( $photos ),
+				$user->user_login,
+				$user->ID,
+				$published_count,
+				count( $photos ) - $published_count
+			)
+		);
 		WP_CLI::log( 'Photos awaiting moderation will be resubmittable; published photos will remain blocked from resubmission.' );
 		WP_CLI::log( $skip_email ? 'The contributor will not be emailed.' : "A summary email will be sent to {$user->user_email}." );
 
@@ -295,10 +309,13 @@ class CLI extends \WP_CLI_Command {
 
 		$retracted = [];
 		foreach ( $photos as $post ) {
-			$result = Retraction::retract( $post, [
-				'note'       => $note,
-				'send_email' => false,
-			] );
+			$result = Retraction::retract(
+				$post,
+				[
+					'note'       => $note,
+					'send_email' => false,
+				]
+			);
 
 			if ( is_wp_error( $result ) ) {
 				WP_CLI::warning( "Failed to retract {$post->ID}: " . $result->get_error_message() );

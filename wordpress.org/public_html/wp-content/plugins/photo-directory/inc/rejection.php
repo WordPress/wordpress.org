@@ -88,7 +88,7 @@ class Rejection {
 				'label' => __( 'Privacy: Potentially violates privacy', 'wporg-photos' ),
 				'email' => __( 'The photo contained potentially privacy-violating material such as a home address, license plate, or other form of personal identification.', 'wporg-photos' ),
 			],
-			'submission-error' => [ // This specific key is referenced in code, so make related updates if renaming.
+			'submission-error'           => [ // This specific key is referenced in code, so make related updates if renaming.
 				'label' => __( 'Error: Submission error', 'wporg-photos' ),
 				/* translators: %s: URL to meta.trac to report bugs. */
 				'email' => sprintf(
@@ -884,7 +884,8 @@ class Rejection {
 		echo '<br>';
 		/* translators: %s: Rejection date. */
 		printf( esc_html__( 'Rejected on: %s', 'wporg-photos' ), '<b>' . esc_html( $rejection_date ) . '</b>' );
-		if ( $retracted_from = Retraction::get_retracted_from( $post ) ) {
+		$retracted_from = Retraction::get_retracted_from( $post );
+		if ( $retracted_from ) {
 			echo '<br>';
 			/* translators: %s: Status of the photo when it was retracted, e.g. "Awaiting moderation" or "Published". */
 			printf( esc_html__( 'Retracted while: %s', 'wporg-photos' ), '<b>' . esc_html( Retraction::get_retracted_from_label( $retracted_from ) ) . '</b>' );
