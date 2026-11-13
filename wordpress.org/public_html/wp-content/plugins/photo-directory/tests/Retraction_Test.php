@@ -39,6 +39,13 @@ class Retraction_Test extends WP_UnitTestCase {
 	protected static $moderator;
 
 	/**
+	 * A user who is neither the contributor nor a moderator.
+	 *
+	 * @var int
+	 */
+	protected static $other_user;
+
+	/**
 	 * Creates shared fixtures.
 	 *
 	 * @param WP_UnitTest_Factory $factory Factory.
@@ -47,6 +54,7 @@ class Retraction_Test extends WP_UnitTestCase {
 	public static function wpSetUpBeforeClass( $factory ): void {
 		self::$contributor = $factory->user->create( array( 'role' => 'contributor' ) );
 		self::$moderator   = $factory->user->create( array( 'role' => 'administrator' ) );
+		self::$other_user  = $factory->user->create( array( 'role' => 'contributor' ) );
 	}
 
 	/**
@@ -196,7 +204,7 @@ class Retraction_Test extends WP_UnitTestCase {
 	public function test_can_user_retract_refusals(): void {
 		$post_id = $this->create_photo( 'pending' );
 
-		$this->assertSame( 'invalid', Retraction::can_user_retract( $post_id, self::$moderator )->get_error_code() );
+		$this->assertSame( 'invalid', Retraction::can_user_retract( $post_id, self::$other_user )->get_error_code() );
 
 		$flagged_id = $this->create_photo( Flagged::get_post_status() );
 		$this->assertSame( 'not_pending', Retraction::can_user_retract( $flagged_id, self::$contributor )->get_error_code() );
