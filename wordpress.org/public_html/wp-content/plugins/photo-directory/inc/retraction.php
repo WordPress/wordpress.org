@@ -62,12 +62,16 @@ class Retraction {
 	/**
 	 * User meta key for the log of the user's photos retracted while pending.
 	 *
+	 * Each retraction is stored as a separate meta entry.
+	 *
 	 * @var string
 	 */
 	const USER_META_PENDING_RETRACTIONS = 'wporg_photos_pending_retractions';
 
 	/**
 	 * User meta key for the log of the user's photos retracted after being published.
+	 *
+	 * Each retraction is stored as a separate meta entry.
 	 *
 	 * @var string
 	 */
@@ -221,9 +225,10 @@ class Retraction {
 		}
 
 		$meta_key    = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
-		$retractions = get_user_meta( $user_id, $meta_key, true );
+		$retractions = array_filter( get_user_meta( $user_id, $meta_key ), 'is_array' );
 
-		return is_array( $retractions ) ? $retractions : [];
+		// Concurrent retractions of the same photo could each have logged it.
+		return array_values( array_column( $retractions, null, 'post_id' ) );
 	}
 
 	/**
@@ -515,19 +520,20 @@ class Retraction {
 			return;
 		}
 
-		$retractions = self::get_retractions( $user_id, $type );
-
-		if ( in_array( $post->ID, array_column( $retractions, 'post_id' ), true ) ) {
+		if ( in_array( $post->ID, array_column( self::get_retractions( $user_id, $type ), 'post_id' ), true ) ) {
 			return;
 		}
 
-		$retractions[] = [
-			'post_id' => $post->ID,
-			'time'    => time(),
-		];
-
+		// Each retraction is added as a separate meta entry so that concurrent retractions can't overwrite each other.
 		$meta_key = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
-		update_user_meta( $user_id, $meta_key, $retractions );
+		add_user_meta(
+			$user_id,
+			$meta_key,
+			[
+				'post_id' => $post->ID,
+				'time'    => time(),
+			]
+		);
 	}
 
 	/**

@@ -102,17 +102,22 @@ class Retraction_Test extends WP_UnitTestCase {
 	 * @return int[] Timestamps of the retractions, in the order of their ages.
 	 */
 	protected function set_pending_retraction_ages( array $ages_in_seconds ): array {
-		$now         = time();
-		$retractions = array();
+		$now   = time();
+		$times = array();
+		delete_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS );
 		foreach ( $ages_in_seconds as $i => $age ) {
-			$retractions[] = array(
-				'post_id' => 1000 + $i,
-				'time'    => $now - $age,
+			$times[] = $now - $age;
+			add_user_meta(
+				self::$contributor,
+				Retraction::USER_META_PENDING_RETRACTIONS,
+				array(
+					'post_id' => 1000 + $i,
+					'time'    => $now - $age,
+				)
 			);
 		}
-		update_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, $retractions );
 
-		return array_column( $retractions, 'time' );
+		return $times;
 	}
 
 	/**
@@ -164,6 +169,32 @@ class Retraction_Test extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'removed at your request', $email->subject );
 		$this->assertStringContainsString( 'CC0', $email->body );
 		$this->assertStringContainsString( 'Removed as discussed.', $email->body );
+	}
+
+	/**
+	 * Each retraction is logged as a separate meta entry, and duplicates are ignored.
+	 *
+	 * @return void
+	 */
+	public function test_retractions_are_logged_as_separate_entries(): void {
+		$first_id  = $this->create_photo( 'pending' );
+		$second_id = $this->create_photo( 'pending' );
+		wp_set_current_user( self::$moderator );
+
+		Retraction::retract( $first_id );
+		Retraction::retract( $second_id );
+		$this->assertCount( 2, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS ) );
+
+		// As if a concurrent request also logged the retraction.
+		add_user_meta(
+			self::$contributor,
+			Retraction::USER_META_PENDING_RETRACTIONS,
+			array(
+				'post_id' => $first_id,
+				'time'    => time(),
+			)
+		);
+		$this->assertSame( 2, Retraction::count_retractions( self::$contributor, 'pending' ) );
 	}
 
 	/**
