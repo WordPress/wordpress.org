@@ -304,6 +304,43 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A photo is not rejected if the retraction reason can't be stored.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_fails_if_reason_is_not_stored(): void {
+		$hash    = md5( 'unstored-reason' );
+		$post_id = $this->create_photo( 'pending', $hash );
+		wp_set_current_user( self::$moderator );
+
+		add_filter(
+			'update_post_metadata',
+			function ( $check, $object_id, $meta_key ) {
+				return 'rejected_reason' === $meta_key ? false : $check;
+			},
+			10,
+			3
+		);
+
+		$this->assertWPError( Retraction::retract( $post_id ) );
+		$this->assertSame( 'pending', get_post_status( $post_id ) );
+		$this->assertTrue( Photo::hash_exists( $hash ) );
+	}
+
+	/**
+	 * A photo whose reason is already the retraction reason can still be retracted.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_succeeds_if_reason_is_already_stored(): void {
+		$post_id = $this->create_photo( 'pending' );
+		update_post_meta( $post_id, 'rejected_reason', Retraction::REJECTION_REASON );
+		wp_set_current_user( self::$moderator );
+
+		$this->assertTrue( Retraction::retract( $post_id ) );
+	}
+
+	/**
 	 * Photos that are already rejected can't be retracted.
 	 *
 	 * @return void

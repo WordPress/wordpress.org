@@ -388,7 +388,14 @@ class Retraction {
 			return new \WP_Error( 'not_retractable', __( 'This photo cannot be retracted.', 'wporg-photos' ) );
 		}
 
-		update_post_meta( $post->ID, 'rejected_reason', self::REJECTION_REASON );
+		// The rejection handlers rely on the reason to treat the rejection as a retraction.
+		if (
+			! update_post_meta( $post->ID, 'rejected_reason', self::REJECTION_REASON )
+			&& self::REJECTION_REASON !== get_post_meta( $post->ID, 'rejected_reason', true )
+		) {
+			return new \WP_Error( 'retraction_failed', __( 'The photo could not be retracted.', 'wporg-photos' ) );
+		}
+
 		if ( $args['note'] ) {
 			update_post_meta( $post->ID, 'moderator_note_to_user', $args['note'] );
 		}
