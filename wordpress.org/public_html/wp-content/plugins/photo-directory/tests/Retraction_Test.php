@@ -328,6 +328,22 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Moderation meta is restored to its prior state if the photo can't be rejected.
+	 *
+	 * @return void
+	 */
+	public function test_failed_retraction_restores_prior_meta(): void {
+		$post_id = $this->create_photo( 'pending' );
+		update_post_meta( $post_id, 'moderator_note_to_user', wp_slash( 'Earlier note with a \\ backslash.' ) );
+		wp_set_current_user( self::$moderator );
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+
+		$this->assertWPError( Retraction::retract( $post_id, array( 'note' => 'Replacement note.' ) ) );
+		$this->assertSame( 'Earlier note with a \\ backslash.', get_post_meta( $post_id, 'moderator_note_to_user', true ) );
+		$this->assertFalse( metadata_exists( 'post', $post_id, 'rejected_reason' ) );
+	}
+
+	/**
 	 * A photo whose reason is already the retraction reason can still be retracted.
 	 *
 	 * @return void

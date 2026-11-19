@@ -388,6 +388,12 @@ class Retraction {
 			return new \WP_Error( 'not_retractable', __( 'This photo cannot be retracted.', 'wporg-photos' ) );
 		}
 
+		// Null values denote meta that didn't exist.
+		$prior_meta = [];
+		foreach ( [ 'rejected_reason', 'moderator_note_to_user' ] as $meta_key ) {
+			$prior_meta[ $meta_key ] = metadata_exists( 'post', $post->ID, $meta_key ) ? get_post_meta( $post->ID, $meta_key, true ) : null;
+		}
+
 		// The rejection handlers rely on the reason to treat the rejection as a retraction.
 		if (
 			! update_post_meta( $post->ID, 'rejected_reason', self::REJECTION_REASON )
@@ -419,9 +425,12 @@ class Retraction {
 		}
 
 		if ( is_wp_error( $result ) ) {
-			delete_post_meta( $post->ID, 'rejected_reason' );
-			if ( $args['note'] ) {
-				delete_post_meta( $post->ID, 'moderator_note_to_user' );
+			foreach ( $prior_meta as $meta_key => $meta_value ) {
+				if ( null === $meta_value ) {
+					delete_post_meta( $post->ID, $meta_key );
+				} else {
+					update_post_meta( $post->ID, $meta_key, wp_slash( $meta_value ) );
+				}
 			}
 			return $result;
 		}
