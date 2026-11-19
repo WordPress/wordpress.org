@@ -317,6 +317,81 @@ class Retraction {
 	}
 
 	/**
+	 * Reserves a place within a user's retraction limit for the retraction of one of their pending photos.
+	 *
+	 * The reservation is made by logging the retraction in advance, which then
+	 * also serves as the record of the retraction once it succeeds. Reservations
+	 * are honored in the order they were logged, so concurrent requests can't
+	 * together exceed the limit.
+	 *
+	 * @param int $post_id The ID of the photo to be retracted.
+	 * @param int $user_id The user ID.
+	 * @return int|false ID of the reservation, or false if the user is at the retraction limit.
+	 */
+	protected static function reserve_retraction( $post_id, $user_id ) {
+		global $wpdb;
+
+		$limit = self::get_retraction_limit( $user_id );
+		if ( $limit <= 0 ) {
+			return false;
+		}
+
+		$meta_id = add_user_meta(
+			$user_id,
+			self::USER_META_PENDING_RETRACTIONS,
+			[
+				'post_id' => $post_id,
+				'time'    => time(),
+			]
+		);
+		if ( ! $meta_id ) {
+			return false;
+		}
+
+		// Query directly, bypassing the cache, for the meta IDs that determine the order of the entries.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT umeta_id, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s ORDER BY umeta_id",
+				$user_id,
+				self::USER_META_PENDING_RETRACTIONS
+			)
+		);
+
+		$since    = time() - self::get_retraction_limit_period();
+		$post_ids = [];
+		$position = null;
+		foreach ( $rows as $row ) {
+			$retraction = maybe_unserialize( $row->meta_value );
+			if ( ! is_array( $retraction ) || (int) ( $retraction['time'] ?? 0 ) <= $since || isset( $post_ids[ $retraction['post_id'] ?? 0 ] ) ) {
+				continue;
+			}
+			$post_ids[ $retraction['post_id'] ?? 0 ] = true;
+
+			if ( (int) $row->umeta_id === (int) $meta_id ) {
+				$position = count( $post_ids ) - 1;
+				break;
+			}
+		}
+
+		if ( null === $position || $position >= $limit ) {
+			delete_metadata_by_mid( 'user', $meta_id );
+			return false;
+		}
+
+		return $meta_id;
+	}
+
+	/**
+	 * Releases a reservation made for a retraction that did not happen.
+	 *
+	 * @param int $reservation_id ID of the reservation.
+	 */
+	protected static function release_retraction( $reservation_id ) {
+		delete_metadata_by_mid( 'user', $reservation_id );
+	}
+
+	/**
 	 * Determines if a photo is in a state that permits it to be retracted.
 	 *
 	 * @param int|WP_Post $post The post or post ID.
@@ -706,8 +781,12 @@ class Retraction {
 		) {
 			$can_retract = self::can_user_retract( $post_id );
 
+			$reservation = is_wp_error( $can_retract ) ? false : self::reserve_retraction( $post_id, get_current_user_id() );
+
 			if ( is_wp_error( $can_retract ) ) {
 				$result = $can_retract->get_error_code();
+			} elseif ( ! $reservation ) {
+				$result = 'limit_reached';
 			} else {
 				// Reassert the requirements for self-service retraction in case the photo has since changed.
 				$retracted = self::retract(
@@ -717,7 +796,13 @@ class Retraction {
 						'statuses' => [ 'pending' ],
 					]
 				);
-				$result = is_wp_error( $retracted ) ? 'failed' : 'retracted';
+
+				if ( is_wp_error( $retracted ) ) {
+					self::release_retraction( $reservation );
+					$result = 'failed';
+				} else {
+					$result = 'retracted';
+				}
 			}
 		}
 

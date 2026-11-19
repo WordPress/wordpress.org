@@ -279,6 +279,34 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Only as many retractions as remain within the limit can be reserved.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_reservations_respect_limit(): void {
+		$reserve = new ReflectionMethod( Retraction::class, 'reserve_retraction' );
+		$release = new ReflectionMethod( Retraction::class, 'release_retraction' );
+		$this->set_pending_retraction_ages( array_fill( 0, Retraction::MAX_RECENT_RETRACTIONS - 1, HOUR_IN_SECONDS ) );
+
+		$first_id  = $this->create_photo( 'pending' );
+		$second_id = $this->create_photo( 'pending' );
+
+		$reservation = $reserve->invoke( null, $first_id, self::$contributor );
+		$this->assertIsInt( $reservation );
+		$this->assertFalse( $reserve->invoke( null, $second_id, self::$contributor ), 'The last place within the limit must only be reserved once.' );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS, Retraction::count_recent_retractions( self::$contributor ) );
+
+		$release->invoke( null, $reservation );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS - 1, Retraction::count_recent_retractions( self::$contributor ) );
+
+		// A successful retraction is recorded by its reservation alone.
+		$this->assertIsInt( $reserve->invoke( null, $second_id, self::$contributor ) );
+		wp_set_current_user( self::$contributor );
+		$this->assertTrue( Retraction::retract( $second_id ) );
+		$this->assertCount( Retraction::MAX_RECENT_RETRACTIONS, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS ) );
+	}
+
+	/**
 	 * Self-service retraction is refused in the expected cases.
 	 *
 	 * @return void
