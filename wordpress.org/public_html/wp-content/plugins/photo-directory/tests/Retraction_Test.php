@@ -228,6 +228,26 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The limit notice shown after a refused retraction reflects the current limit.
+	 *
+	 * @return void
+	 */
+	public function test_limit_reached_notice_reflects_current_limit(): void {
+		wp_set_current_user( self::$contributor );
+		$_GET[ Retraction::QUERY_VAR_RESULT ] = 'limit_reached';
+
+		$this->set_pending_retraction_ages( array_fill( 0, Retraction::MAX_RECENT_RETRACTIONS, HOUR_IN_SECONDS ) );
+		$this->assertStringContainsString( 'again after', Retraction::output_retraction_notices( '' ) );
+
+		$this->set_pending_retraction_ages( array() );
+		$notice = Retraction::output_retraction_notices( '' );
+		$this->assertStringContainsString( 'Please try again', $notice );
+		$this->assertStringNotContainsString( 'again after', $notice );
+
+		unset( $_GET[ Retraction::QUERY_VAR_RESULT ] );
+	}
+
+	/**
 	 * Self-service retraction is refused in the expected cases.
 	 *
 	 * @return void

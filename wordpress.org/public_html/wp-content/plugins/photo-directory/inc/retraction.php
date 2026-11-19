@@ -692,8 +692,13 @@ class Retraction {
 					$message = esc_html__( 'Your submission has been retracted and the photo has been deleted.', 'wporg-photos' );
 					break;
 				case 'limit_reached':
-					$type    = 'alert';
-					$message = esc_html( self::get_limit_reached_message( $user_id ) );
+					if ( self::has_reached_retraction_limit( $user_id ) ) {
+						$type    = 'alert';
+						$message = esc_html( self::get_limit_reached_message( $user_id ) );
+					} else {
+						$type    = 'info';
+						$message = esc_html__( 'Your submission was not retracted because you had reached the limit of retracted submissions, but you are now able to retract submissions again. Please try again.', 'wporg-photos' );
+					}
 					break;
 				default:
 					$type    = 'alert';
