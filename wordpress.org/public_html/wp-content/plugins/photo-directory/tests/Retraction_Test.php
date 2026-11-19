@@ -214,6 +214,20 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A limit of zero disables self-service retraction without promising a date when it resumes.
+	 *
+	 * @return void
+	 */
+	public function test_zero_retraction_limit_has_no_next_retraction_time(): void {
+		add_filter( 'wporg_photos_max_recent_retractions', '__return_zero' );
+		$this->set_pending_retraction_ages( array( HOUR_IN_SECONDS ) );
+
+		$this->assertTrue( Retraction::has_reached_retraction_limit( self::$contributor ) );
+		$this->assertSame( 0, Retraction::get_next_retraction_time( self::$contributor ) );
+		$this->assertStringNotContainsString( 'again after', Retraction::get_limit_reached_message( self::$contributor ) );
+	}
+
+	/**
 	 * Self-service retraction is refused in the expected cases.
 	 *
 	 * @return void

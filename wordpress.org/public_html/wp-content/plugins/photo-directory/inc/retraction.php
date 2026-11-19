@@ -289,13 +289,14 @@ class Retraction {
 	 * Returns when a user at the retraction limit will be able to retract again.
 	 *
 	 * @param int $user_id The user ID.
-	 * @return int Unix timestamp, or 0 if the user is not at the retraction limit.
+	 * @return int Unix timestamp, or 0 if the user is not at the retraction limit
+	 *             or the limit leaves them unable to ever retract.
 	 */
 	public static function get_next_retraction_time( $user_id ) {
 		$times = self::get_recent_retraction_times( $user_id );
 		$limit = self::get_retraction_limit( $user_id );
 
-		if ( count( $times ) < $limit ) {
+		if ( $limit <= 0 || count( $times ) < $limit ) {
 			return 0;
 		}
 
@@ -541,6 +542,10 @@ class Retraction {
 	public static function get_limit_reached_message( $user_id ) {
 		$next_time = self::get_next_retraction_time( $user_id );
 
+		if ( ! $next_time ) {
+			return __( 'You are currently unable to retract submissions. Please contact the moderators if you need a submission removed.', 'wporg-photos' );
+		}
+
 		return sprintf(
 			/* translators: 1: Maximum number of retractions, 2: Number of days, 3: Date and time when retractions are next possible. */
 			__( 'You have reached the limit of %1$d retracted submissions within %2$d days. You will be able to retract submissions again after %3$s. Until then, please contact the moderators if you need a submission removed.', 'wporg-photos' ),
@@ -776,16 +781,21 @@ class Retraction {
 			return;
 		}
 
-		printf(
-			'<div class="notice notice-warning"><p>%s</p></div>' . "\n",
-			sprintf(
+		$next_time = self::get_next_retraction_time( $post->post_author );
+
+		if ( $next_time ) {
+			$message = sprintf(
 				/* translators: 1: Maximum number of retractions, 2: Number of days, 3: Date and time when the contributor can next retract. */
 				esc_html__( 'This contributor has reached the retraction limit (%1$d retracted submissions within %2$d days) and cannot retract their own submissions until %3$s. You can still remove photos at their request.', 'wporg-photos' ),
 				(int) self::get_retraction_limit( $post->post_author ),
 				(int) round( self::get_retraction_limit_period() / DAY_IN_SECONDS ),
-				esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), self::get_next_retraction_time( $post->post_author ) ) )
-			)
-		);
+				esc_html( wp_date( get_option( 'date_format' ) . ' ' . get_option( 'time_format' ), $next_time ) )
+			);
+		} else {
+			$message = esc_html__( 'This contributor is currently unable to retract their own submissions. You can still remove photos at their request.', 'wporg-photos' );
+		}
+
+		printf( '<div class="notice notice-warning"><p>%s</p></div>' . "\n", $message ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 	}
 
 	/**
