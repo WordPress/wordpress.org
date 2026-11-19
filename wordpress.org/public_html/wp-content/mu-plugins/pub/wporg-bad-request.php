@@ -305,7 +305,7 @@ add_filter( 'xmlrpc_methods', function( $methods ) {
 add_action( 'send_headers', function() {
 	if ( isset( $_REQUEST['EGOTEC'] ) ) {
 		die_bad_request( 'EGOTEC request parameter set' );
-	} elseif ( str_contains( wp_strip_all_tags( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), '$acunetix' ) ) {
+	} elseif ( str_contains( $_SERVER['REQUEST_URI'] ?? '', '$acunetix' ) ) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Scanner probes have to be matched as sent; stripping tags would let a `<` hide the marker.
 		die_bad_request( 'acunetix request' );
 	}
 } );

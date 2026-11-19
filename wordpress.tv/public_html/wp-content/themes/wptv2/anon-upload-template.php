@@ -386,7 +386,7 @@ if ( isset( $_GET['post_category'] ) ) {
 					</p>
 					<p>
 						<label for="wptv_slides_url"><?php esc_html_e( 'Slides URL' ); ?></label>
-						<input type="text" name="wptv_slides_url" id="wptv_slides_url" value="<?php echo esc_attr( esc_url_raw( wp_unslash( $_GET['wptv_slides_url'] ?? '' ) ) ); ?>" />
+						<input type="text" name="wptv_slides_url" id="wptv_slides_url" value="<?php echo esc_attr( isset( $_GET['wptv_slides_url'] ) && is_string( $_GET['wptv_slides_url'] ) ? esc_url_raw( wp_unslash( $_GET['wptv_slides_url'] ) ) : '' ); ?>" />
 					</p>
 					<p>
 						<label for="wptv_file"><?php esc_html_e( 'Video file' ); ?><span class="required"> * </span></label>

@@ -204,7 +204,8 @@ function wporg_login_admin_settings_page() {
 			update_site_option( 'banned_email_domains', $banned_email_domains );
 		}
 
-		$never_spam_tokens = sanitize_textarea_field( wp_unslash( $_POST['never_spam_tokens'] ?? '' ) );
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Tokens are matched literally and may hold percent-encoding; the settings form escapes them on output.
+		$never_spam_tokens = wp_unslash( $_POST['never_spam_tokens'] ?? '' );
 		if ( $never_spam_tokens ) {
 			$never_spam_tokens = str_replace( "\r", '', $never_spam_tokens );
 			$never_spam_tokens = explode( "\n", $never_spam_tokens );

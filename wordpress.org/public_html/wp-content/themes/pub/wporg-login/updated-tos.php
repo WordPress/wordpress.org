@@ -73,7 +73,7 @@ get_header();
 
 <form method="POST">
 	<?php wp_nonce_field( 'agree_to_tos', '_tos_nonce', false ); ?>
-	<input type="hidden" name="_wp_http_referer" value="<?php echo esc_attr( esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ?? '' ) ) ); ?>" />
+	<input type="hidden" name="_wp_http_referer" value="<?php echo esc_attr( isset( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] ) ? esc_url_raw( wp_unslash( $_REQUEST['redirect_to'] ) ) : '' ); ?>" />
 	<p class="login-submit">
 		<input type="submit" class="button-primary" value="<?php esc_attr_eu( 'I agree', 'wporg' ); ?>">
 	</p>
