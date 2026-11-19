@@ -177,6 +177,20 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A photo is not recorded as emailed if the retraction email fails to send.
+	 *
+	 * @return void
+	 */
+	public function test_failed_retraction_email_is_not_recorded_as_sent(): void {
+		$post_id = $this->create_photo( 'pending' );
+		wp_set_current_user( self::$moderator );
+		add_filter( 'pre_wp_mail', '__return_false' );
+
+		$this->assertTrue( Retraction::retract( $post_id ) );
+		$this->assertSame( '', get_post_meta( $post_id, 'emailed_user', true ) );
+	}
+
+	/**
 	 * Only recent pending retractions count towards the limit.
 	 *
 	 * @return void

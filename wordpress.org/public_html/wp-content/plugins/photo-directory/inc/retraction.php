@@ -807,9 +807,9 @@ class Retraction {
 			return;
 		}
 
-		self::send_email( $user, [ $post ], Rejection::get_moderator_note_to_user( $post, 'reject' ) );
-
-		do_action( 'wporg_photos_moderation_email_sent', $post, 'retraction', $user );
+		if ( self::send_email( $user, [ $post ], Rejection::get_moderator_note_to_user( $post, 'reject' ) ) ) {
+			do_action( 'wporg_photos_moderation_email_sent', $post, 'retraction', $user );
+		}
 	}
 
 	/**
