@@ -319,9 +319,11 @@ class CLI extends \WP_CLI_Command {
 
 		$retracted = [];
 		foreach ( $photos as $post ) {
+			// Pass the ID, and the expected contributor, so the photo is rechecked in case it changed while awaiting confirmation.
 			$result = Retraction::retract(
-				$post,
+				$post->ID,
 				[
+					'author'     => $user->ID,
 					'note'       => $note,
 					'send_email' => false,
 				]
