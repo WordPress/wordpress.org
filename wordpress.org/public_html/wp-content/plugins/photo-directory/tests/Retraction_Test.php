@@ -99,17 +99,20 @@ class Retraction_Test extends WP_UnitTestCase {
 	 * Stores a log of pending retractions at the given ages for the contributor.
 	 *
 	 * @param int[] $ages_in_seconds Ages of the retractions.
-	 * @return void
+	 * @return int[] Timestamps of the retractions, in the order of their ages.
 	 */
-	protected function set_pending_retraction_ages( array $ages_in_seconds ): void {
+	protected function set_pending_retraction_ages( array $ages_in_seconds ): array {
+		$now         = time();
 		$retractions = array();
 		foreach ( $ages_in_seconds as $i => $age ) {
 			$retractions[] = array(
 				'post_id' => 1000 + $i,
-				'time'    => time() - $age,
+				'time'    => $now - $age,
 			);
 		}
 		update_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, $retractions );
+
+		return array_column( $retractions, 'time' );
 	}
 
 	/**
@@ -203,11 +206,11 @@ class Retraction_Test extends WP_UnitTestCase {
 		$this->assertFalse( Retraction::has_reached_retraction_limit( self::$contributor ) );
 		$this->assertSame( 0, Retraction::get_next_retraction_time( self::$contributor ) );
 
-		$this->set_pending_retraction_ages( array( HOUR_IN_SECONDS, DAY_IN_SECONDS, 2 * DAY_IN_SECONDS, 3 * DAY_IN_SECONDS, 4 * DAY_IN_SECONDS ) );
+		$times = $this->set_pending_retraction_ages( array( HOUR_IN_SECONDS, DAY_IN_SECONDS, 2 * DAY_IN_SECONDS, 3 * DAY_IN_SECONDS, 4 * DAY_IN_SECONDS ) );
 		$this->assertTrue( Retraction::has_reached_retraction_limit( self::$contributor ) );
 
 		// Retracting becomes possible once the oldest recent retraction ages out.
-		$this->assertEqualsWithDelta( time() - 4 * DAY_IN_SECONDS + $period, Retraction::get_next_retraction_time( self::$contributor ), 2 );
+		$this->assertSame( min( $times ) + $period, Retraction::get_next_retraction_time( self::$contributor ) );
 	}
 
 	/**
