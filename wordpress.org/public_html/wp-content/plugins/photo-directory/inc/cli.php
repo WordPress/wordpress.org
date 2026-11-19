@@ -186,6 +186,10 @@ class CLI extends \WP_CLI_Command {
 	 * [--skip-email]
 	 * : Don't email the contributor.
 	 *
+	 * [--email-only]
+	 * : Only send the summary email for the specified photos, which must already
+	 * have been retracted. Useful for retrying an email that failed to send.
+	 *
 	 * [--dry-run]
 	 * : Report what would be retracted without changing anything.
 	 *
@@ -200,6 +204,9 @@ class CLI extends \WP_CLI_Command {
 	 *     # Retract specific photos.
 	 *     $ wp photos retract someuser 1234 5678 --user=moderator
 	 *
+	 *     # Resend the summary email for photos that were already retracted.
+	 *     $ wp photos retract someuser 1234 5678 --email-only
+	 *
 	 * @when after_wp_load
 	 * @param array $args The command arguments.
 	 * @param array $assoc_args The command associative arguments.
@@ -209,10 +216,15 @@ class CLI extends \WP_CLI_Command {
 		$all        = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'all', false );
 		$dry_run    = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false );
 		$skip_email = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'skip-email', false );
+		$email_only = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'email-only', false );
 		$note       = (string) WP_CLI\Utils\get_flag_value( $assoc_args, 'note', '' );
 
 		if ( $all && $args ) {
 			WP_CLI::error( 'Specify either photo IDs or --all, not both.' );
+		}
+
+		if ( $email_only && ( $all || $skip_email ) ) {
+			WP_CLI::error( '--email-only requires photo IDs and cannot be used with --all or --skip-email.' );
 		}
 
 		if ( ! $all && ! $args ) {
@@ -253,7 +265,9 @@ class CLI extends \WP_CLI_Command {
 				WP_CLI::warning( "Skipping {$post_id}: not a photo." );
 			} elseif ( (int) $post->post_author !== (int) $user->ID ) {
 				WP_CLI::warning( "Skipping {$post_id}: not submitted by {$user->user_login}." );
-			} elseif ( ! Retraction::is_retractable( $post ) ) {
+			} elseif ( $email_only && ! Retraction::get_retracted_from( $post ) ) {
+				WP_CLI::warning( "Skipping {$post_id}: not retracted." );
+			} elseif ( ! $email_only && ! Retraction::is_retractable( $post ) ) {
 				WP_CLI::warning( "Skipping {$post_id}: photos with status '{$post->post_status}' cannot be retracted." );
 			} else {
 				$photos[] = $post;
@@ -261,7 +275,21 @@ class CLI extends \WP_CLI_Command {
 		}
 
 		if ( ! $photos ) {
-			WP_CLI::error( 'No photos to retract.' );
+			WP_CLI::error( $email_only ? 'No retracted photos to email about.' : 'No photos to retract.' );
+		}
+
+		if ( $email_only ) {
+			if ( $dry_run ) {
+				WP_CLI::success( sprintf( 'Dry run: no email was sent to %s about %d photo(s).', $user->user_email, count( $photos ) ) );
+				return;
+			}
+
+			if ( ! Retraction::send_email( $user, $photos, $note ) ) {
+				WP_CLI::error( "Failed to email {$user->user_email}." );
+			}
+
+			WP_CLI::success( sprintf( 'Emailed %s about %d photo(s).', $user->user_email, count( $photos ) ) );
+			return;
 		}
 
 		WP_CLI\Utils\format_items(
@@ -337,17 +365,34 @@ class CLI extends \WP_CLI_Command {
 			}
 		}
 
+		$email_failed = false;
 		if ( $retracted && ! $skip_email ) {
 			if ( Retraction::send_email( $user, $retracted, $note ) ) {
 				WP_CLI::log( "Emailed {$user->user_email}." );
 			} else {
-				WP_CLI::warning( "Failed to email {$user->user_email}." );
+				$email_failed = true;
+				WP_CLI::warning( "Failed to email {$user->user_email}. To retry sending the email, run:" );
+				WP_CLI::log(
+					sprintf(
+						'    wp photos retract %d %s --email-only%s',
+						$user->ID,
+						implode( ' ', wp_list_pluck( $retracted, 'ID' ) ),
+						$note ? ' --note=' . escapeshellarg( $note ) : ''
+					)
+				);
 			}
 		}
 
+		$problems     = [];
 		$failed_count = count( $photos ) - count( $retracted );
 		if ( $failed_count ) {
-			WP_CLI::error( sprintf( 'Retracted %d photo(s), but %d failed.', count( $retracted ), $failed_count ) );
+			$problems[] = sprintf( '%d failed', $failed_count );
+		}
+		if ( $email_failed ) {
+			$problems[] = 'the contributor was not emailed';
+		}
+		if ( $problems ) {
+			WP_CLI::error( sprintf( 'Retracted %d photo(s), but %s.', count( $retracted ), implode( ' and ', $problems ) ) );
 		}
 
 		WP_CLI::success( sprintf( 'Retracted %d photo(s).', count( $retracted ) ) );
