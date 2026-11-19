@@ -232,6 +232,16 @@ class CLI extends \WP_CLI_Command {
 				]
 			);
 		} else {
+			$invalid_ids = array_filter(
+				$args,
+				function ( $arg ) {
+					return ! preg_match( '/^[1-9][0-9]*$/', $arg );
+				}
+			);
+			if ( $invalid_ids ) {
+				WP_CLI::error( 'Invalid photo ID(s): ' . implode( ', ', $invalid_ids ) );
+			}
+
 			$post_ids = array_unique( array_map( 'intval', $args ) );
 		}
 
