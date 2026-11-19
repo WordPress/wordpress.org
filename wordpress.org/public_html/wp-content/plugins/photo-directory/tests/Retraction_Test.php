@@ -357,6 +357,56 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Retraction checks the photo's current state rather than that of a stale copy.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_rechecks_stale_photo(): void {
+		$post_id = $this->create_photo( 'pending' );
+		$stale   = get_post( $post_id );
+		wp_set_current_user( self::$moderator );
+
+		update_post_meta( $post_id, 'rejected_reason', 'faces' );
+		wp_update_post(
+			[
+				'ID'          => $post_id,
+				'post_status' => Rejection::get_post_status(),
+			]
+		);
+
+		$this->assertWPError( Retraction::retract( $stale ) );
+		$this->assertSame( 'faces', get_post_meta( $post_id, 'rejected_reason', true ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor, 'pending' ) );
+	}
+
+	/**
+	 * Retraction can be restricted to photos by a given contributor with given statuses.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_constraints(): void {
+		$published_id = $this->create_photo( 'publish' );
+		wp_set_current_user( self::$contributor );
+
+		$this->assertWPError( Retraction::retract( $published_id, array( 'statuses' => array( 'pending' ) ) ) );
+		$this->assertSame( 'publish', get_post_status( $published_id ) );
+
+		$pending_id = $this->create_photo( 'pending' );
+		$this->assertWPError( Retraction::retract( $pending_id, array( 'author' => self::$other_user ) ) );
+		$this->assertSame( 'pending', get_post_status( $pending_id ) );
+
+		$this->assertTrue(
+			Retraction::retract(
+				$pending_id,
+				array(
+					'author'   => self::$contributor,
+					'statuses' => array( 'pending' ),
+				)
+			)
+		);
+	}
+
+	/**
 	 * Photos that are already rejected can't be retracted.
 	 *
 	 * @return void

@@ -116,6 +116,13 @@ class Retraction {
 	protected static $suppress_email = false;
 
 	/**
+	 * IDs of photos whose rejection has been handled as a retraction during this request.
+	 *
+	 * @var bool[] Keyed by post ID.
+	 */
+	protected static $retracted_post_ids = [];
+
+	/**
 	 * Initializes component.
 	 */
 	public static function init() {
@@ -367,9 +374,13 @@ class Retraction {
 	 *     Optional. Retraction arguments.
 	 *
 	 *     @type string $note       Note to include in the email to the contributor. Default ''.
-	 *     @type bool   $send_email Whether to email the contributor. The email is
-	 *                              never sent for retractions by the contributor
-	 *                              themselves. Default true.
+	 *     @type bool     $send_email Whether to email the contributor. The email is
+	 *                                never sent for retractions by the contributor
+	 *                                themselves. Default true.
+	 *     @type int      $author     ID of the user the photo must have been submitted
+	 *                                by. Default 0, for any user.
+	 *     @type string[] $statuses   Post statuses the photo must currently have. Default
+	 *                                empty, for any retractable status.
 	 * }
 	 * @return true|\WP_Error True on success, else an error.
 	 */
@@ -379,12 +390,21 @@ class Retraction {
 			[
 				'note'       => '',
 				'send_email' => true,
+				'author'     => 0,
+				'statuses'   => [],
 			]
 		);
 
-		$post = get_post( $post );
+		// Check the photo's current state rather than that of a previously obtained, possibly stale, copy.
+		$post_id = ( $post instanceof \WP_Post ) ? $post->ID : (int) $post;
+		clean_post_cache( $post_id );
+		$post = get_post( $post_id );
 
-		if ( ! self::is_retractable( $post ) ) {
+		if (
+			! self::is_retractable( $post )
+			|| ( $args['author'] && (int) $post->post_author !== (int) $args['author'] )
+			|| ( $args['statuses'] && ! in_array( $post->post_status, (array) $args['statuses'], true ) )
+		) {
 			return new \WP_Error( 'not_retractable', __( 'This photo cannot be retracted.', 'wporg-photos' ) );
 		}
 
@@ -407,6 +427,7 @@ class Retraction {
 		}
 
 		self::$suppress_email = ! $args['send_email'];
+		unset( self::$retracted_post_ids[ $post->ID ] );
 
 		$result = wp_update_post(
 			[
@@ -420,7 +441,9 @@ class Retraction {
 
 		self::$suppress_email = false;
 
-		if ( ! is_wp_error( $result ) && ! Rejection::is_post_rejected( $post->ID ) ) {
+		// The photo may have been rejected without the transition being handled as a retraction,
+		// e.g. if it was concurrently rejected for another reason.
+		if ( ! is_wp_error( $result ) && empty( self::$retracted_post_ids[ $post->ID ] ) ) {
 			$result = new \WP_Error( 'retraction_failed', __( 'The photo could not be retracted.', 'wporg-photos' ) );
 		}
 
@@ -476,6 +499,8 @@ class Retraction {
 		}
 
 		self::log_retraction( $post, $type );
+
+		self::$retracted_post_ids[ $post->ID ] = true;
 	}
 
 	/**
@@ -678,7 +703,15 @@ class Retraction {
 			if ( is_wp_error( $can_retract ) ) {
 				$result = $can_retract->get_error_code();
 			} else {
-				$result = is_wp_error( self::retract( $post_id ) ) ? 'failed' : 'retracted';
+				// Reassert the requirements for self-service retraction in case the photo has since changed.
+				$retracted = self::retract(
+					$post_id,
+					[
+						'author'   => get_current_user_id(),
+						'statuses' => [ 'pending' ],
+					]
+				);
+				$result = is_wp_error( $retracted ) ? 'failed' : 'retracted';
 			}
 		}
 
