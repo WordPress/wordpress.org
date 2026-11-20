@@ -61,4 +61,5 @@ function manually_load_plugin(): void {
 }
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugin' );
 
+require_once __DIR__ . '/includes/Helpers.php';
 require $_tests_dir . '/includes/bootstrap.php';
