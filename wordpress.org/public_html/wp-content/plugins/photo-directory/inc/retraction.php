@@ -1,4 +1,4 @@
-<?php
+<?php // phpcs:ignore WordPress.Files.FileName.InvalidClassFileName -- Maintain file naming consistent with the other files in inc/.
 /**
  * Photo retraction functionality.
  *
