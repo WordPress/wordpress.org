@@ -225,7 +225,7 @@ class Retraction {
 		}
 
 		$meta_key    = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
-		$retractions = array_filter( get_user_meta( $user_id, $meta_key ), 'is_array' );
+		$retractions = array_filter( get_user_meta( $user_id, $meta_key, false ), 'is_array' );
 
 		// Concurrent retractions of the same photo could each have logged it.
 		return array_values( array_column( $retractions, null, 'post_id' ) );

@@ -181,7 +181,7 @@ class Retraction_Test extends WP_UnitTestCase {
 
 		Retraction::retract( $first_id );
 		Retraction::retract( $second_id );
-		$this->assertCount( 2, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS ) );
+		$this->assertCount( 2, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, false ) );
 
 		// As if a concurrent request also logged the retraction.
 		add_user_meta(
@@ -301,7 +301,7 @@ class Retraction_Test extends WP_UnitTestCase {
 		$this->assertIsInt( $reserve->invoke( null, $second_id, self::$contributor ) );
 		wp_set_current_user( self::$contributor );
 		$this->assertTrue( Retraction::retract( $second_id ) );
-		$this->assertCount( Retraction::MAX_RECENT_RETRACTIONS, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS ) );
+		$this->assertCount( Retraction::MAX_RECENT_RETRACTIONS, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, false ) );
 	}
 
 	/**
