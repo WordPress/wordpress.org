@@ -8,6 +8,7 @@
 declare( strict_types = 1 );
 
 use PHPUnit\Framework\Attributes\Group;
+use WordPressdotorg\Photo_Directory\Tests\Helpers;
 use WordPressdotorg\Photo_Directory\Flagged;
 use WordPressdotorg\Photo_Directory\Photo;
 use WordPressdotorg\Photo_Directory\Posts;
@@ -71,26 +72,23 @@ class Retraction_Test extends WP_UnitTestCase {
 	 * Creates a photo post.
 	 *
 	 * @param string $status Post status.
-	 * @param string $hash   File hash.
+	 * @param array  $terms  Optional. Terms to set on the post. See Helpers::create_photo().
+	 * @param string $hash   Optional. File hash.
 	 * @return int Post ID.
 	 */
-	protected function create_photo( string $status = 'pending', string $hash = '' ): int {
-		// Published photos would otherwise be reverted for lacking taxonomy terms.
-		remove_action( 'transition_post_status', array( Posts::class, 'require_taxonomies_before_publishing' ), 1 );
-
-		$post_id = self::factory()->post->create(
+	protected function create_photo( string $status = 'pending', array $terms = [], string $hash = '' ): int {
+		$post_id = Helpers::create_photo(
 			[
-				'post_type'    => Registrations::get_post_type(),
-				'post_status'  => $status,
-				'post_author'  => self::$contributor,
-				'post_content' => 'A red bird sitting on a snowy branch in the early morning light.',
-			]
+				'post_status' => $status,
+				'post_author' => self::$contributor,
+			],
+			$terms,
+			hash: $hash
 		);
 
-		add_action( 'transition_post_status', [ Posts::class, 'require_taxonomies_before_publishing' ], 1, 3 );
-
-		update_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ), $hash ?: md5( (string) $post_id ) );
-		update_post_meta( $post_id, Registrations::get_meta_key( 'original_filename' ), "photo-{$post_id}.jpg" );
+		if ( 'publish' === $status ) {
+			reset_phpmailer_instance();
+		}
 
 		return $post_id;
 	}
@@ -127,7 +125,7 @@ class Retraction_Test extends WP_UnitTestCase {
 	 */
 	public function test_self_retraction_of_pending_photo(): void {
 		$hash    = md5( 'self-retraction' );
-		$post_id = $this->create_photo( 'pending', $hash );
+		$post_id = $this->create_photo( 'pending', hash: $hash );
 		wp_set_current_user( self::$contributor );
 
 		$this->assertTrue( Retraction::can_user_retract( $post_id ) );
@@ -152,7 +150,7 @@ class Retraction_Test extends WP_UnitTestCase {
 	 */
 	public function test_moderator_retraction_of_published_photo(): void {
 		$hash    = md5( 'published-retraction' );
-		$post_id = $this->create_photo( 'publish', $hash );
+		$post_id = $this->create_photo( 'publish', hash: $hash );
 		wp_set_current_user( self::$moderator );
 
 		$this->assertTrue( Retraction::retract( $post_id, array( 'note' => 'Removed as discussed.' ) ) );
@@ -369,7 +367,7 @@ class Retraction_Test extends WP_UnitTestCase {
 	 */
 	public function test_retraction_fails_if_reason_is_not_stored(): void {
 		$hash    = md5( 'unstored-reason' );
-		$post_id = $this->create_photo( 'pending', $hash );
+		$post_id = $this->create_photo( 'pending', hash: $hash );
 		wp_set_current_user( self::$moderator );
 
 		add_filter(
