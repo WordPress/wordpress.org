@@ -42,15 +42,13 @@ final class ProxyTest extends SsoTestCase {
 	}
 
 	/**
-	 * Marks the following requests as proxied, or not, in place of the IS_WPORG_PROXY constant.
+	 * Marks the following requests as proxied, or not, like nginx does.
 	 *
 	 * @param bool $proxied Whether they're proxied.
 	 * @return $this
 	 */
 	private function proxied( bool $proxied ): self {
-		$this->app->instance( WPOrgSSOServiceProvider::PROXIED, $proxied );
-
-		return $this;
+		return $this->withServerVariables( array( WPOrgSSOServiceProvider::SERVER_PROXIED => $proxied ? '1' : '0' ) );
 	}
 
 	/**
@@ -116,12 +114,27 @@ final class ProxyTest extends SsoTestCase {
 	}
 
 	/**
-	 * Without the constant, nobody counts as proxied.
+	 * Without the param, nobody counts as proxied.
 	 *
 	 * @return void
 	 */
-	public function test_logs_out_administrators_without_the_constant(): void {
+	public function test_logs_out_administrators_without_the_param(): void {
 		$this->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
+
+		$this->assertGuest();
+	}
+
+	/**
+	 * A header of the same name doesn't count: only nginx sets the param.
+	 *
+	 * @return void
+	 */
+	public function test_ignores_the_header(): void {
+		$this->proxied( false )
+			->withHeaders( array( 'IS-WPORG-PROXY' => '1' ) )
+			->actingAs( $this->admin )
+			->get( route( 'dashboard' ) )
+			->assertRedirect( route( 'login' ) );
 
 		$this->assertGuest();
 	}

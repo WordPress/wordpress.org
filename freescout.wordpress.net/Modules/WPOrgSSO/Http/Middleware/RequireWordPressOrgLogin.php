@@ -115,7 +115,7 @@ final class RequireWordPressOrgLogin {
 			$user instanceof User &&
 			$user->isAdmin() &&
 			WPOrgSSOServiceProvider::proxy_required() &&
-			! WPOrgSSOServiceProvider::proxied()
+			! WPOrgSSOServiceProvider::proxied( $request )
 		) {
 			\Log::warning( '[WPOrgSSO] Logged out ' . $user->email . ', an administrator, from outside the proxy at ' . $request->ip() . '.' );
 

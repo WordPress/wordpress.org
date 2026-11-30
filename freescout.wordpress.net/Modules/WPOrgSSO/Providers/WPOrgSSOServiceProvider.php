@@ -102,11 +102,11 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	public const OPTION_ENFORCED_SINCE = 'wporgsso.enforced_since';
 
 	/**
-	 * Container binding of whether the request came through the proxy.
+	 * FastCGI param nginx sets to 1 for requests through the proxy, and to 0 for all others.
 	 *
 	 * @var string
 	 */
-	public const PROXIED = 'wporgsso.proxied';
+	public const SERVER_PROXIED = 'IS_WPORG_PROXY';
 
 	/**
 	 * Registers the module's dependencies.
@@ -114,13 +114,6 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	 * @return void
 	 */
 	public function register(): void {
-		$this->app->bind(
-			self::PROXIED,
-			static function (): bool {
-				return defined( 'IS_WPORG_PROXY' ) && 1 === (int) IS_WPORG_PROXY;
-			}
-		);
-
 		$autoload = __DIR__ . '/../vendor/autoload.php';
 
 		// Core switches off a module with a missing file, and WordPress.org logins with it; this keeps them enforced.
@@ -169,12 +162,13 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	}
 
 	/**
-	 * Whether the request came through the proxy, as the IS_WPORG_PROXY constant tells.
+	 * Whether the request came through the proxy, as nginx's IS_WPORG_PROXY param tells.
 	 *
+	 * @param Request $request Request.
 	 * @return bool
 	 */
-	public static function proxied(): bool {
-		return (bool) app( self::PROXIED );
+	public static function proxied( Request $request ): bool {
+		return '1' === (string) $request->server( self::SERVER_PROXIED );
 	}
 
 	/**
