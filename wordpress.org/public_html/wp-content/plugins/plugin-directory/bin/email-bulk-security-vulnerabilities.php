@@ -315,6 +315,12 @@ $only_warn = isset( $opts['only-warn'] );
 
 // Before anything is sent, so a rerun doesn't email the same authors again.
 foreach ( [ WARN_TEMPLATE, CLOSE_TEMPLATE ] as $template_name ) {
+	// FreeScout fills variables only when an agent inserts the reply, not through the API.
+	if ( str_contains( get_email_template( $template_name ), '{%' ) ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI script; the php_sapi_name() guard above exits for web requests and this is console output.
+		die( "The saved reply \"$template_name\" has a {%…%} variable, which FreeScout's API doesn't fill.\n" );
+	}
+
 	foreach ( PLACEHOLDERS as $placeholder_name => $placeholder ) {
 		if ( ! preg_match( $placeholder, get_email_template( $template_name ) ) ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI script; the php_sapi_name() guard above exits for web requests and this is console output.
