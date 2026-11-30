@@ -143,7 +143,7 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 
 		// Core always shows Manage » Mailboxes, which lists only the mailboxes an agent can manage, so it's often empty.
 		\Gate::before(
-			static function ( $user, $ability ) {
+			static function ( mixed $user, mixed $ability ): ?bool {
 				if ( 'viewMailboxMenu' !== $ability || ! request()->attributes->get( self::REQUEST_LAYOUT ) || ! $user instanceof User || $user->isAdmin() ) {
 					return null;
 				}

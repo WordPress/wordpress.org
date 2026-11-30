@@ -137,7 +137,7 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 		// A mailbox's Permissions page can't give or take access: its teams' members have it.
 		\Eventy::addFilter(
 			'mailbox.permission_users',
-			static function ( $user_ids, $mailbox_id ) {
+			static function ( mixed $user_ids, mixed $mailbox_id ): mixed {
 				if ( ! is_array( $user_ids ) || ! Teams::active() ) {
 					return $user_ids;
 				}
@@ -168,7 +168,7 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 
 		\Eventy::addAction(
 			'user.profile.menu.after_profile',
-			static function ( $user ): void {
+			static function ( mixed $user ): void {
 				if ( $user instanceof User && Teams::active() && self::can_change_teams( auth()->user(), $user ) ) {
 					self::render( 'user_menu', array( 'user' => $user ) );
 				}

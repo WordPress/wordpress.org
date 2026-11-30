@@ -215,7 +215,7 @@ final class TeamAccessTest extends TestCase {
 	}
 
 	/**
-	 * Saving a mailbox's Permissions page keeps its teams' members, whoever was checked.
+	 * Saving a mailbox's Permissions page keeps its teams' members, whoever was checked, and robots that had access.
 	 *
 	 * @return void
 	 */
@@ -223,13 +223,38 @@ final class TeamAccessTest extends TestCase {
 		$mailbox  = $this->create_mailbox();
 		$member   = $this->create_user( User::ROLE_USER );
 		$outsider = $this->create_user( User::ROLE_USER );
+		$robot    = factory( User::class )->create( array( 'type' => User::TYPE_ROBOT ) );
 		$team     = $this->create_team( 'Reviewers', array( (int) $member->id ), array( $mailbox ), array() );
+		$robot->mailboxes()->sync( array( $mailbox->id ) );
 
-		// The Teams module adds the mailbox's teams to what the page sent.
+		// The Teams module adds the mailbox's teams to what the page sent; robots' checkboxes are disabled, so not sent.
 		$user_ids = \Eventy::filter( 'mailbox.permission_users', array( (int) $outsider->id, (int) $team->id ), $mailbox->id );
 
 		sort( $user_ids );
-		$this->assertSame( array( (int) $member->id, (int) $team->id ), $user_ids );
+		$this->assertSame( array( (int) $member->id, (int) $robot->id, (int) $team->id ), $user_ids );
+	}
+
+	/**
+	 * The users checked on the New Mailbox form get no access to it; its teams give that.
+	 *
+	 * @return void
+	 */
+	public function test_new_mailbox_gives_checked_users_no_access(): void {
+		$user = $this->create_user( User::ROLE_USER );
+
+		$this->actingAs( $this->create_user( User::ROLE_ADMIN ) )
+			->post(
+				route( 'mailboxes.create' ),
+				array(
+					'name'  => 'Security',
+					'email' => 'security@example.org',
+					'users' => array( $user->id ),
+				)
+			)
+			->assertRedirect();
+
+		$this->assertTrue( Mailbox::query()->where( 'email', 'security@example.org' )->exists() );
+		$this->assertSame( array(), $this->mailbox_ids( $user ) );
 	}
 
 	/**

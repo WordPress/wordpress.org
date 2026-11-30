@@ -150,8 +150,13 @@ final class Access {
 	public static function mailbox_user_ids( array $user_ids, int $mailbox_id ): array {
 		$ids = array();
 
-		// Teams and robots keep their access, as the page left it.
-		foreach ( User::query()->whereKey( array_map( 'intval', $user_ids ) )->get() as $user ) {
+		// Teams and robots keep their access; the page disables robots' checkboxes, so theirs comes from the mailbox.
+		$robots = User::nonDeleted()
+			->where( 'type', User::TYPE_ROBOT )
+			->whereIn( 'id', \DB::table( 'mailbox_user' )->where( 'mailbox_id', $mailbox_id )->select( 'user_id' ) )
+			->pluck( 'id' )
+			->all();
+		foreach ( User::query()->whereKey( array_map( 'intval', array_merge( $user_ids, $robots ) ) )->get() as $user ) {
 			if ( ! self::is_managed( $user ) ) {
 				$ids[] = (int) $user->id;
 			}

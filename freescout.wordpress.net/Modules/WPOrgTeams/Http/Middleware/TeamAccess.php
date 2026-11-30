@@ -22,7 +22,8 @@ use Symfony\Component\HttpFoundation\Response;
  * - The team form: the permissions the team grants. Members' access is updated once Teams saved the team.
  * - Deleting a team: its members lose what it granted.
  * - The create user form: the new user's teams, instead of mailboxes.
- * - A user's Permissions page: it's their Teams page now.
+ * - The new mailbox form: no users, since teams give access.
+ * - A user's Permissions page: it's their Teams page now, except for robots.
  */
 final class TeamAccess {
 
@@ -46,6 +47,13 @@ final class TeamAccess {
 	 * @var string
 	 */
 	public const CREATE_USER_ACTION = 'App\Http\Controllers\UsersController@createSave';
+
+	/**
+	 * Core's action that creates a mailbox.
+	 *
+	 * @var string
+	 */
+	public const CREATE_MAILBOX_ACTION = 'App\Http\Controllers\MailboxesController@createSave';
 
 	/**
 	 * Core's actions of a user's Permissions page.
@@ -88,13 +96,26 @@ final class TeamAccess {
 	public function handle( Request $request, Closure $next ): Response {
 		$action = $request->route() ? (string) $request->route()->getActionName() : '';
 
-		$watched = array_merge( array( self::TEAM_SAVE_ACTION, self::TEAM_AJAX_ACTION, self::CREATE_USER_ACTION ), self::PERMISSIONS_ACTIONS );
+		$watched = array_merge( array( self::TEAM_SAVE_ACTION, self::TEAM_AJAX_ACTION, self::CREATE_USER_ACTION, self::CREATE_MAILBOX_ACTION ), self::PERMISSIONS_ACTIONS );
 		if ( ! in_array( $action, $watched, true ) || ! Teams::active() ) {
 			return $next( $request );
 		}
 
 		if ( in_array( $action, self::PERMISSIONS_ACTIONS, true ) ) {
-			return redirect()->route( 'wporgteams.user', array( 'id' => $request->route( 'id' ) ) );
+			// Robots have no Teams page, so their mailboxes are still set on core's.
+			$target = User::find( (int) $request->route( 'id' ) );
+			if ( ! $target || User::TYPE_ROBOT !== (int) $target->type ) {
+				return redirect()->route( 'wporgteams.user', array( 'id' => $request->route( 'id' ) ) );
+			}
+
+			return $next( $request );
+		}
+
+		if ( self::CREATE_MAILBOX_ACTION === $action ) {
+			// Access comes from teams, so users checked on the new mailbox would get access no team grants.
+			$request->offsetUnset( 'users' );
+
+			return $next( $request );
 		}
 
 		$pending = app( Pending::class );
@@ -129,7 +150,7 @@ final class TeamAccess {
 	 * @param mixed $value Field value.
 	 * @return string[]
 	 */
-	private static function strings( $value ): array {
+	private static function strings( mixed $value ): array {
 		if ( ! is_array( $value ) ) {
 			return array();
 		}

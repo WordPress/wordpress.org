@@ -136,7 +136,7 @@ final class Teams {
 	 * @param mixed $json The column's value.
 	 * @return int[]
 	 */
-	public static function ids_from_json( $json ): array {
+	public static function ids_from_json( mixed $json ): array {
 		if ( ! is_string( $json ) || '' === $json ) {
 			return array();
 		}
@@ -210,7 +210,7 @@ final class Teams {
 		return array_values(
 			array_filter(
 				User::getUserPermissionsList(),
-				static fn ( $permission ): bool => ! empty( $granted[ $permission ] )
+				static fn ( mixed $permission ): bool => ! empty( $granted[ $permission ] )
 			)
 		);
 	}
