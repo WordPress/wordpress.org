@@ -119,7 +119,7 @@ final class RequireWordPressOrgLogin {
 		) {
 			\Log::warning( '[WPOrgSSO] Logged out ' . $user->email . ', an administrator, from outside the proxy at ' . $request->ip() . '.' );
 
-			return self::log_out( $request, __( 'Administrators can only use the helpdesk through the proxy.' ) );
+			return self::log_out( $request, __( 'Please proxy to access FreeScout.' ) );
 		}
 
 		// Logins stay as they are until the identity provider is configured, so administrators can be connected first.

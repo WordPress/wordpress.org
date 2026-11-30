@@ -73,7 +73,7 @@ final class ProxyTest extends SsoTestCase {
 		$this->proxied( false )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
 
 		$this->assertGuest();
-		$this->assertSame( 'Administrators can only use the helpdesk through the proxy.', session( WPOrgSSOServiceProvider::SESSION_ERROR ) );
+		$this->assertSame( 'Please proxy to access FreeScout.', session( WPOrgSSOServiceProvider::SESSION_ERROR ) );
 	}
 
 	/**
@@ -90,7 +90,7 @@ final class ProxyTest extends SsoTestCase {
 		$form = (string) $this->withSession( array( '_old_input' => array( 'email' => '' ) ) )->get( route( 'login' ) )->getContent();
 
 		$this->assertStringContainsString( 'name="password"', $form );
-		$this->assertStringContainsString( 'Administrators can only use the helpdesk through the proxy.', $form );
+		$this->assertStringContainsString( 'Please proxy to access FreeScout.', $form );
 	}
 
 	/**
