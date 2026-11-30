@@ -14,7 +14,9 @@ use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
+use Modules\WPOrgTeams\Providers\WPOrgTeamsServiceProvider;
 use Modules\WPOrgTeams\Services\Access;
+use Modules\WPOrgTeams\Services\Teams;
 
 /**
  * Gives a user what their teams grant now, until it works.
@@ -64,6 +66,11 @@ final class ApplyAccess implements ShouldQueue {
 	 * @return void
 	 */
 	public function handle(): void {
+		// Switched off since it was queued: access is set by hand again, and the leftover teams no longer grant it.
+		if ( ! Teams::active() || ! \App\Module::isActive( WPOrgTeamsServiceProvider::ALIAS ) ) {
+			return;
+		}
+
 		$user = User::find( $this->user_id );
 		if ( ! $user ) {
 			return;

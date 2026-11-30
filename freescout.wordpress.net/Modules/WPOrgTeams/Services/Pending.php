@@ -52,7 +52,7 @@ final class Pending {
 	}
 
 	/**
-	 * Updates the access of the users collected so far; those it fails for are queued, to be tried until it works.
+	 * Updates the access of the users collected so far; those it fails for are queued, to be tried until it works, or else kept.
 	 *
 	 * @return int[] IDs of the users whose access couldn't be updated.
 	 */
@@ -79,6 +79,8 @@ final class Pending {
 			try {
 				ApplyAccess::dispatch( $user_id );
 			} catch ( \Throwable $e ) {
+				// Kept for the flush at the end of the request, the last try.
+				$this->add( array( $user_id ) );
 				\Log::error( '[WPOrgTeams] Could not queue the access update of user ' . $user_id . ': ' . $e->getMessage() );
 			}
 		}
