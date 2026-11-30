@@ -1027,7 +1027,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 				$plural = sprintf(
 					'Made %s updates to handbook pages on <a href="%s">%s</a>.',
-					'%d',
+					'%s',
 					sanitize_url( $data['blog_url'] ),
 					sanitize_text_field( $data['blog'] )
 				);
@@ -1189,8 +1189,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				// `digest_bump()` runs this through sprintf(); escape literal percent signs from names or URLs.
 				$where = $projects ? str_replace( '%', '%%', ' for ' . $this->format_glotpress_projects( $projects ) ) : '';
 
-				$singular    = $action . ' %d string' . $where . ' on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
-				$plural      = $action . ' %d strings' . $where . ' on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
+				$singular    = $action . ' %s string' . $where . ' on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
+				$plural      = $action . ' %s strings' . $where . ' on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
 				$activity_id = $this->digest_bump( $activity, $bump, $singular, $plural );
 
 				if ( is_wp_error( $activity_id ) ) {
@@ -1225,7 +1225,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		}
 
 		/**
-		 * List the projects of a translation digest, like "A, B, C and 2 more".
+		 * List the projects of a translation digest, like "A, B, C, and 2 more".
 		 *
 		 * @param array $projects Each with a `name`, `url` and `locale`.
 		 * @return string The linked project names.
@@ -1246,7 +1246,11 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			$last = array_pop( $links );
 
-			return $links ? implode( ', ', $links ) . ' and ' . $last : $last;
+			if ( ! $links ) {
+				return $last;
+			}
+
+			return implode( ', ', $links ) . ( count( $links ) > 1 ? ',' : '' ) . ' and ' . $last;
 		}
 
 		/**
@@ -1278,7 +1282,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			$new_action = sprintf(
 				_n( $action_singular, $action_plural, $new_total ),
-				$new_total
+				number_format_i18n( $new_total )
 			);
 
 			if ( $stored_activity_id ) {
