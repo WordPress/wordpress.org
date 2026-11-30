@@ -117,7 +117,7 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 		$this->app->bind(
 			self::PROXIED,
 			static function (): bool {
-				return defined( 'IS_WPORG_PROXY' ) && IS_WPORG_PROXY;
+				return defined( 'IS_WPORG_PROXY' ) && 1 === (int) IS_WPORG_PROXY;
 			}
 		);
 
