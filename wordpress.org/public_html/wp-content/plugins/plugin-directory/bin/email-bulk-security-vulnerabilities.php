@@ -90,12 +90,16 @@ define( __NAMESPACE__ . '\ASSIGN_TO_USER', (int) ( $opts['assign'] ?? 0 ) );
 const WARN_THRESHOLD = 10000;  // active installs to go from instant close => warn w/ 30days.
 const TIMEOUT        = 30;     // seconds a request to FreeScout may take.
 
+// The saved replies the emails are written from: one for plugins given 30 days, one for plugins closed now.
+const WARN_TEMPLATE  = 'SN1A - Security Notice Bug Reported, NOT closed.';
+const CLOSE_TEMPLATE = 'SN1B - Security Notice, Vulnerable Plugin CLOSED';
+
 /**
- * Each saved reply's placeholder for the vulnerability details; FreeScout's editor may write the line breaks differently.
+ * The saved replies' placeholders, `[PLUGIN_LINK / see attached file]` and `[ REPORT / see attached file ]`, whole.
  */
-const DETAILS_PLACEHOLDERS = [
-	'Warning: Security Issue (NOT CLOSED)' => '#LINK(\s*<br\s*/?>\s*)+DETAILS#i',
-	'Closed: Security Exploit'             => '#REPORT(\s*<br\s*/?>\s*)+OPTIONAL_ADDITIONAL#i',
+const PLACEHOLDERS = [
+	'plugin link' => '#\[\s*PLUGIN_LINK\b[^\]]*\]#',
+	'details'     => '#\[\s*REPORT\b[^\]]*\]#',
 ];
 
 /**
@@ -114,6 +118,23 @@ function get_email_template( $name ) {
 	}
 
 	return $cache[ $name ];
+}
+
+/**
+ * Fills a saved reply's placeholders with the plugin's link and the vulnerability details.
+ *
+ * @param string   $template  The saved reply's HTML.
+ * @param \WP_Post $plugin    The plugin.
+ * @param string   $vuln_desc The details, escaped.
+ * @return string
+ */
+function fill_email_template( $template, $plugin, $vuln_desc ) {
+	$link = esc_url( get_permalink( $plugin ) );
+
+	// Callbacks, as the details may hold a "$1".
+	$body = preg_replace_callback( PLACEHOLDERS['plugin link'], fn() => '<a href="' . $link . '">' . $link . '</a>', $template );
+
+	return preg_replace_callback( PLACEHOLDERS['details'], fn() => '<pre>' . $vuln_desc . '</pre>', $body );
 }
 
 /**
@@ -293,10 +314,12 @@ $all_csv_vulns = [
 $only_warn = isset( $opts['only-warn'] );
 
 // Before anything is sent, so a rerun doesn't email the same authors again.
-foreach ( DETAILS_PLACEHOLDERS as $template_name => $placeholder ) {
-	if ( ! preg_match( $placeholder, get_email_template( $template_name ) ) ) {
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI script; the php_sapi_name() guard above exits for web requests and this is console output.
-		die( "The saved reply \"$template_name\" has no placeholder for the details.\n" );
+foreach ( [ WARN_TEMPLATE, CLOSE_TEMPLATE ] as $template_name ) {
+	foreach ( PLACEHOLDERS as $placeholder_name => $placeholder ) {
+		if ( ! preg_match( $placeholder, get_email_template( $template_name ) ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI script; the php_sapi_name() guard above exits for web requests and this is console output.
+			die( "The saved reply \"$template_name\" has no placeholder for the $placeholder_name.\n" );
+		}
 	}
 }
 
@@ -336,14 +359,11 @@ foreach ( $all_csv_vulns as $plugin_slug => $vulns ) {
 
 	if ( $active_installs >= WARN_THRESHOLD || $only_warn ) {
 		// WARN, with a 30day followup.
-		$email_template = get_email_template( 'Warning: Security Issue (NOT CLOSED)' );
+		$email_template = get_email_template( WARN_TEMPLATE );
 		$subject        = '[WordPress Plugin Directory] Security Notice: ' . $plugin->post_title;
 		$bcc            = '30days@followupthen.com';
 
-		$body = $email_template;
-		$body = str_replace( 'PLUGIN_LINK', get_permalink( $plugin ), $body );
-		// A callback, as the details may hold a "$1".
-		$body = preg_replace_callback( DETAILS_PLACEHOLDERS['Warning: Security Issue (NOT CLOSED)'], fn() => '<pre>' . $vuln_desc . '</pre>', $body );
+		$body = fill_email_template( $email_template, $plugin, $vuln_desc );
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI script; the php_sapi_name() guard above exits for web requests and this is console output.
 		echo "Subject: $subject\n\n";
@@ -370,13 +390,11 @@ foreach ( $all_csv_vulns as $plugin_slug => $vulns ) {
 	} else {
 		// Close
 
-		$email_template = get_email_template( 'Closed: Security Exploit' );
+		$email_template = get_email_template( CLOSE_TEMPLATE );
 		$subject        = '[WordPress Plugin Directory] Closure Notice - Security: ' . $plugin->post_title;
 		$bcc            = [];
 
-		$body = $email_template;
-		$body = str_replace( 'PLUGIN_LINK', get_permalink( $plugin ), $body );
-		$body = preg_replace_callback( DETAILS_PLACEHOLDERS['Closed: Security Exploit'], fn() => '<pre>' . $vuln_desc . '</pre>', $body );
+		$body = fill_email_template( $email_template, $plugin, $vuln_desc );
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI script; the php_sapi_name() guard above exits for web requests and this is console output.
 		echo "Subject: $subject\n\n";
