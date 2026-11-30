@@ -230,8 +230,13 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 		$team_ids                   = $pending->new_user_team_ids;
 		$pending->new_user_team_ids = null;
 
+		// One team failing shouldn't keep the user out of the others, or keep their access from being written.
 		foreach ( $team_ids as $team_id ) {
-			Teams::change_members( (int) $team_id, static fn ( array $member_ids ): array => array_merge( $member_ids, array( (int) $user->id ) ) );
+			try {
+				Teams::change_members( (int) $team_id, static fn ( array $member_ids ): array => array_merge( $member_ids, array( (int) $user->id ) ) );
+			} catch ( \Throwable $e ) {
+				\Log::error( '[WPOrgTeams] Could not add user ' . $user->id . ' to team ' . (int) $team_id . ': ' . $e->getMessage() );
+			}
 		}
 		$pending->add( array( (int) $user->id ) );
 	}
