@@ -144,6 +144,24 @@ final class TeamAccessTest extends TestCase {
 	}
 
 	/**
+	 * Saving the Teams page of someone in no team, without giving them one, leaves their access as it is.
+	 *
+	 * @return void
+	 */
+	public function test_user_in_no_team_keeps_access_when_teams_page_is_saved(): void {
+		$mailbox = $this->create_mailbox();
+		$this->create_team( 'Reviewers', array(), array( $this->create_mailbox( 'Themes' ) ), array() );
+		$user = $this->create_user( User::ROLE_USER );
+		$user->mailboxes()->sync( array( $mailbox->id ) );
+
+		$this->actingAs( $this->create_user( User::ROLE_ADMIN ) )
+			->post( route( 'wporgteams.user.save', array( 'id' => $user->id ) ), array() )
+			->assertRedirect( route( 'wporgteams.user', array( 'id' => $user->id ) ) );
+
+		$this->assertSame( array( (int) $mailbox->id ), $this->mailbox_ids( $user->fresh() ) );
+	}
+
+	/**
 	 * Only administrators change administrators' teams, and their own; users who aren't allowed to manage users change
 	 * nobody's.
 	 *

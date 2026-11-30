@@ -62,6 +62,7 @@ final class UserTeamsController extends Controller {
 		$user     = $this->user_or_abort( $id );
 		$selected = $request->input( TeamAccess::TEAMS_FIELD );
 		$selected = is_array( $selected ) ? array_map( 'intval', array_filter( $selected, 'is_numeric' ) ) : array();
+		$in_team  = Teams::of_user( (int) $user->id )->isNotEmpty();
 
 		// Only the teams they may give out; the user's other teams stay as they are.
 		foreach ( Teams::assignable_by( auth()->user() ) as $team ) {
@@ -74,7 +75,10 @@ final class UserTeamsController extends Controller {
 			);
 		}
 
-		app( Pending::class )->add( array( (int) $user->id ) );
+		// Someone in no team before or after keeps what they have, until they join one.
+		if ( $in_team || Teams::of_user( (int) $user->id )->isNotEmpty() ) {
+			app( Pending::class )->add( array( (int) $user->id ) );
+		}
 		if ( app( Pending::class )->flush() ) {
 			\Session::flash( 'flash_error_floating', __( 'The teams were saved, but the access they give couldn’t be updated yet. It’ll be tried again; if it still doesn’t match their teams, save again.' ) );
 		} else {
