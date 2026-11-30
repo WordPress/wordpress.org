@@ -102,11 +102,25 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	public const OPTION_ENFORCED_SINCE = 'wporgsso.enforced_since';
 
 	/**
+	 * Container binding of whether the request came through the proxy.
+	 *
+	 * @var string
+	 */
+	public const PROXIED = 'wporgsso.proxied';
+
+	/**
 	 * Registers the module's dependencies.
 	 *
 	 * @return void
 	 */
 	public function register(): void {
+		$this->app->bind(
+			self::PROXIED,
+			static function (): bool {
+				return defined( 'IS_WPORG_PROXY' ) && IS_WPORG_PROXY;
+			}
+		);
+
 		$autoload = __DIR__ . '/../vendor/autoload.php';
 
 		// Core switches off a module with a missing file, and WordPress.org logins with it; this keeps them enforced.
@@ -143,6 +157,24 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	 */
 	public static function password_login_enabled(): bool {
 		return (bool) config( self::ALIAS . '.password_login' );
+	}
+
+	/**
+	 * Whether administrators may only use the helpdesk through the proxy.
+	 *
+	 * @return bool
+	 */
+	public static function proxy_required(): bool {
+		return (bool) config( self::ALIAS . '.require_proxy' );
+	}
+
+	/**
+	 * Whether the request came through the proxy, as the IS_WPORG_PROXY constant tells.
+	 *
+	 * @return bool
+	 */
+	public static function proxied(): bool {
+		return (bool) app( self::PROXIED );
 	}
 
 	/**
@@ -230,6 +262,17 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 			'auth.password_reset_available',
 			static function ( bool $available ): bool {
 				return $available && ! self::enforced();
+			}
+		);
+
+		// Core's password form, shown until WordPress.org is enforced, doesn't show why someone was logged out.
+		\Eventy::addAction(
+			'login_form.before',
+			static function (): void {
+				$error = (string) session( self::SESSION_ERROR, '' );
+				if ( '' !== $error ) {
+					echo '<div class="alert alert-danger">' . e( $error ) . '</div>';
+				}
 			}
 		);
 
