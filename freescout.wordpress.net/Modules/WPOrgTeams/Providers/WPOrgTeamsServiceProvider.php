@@ -11,7 +11,6 @@ namespace Modules\WPOrgTeams\Providers;
 
 use App\User;
 use Illuminate\Support\ServiceProvider;
-use Modules\WPOrgTeams\Console\Sync;
 use Modules\WPOrgTeams\Http\Middleware\TeamAccess;
 use Modules\WPOrgTeams\Services\Access;
 use Modules\WPOrgTeams\Services\Pending;
@@ -53,7 +52,6 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 	public function boot(): void {
 		$this->loadViewsFrom( __DIR__ . '/../Resources/views', self::ALIAS );
 		$this->loadRoutesFrom( __DIR__ . '/../Http/routes.php' );
-		$this->commands( array( Sync::class ) );
 
 		$this->app['router']->pushMiddlewareToGroup( 'web', TeamAccess::class );
 

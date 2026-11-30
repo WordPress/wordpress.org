@@ -56,78 +56,50 @@ final class Access {
 	/**
 	 * Gives a user what their teams grant, and takes away what they don't.
 	 *
-	 * @param User $user    User.
-	 * @param bool $dry_run Whether to only tell what would change.
-	 * @return array{mailboxes_added: int[], mailboxes_removed: int[], permissions_added: array, permissions_removed: array}
+	 * @param User $user User.
+	 * @return void
 	 */
-	public static function apply( User $user, bool $dry_run = false ): array {
-		if ( $dry_run ) {
-			return self::update( $user, true );
-		}
-
+	public static function apply( User $user ): void {
 		// Locked, so a request that read the teams earlier can't write back access they no longer grant.
-		return \DB::transaction(
-			static function () use ( $user ): array {
+		\DB::transaction(
+			static function () use ( $user ): void {
 				$locked = User::query()->whereKey( $user->id )->lockForUpdate()->first();
-
-				return $locked ? self::update( $locked, false ) : self::update( $user, true );
+				if ( $locked ) {
+					self::update( $locked );
+				}
 			}
 		);
 	}
 
 	/**
-	 * Works out, and unless it's a dry run makes, the changes that give a user what their teams grant.
+	 * Gives a user what their teams grant.
 	 *
-	 * @param User $user    User.
-	 * @param bool $dry_run Whether to only tell what would change.
-	 * @return array{mailboxes_added: int[], mailboxes_removed: int[], permissions_added: array, permissions_removed: array}
+	 * @param User $user User, locked.
+	 * @return void
 	 */
-	private static function update( User $user, bool $dry_run ): array {
-		$changes = array(
-			'mailboxes_added'     => array(),
-			'mailboxes_removed'   => array(),
-			'permissions_added'   => array(),
-			'permissions_removed' => array(),
-		);
+	private static function update( User $user ): void {
 		if ( ! self::is_managed( $user ) ) {
-			return $changes;
+			return;
 		}
 
 		$granted = self::granted( (int) $user->id );
 		$current = array_map( 'intval', $user->mailboxes()->pluck( 'mailboxes.id' )->all() );
+		sort( $current );
 
-		$changes['mailboxes_added']   = array_values( array_diff( $granted['mailbox_ids'], $current ) );
-		$changes['mailboxes_removed'] = array_values( array_diff( $current, $granted['mailbox_ids'] ) );
-
-		$own         = is_array( $user->permissions ) ? $user->permissions : array();
-		$permissions = $own;
-		$defaults    = (array) User::getGlobalUserPermissions();
-		foreach ( User::getUserPermissionsList() as $permission ) {
-			unset( $permissions[ $permission ] );
-
-			$grants = in_array( $permission, $granted['permissions'], true );
-			if ( $grants ) {
-				$permissions[ $permission ] = 1;
-			}
-
-			$had = $user->hasPermission( $permission );
-			$has = $grants || in_array( $permission, $defaults, false ); // phpcs:ignore WordPress.PHP.StrictInArray.FoundNonStrictFalse -- Settings keep core's IDs as strings.
-			if ( $has && ! $had ) {
-				$changes['permissions_added'][] = $permission;
-			} elseif ( $had && ! $has ) {
-				$changes['permissions_removed'][] = $permission;
-			}
-		}
-
-		if ( $dry_run ) {
-			return $changes;
-		}
-
-		if ( $changes['mailboxes_added'] || $changes['mailboxes_removed'] ) {
+		if ( $current !== $granted['mailbox_ids'] ) {
 			// IDs only, so the settings of the mailboxes they keep, like hiding one or managing it, stay.
 			$user->mailboxes()->sync( $granted['mailbox_ids'] );
 			$user->syncPersonalFolders( $granted['mailbox_ids'] );
 			$user->clearWebsiteNotificationsCache();
+		}
+
+		$own         = is_array( $user->permissions ) ? $user->permissions : array();
+		$permissions = $own;
+		foreach ( User::getUserPermissionsList() as $permission ) {
+			unset( $permissions[ $permission ] );
+			if ( in_array( $permission, $granted['permissions'], true ) ) {
+				$permissions[ $permission ] = 1;
+			}
 		}
 
 		ksort( $own );
@@ -136,8 +108,6 @@ final class Access {
 			$user->permissions = $permissions;
 			$user->save();
 		}
-
-		return $changes;
 	}
 
 	/**
