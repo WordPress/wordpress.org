@@ -274,9 +274,8 @@
 		range.setEnd( code, code.childNodes.length );
 		code.after( range.extractContents(), after );
 
-		[ code, after ].filter( isEmpty ).forEach( ( element ) => {
-			element.remove();
-		} );
+		// Flattened rather than removed, to keep a line break they may hold.
+		[ code, after ].filter( isEmpty ).forEach( flatten );
 	}
 
 	/**
@@ -295,7 +294,12 @@
 		if ( range.collapsed ) {
 			const code = codeOf( range.startContainer, editable );
 			if ( code ) {
+				// Flattening moves the caret before the code's text, so it's put back.
+				const { startContainer, startOffset } = range;
 				flatten( code );
+				editable.ownerDocument.defaultView
+					.getSelection()
+					.collapse( startContainer, startOffset );
 			}
 
 			return !! code;
