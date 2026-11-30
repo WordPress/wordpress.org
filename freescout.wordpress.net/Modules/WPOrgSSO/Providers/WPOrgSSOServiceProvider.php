@@ -102,11 +102,11 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	public const OPTION_ENFORCED_SINCE = 'wporgsso.enforced_since';
 
 	/**
-	 * Server variable nginx sets to 1 for requests from the proxy's IP addresses, and to 0 for all others.
+	 * Container binding of whether the request came through the proxy.
 	 *
 	 * @var string
 	 */
-	public const SERVER_PROXIED_REQUEST = 'WPORG_PROXIED_REQUEST';
+	public const PROXIED = 'wporgsso.proxied';
 
 	/**
 	 * Registers the module's dependencies.
@@ -114,6 +114,13 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	 * @return void
 	 */
 	public function register(): void {
+		$this->app->bind(
+			self::PROXIED,
+			static function (): bool {
+				return defined( 'IS_WPORG_PROXY' ) && IS_WPORG_PROXY;
+			}
+		);
+
 		$autoload = __DIR__ . '/../vendor/autoload.php';
 
 		// Core switches off a module with a missing file, and WordPress.org logins with it; this keeps them enforced.
@@ -162,20 +169,12 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	}
 
 	/**
-	 * Whether a request came through the proxy, as nginx tells.
+	 * Whether the request came through the proxy, as the IS_WPORG_PROXY constant tells.
 	 *
-	 * @param Request $request Request.
 	 * @return bool
 	 */
-	public static function proxied( Request $request ): bool {
-		$proxied = $request->server( self::SERVER_PROXIED_REQUEST );
-
-		// Without it, nobody counts as proxied, so administrators stay out until nginx passes it.
-		if ( null === $proxied && \Cache::add( self::ALIAS . '.proxy_misconfigured', 1, 60 ) ) {
-			\Log::error( '[WPOrgSSO] WPORG_SSO_REQUIRE_PROXY is on, but nginx doesn\'t pass ' . self::SERVER_PROXIED_REQUEST . '; administrators are logged out.' );
-		}
-
-		return '1' === $proxied;
+	public static function proxied(): bool {
+		return (bool) app( self::PROXIED );
 	}
 
 	/**

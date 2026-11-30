@@ -18,19 +18,9 @@ If login.wordpress.org is down, `WPORG_SSO_PASSWORD_LOGIN=true` lets administrat
 
 ## The proxy
 
-nginx tells FreeScout which requests are proxied, with the `WPORG_PROXIED_REQUEST` FastCGI param: `1` for the proxy's IP addresses, `0` for everyone else. For example:
+A request counts as proxied when the `IS_WPORG_PROXY` PHP constant is defined and true, as on WordPress.org.
 
-```nginx
-geo $wporg_proxied_request {
-	default 0;
-	include /path/to/proxy-ips.conf; # One "<address or range> 1;" line each, IPv4 and IPv6.
-}
-
-# In the PHP location:
-fastcgi_param WPORG_PROXIED_REQUEST $wporg_proxied_request;
-```
-
-Once nginx passes the param, set `WPORG_SSO_REQUIRE_PROXY=true`. If it doesn't, nobody counts as proxied, so administrators are logged out and an error is logged; set `WPORG_SSO_REQUIRE_PROXY=false` to let them back in.
+Once the server defines it for the proxy's IP addresses, set `WPORG_SSO_REQUIRE_PROXY=true`. Until then, nobody counts as proxied, so administrators are logged out; set `WPORG_SSO_REQUIRE_PROXY=false` to let them back in.
 
 ## Setup
 

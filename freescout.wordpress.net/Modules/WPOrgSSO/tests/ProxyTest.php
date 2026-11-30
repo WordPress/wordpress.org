@@ -42,13 +42,15 @@ final class ProxyTest extends SsoTestCase {
 	}
 
 	/**
-	 * Marks the following requests as proxied, or not, like nginx does.
+	 * Marks the following requests as proxied, or not, in place of the IS_WPORG_PROXY constant.
 	 *
-	 * @param string $proxied The param's value.
+	 * @param bool $proxied Whether they're proxied.
 	 * @return $this
 	 */
-	private function proxied( string $proxied ): self {
-		return $this->withServerVariables( array( WPOrgSSOServiceProvider::SERVER_PROXIED_REQUEST => $proxied ) );
+	private function proxied( bool $proxied ): self {
+		$this->app->instance( WPOrgSSOServiceProvider::PROXIED, $proxied );
+
+		return $this;
 	}
 
 	/**
@@ -57,7 +59,7 @@ final class ProxyTest extends SsoTestCase {
 	 * @return void
 	 */
 	public function test_keeps_proxied_administrators(): void {
-		$this->proxied( '1' )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertStatus( 200 );
+		$this->proxied( true )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertStatus( 200 );
 
 		$this->assertAuthenticatedAs( $this->admin );
 	}
@@ -68,7 +70,7 @@ final class ProxyTest extends SsoTestCase {
 	 * @return void
 	 */
 	public function test_logs_out_administrators_outside_the_proxy(): void {
-		$this->proxied( '0' )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
+		$this->proxied( false )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
 
 		$this->assertGuest();
 		$this->assertSame( 'Administrators can only use the helpdesk through the proxy.', session( WPOrgSSOServiceProvider::SESSION_ERROR ) );
@@ -82,7 +84,7 @@ final class ProxyTest extends SsoTestCase {
 	public function test_explains_the_logout_on_the_password_form(): void {
 		config( array( 'wporgsso.idp.cert' => '' ) );
 
-		$this->proxied( '0' )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
+		$this->proxied( false )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
 
 		// Core escapes old('email'), which is null on a first visit; PHP 8 deprecates that, and tests turn it into an exception.
 		$form = (string) $this->withSession( array( '_old_input' => array( 'email' => '' ) ) )->get( route( 'login' ) )->getContent();
@@ -97,7 +99,7 @@ final class ProxyTest extends SsoTestCase {
 	 * @return void
 	 */
 	public function test_logs_out_administrators_after_logging_in_outside_the_proxy(): void {
-		$this->proxied( '0' );
+		$this->proxied( false );
 		$this->complete( $this->post_to_acs( $this->start_login( 'rita' ) ) )->assertRedirect( route( 'dashboard' ) );
 
 		$this->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
@@ -110,31 +112,16 @@ final class ProxyTest extends SsoTestCase {
 	 * @return void
 	 */
 	public function test_answers_polls_outside_the_proxy_with_a_401(): void {
-		$this->proxied( '0' )->actingAs( $this->admin )->getJson( route( 'dashboard' ) )->assertStatus( 401 );
+		$this->proxied( false )->actingAs( $this->admin )->getJson( route( 'dashboard' ) )->assertStatus( 401 );
 	}
 
 	/**
-	 * Without the param, nobody counts as proxied.
+	 * Without the constant, nobody counts as proxied.
 	 *
 	 * @return void
 	 */
-	public function test_logs_out_administrators_without_the_param(): void {
+	public function test_logs_out_administrators_without_the_constant(): void {
 		$this->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertRedirect( route( 'login' ) );
-
-		$this->assertGuest();
-	}
-
-	/**
-	 * A header of the same name doesn't count: only nginx sets the param.
-	 *
-	 * @return void
-	 */
-	public function test_ignores_the_header(): void {
-		$this->proxied( '0' )
-			->withHeaders( array( 'WPORG-PROXIED-REQUEST' => '1' ) )
-			->actingAs( $this->admin )
-			->get( route( 'dashboard' ) )
-			->assertRedirect( route( 'login' ) );
 
 		$this->assertGuest();
 	}
@@ -147,7 +134,7 @@ final class ProxyTest extends SsoTestCase {
 	public function test_agents_need_no_proxy(): void {
 		$agent = $this->create_user( User::ROLE_USER );
 
-		$this->proxied( '0' )->actingAs( $agent )->get( route( 'dashboard' ) )->assertStatus( 200 );
+		$this->proxied( false )->actingAs( $agent )->get( route( 'dashboard' ) )->assertStatus( 200 );
 
 		$this->assertAuthenticatedAs( $agent );
 	}
@@ -160,7 +147,7 @@ final class ProxyTest extends SsoTestCase {
 	public function test_does_nothing_until_required(): void {
 		config( array( 'wporgsso.require_proxy' => false ) );
 
-		$this->proxied( '0' )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertStatus( 200 );
+		$this->proxied( false )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertStatus( 200 );
 
 		$this->assertAuthenticatedAs( $this->admin );
 	}
