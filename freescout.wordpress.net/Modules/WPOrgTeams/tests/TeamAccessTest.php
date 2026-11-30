@@ -215,7 +215,8 @@ final class TeamAccessTest extends TestCase {
 	}
 
 	/**
-	 * Saving a mailbox's Permissions page keeps its teams' members, whoever was checked, and robots that had access.
+	 * Saving a mailbox's Permissions page keeps its teams' members, whoever was checked, and robots and users in no team
+	 * that had access.
 	 *
 	 * @return void
 	 */
@@ -223,15 +224,17 @@ final class TeamAccessTest extends TestCase {
 		$mailbox  = $this->create_mailbox();
 		$member   = $this->create_user( User::ROLE_USER );
 		$outsider = $this->create_user( User::ROLE_USER );
+		$newcomer = $this->create_user( User::ROLE_USER );
 		$robot    = factory( User::class )->create( array( 'type' => User::TYPE_ROBOT ) );
 		$team     = $this->create_team( 'Reviewers', array( (int) $member->id ), array( $mailbox ), array() );
 		$robot->mailboxes()->sync( array( $mailbox->id ) );
+		$newcomer->mailboxes()->sync( array( $mailbox->id ) );
 
 		// The Teams module adds the mailbox's teams to what the page sent; robots' checkboxes are disabled, so not sent.
 		$user_ids = \Eventy::filter( 'mailbox.permission_users', array( (int) $outsider->id, (int) $team->id ), $mailbox->id );
 
 		sort( $user_ids );
-		$this->assertSame( array( (int) $member->id, (int) $robot->id, (int) $team->id ), $user_ids );
+		$this->assertSame( array( (int) $member->id, (int) $newcomer->id, (int) $robot->id, (int) $team->id ), $user_ids );
 	}
 
 	/**

@@ -10,7 +10,7 @@ Grants mailbox access and user permissions through the Teams module's teams, so 
 - **A user's Teams page** replaces core's Permissions page, which redirects to it, except for robots, whose mailboxes are still set there. Administrators, and members of a team with "Users are allowed to manage users", change a user's teams there; those allowed to manage users can't change administrators'. It also lists what the teams give.
 - **Create a New User** asks for teams instead of mailboxes.
 - **A new mailbox** gives the users checked on its form no access: add it to a team instead.
-- **A mailbox's Permissions page** shows who has access but can't change it: saving it keeps the mailbox's teams' members. Its access settings, like who manages the mailbox, still work.
+- **A mailbox's Permissions page** shows who has access but can't change it: saving it keeps the mailbox's teams' members, and users in no team yet who had it. Its access settings, like who manages the mailbox, still work.
 
 ## The team form
 

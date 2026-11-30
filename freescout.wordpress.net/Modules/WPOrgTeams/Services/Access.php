@@ -118,24 +118,27 @@ final class Access {
 	 * @return int[]
 	 */
 	public static function mailbox_user_ids( array $user_ids, int $mailbox_id ): array {
-		$ids = array();
-
-		// Teams and robots keep their access; the page disables robots' checkboxes, so theirs comes from the mailbox.
-		$robots = User::nonDeleted()
-			->where( 'type', User::TYPE_ROBOT )
-			->whereIn( 'id', \DB::table( 'mailbox_user' )->where( 'mailbox_id', $mailbox_id )->select( 'user_id' ) )
-			->pluck( 'id' )
-			->all();
-		foreach ( User::query()->whereKey( array_map( 'intval', array_merge( $user_ids, $robots ) ) )->get() as $user ) {
-			if ( ! self::is_managed( $user ) ) {
-				$ids[] = (int) $user->id;
+		$members  = array();
+		$in_teams = array();
+		foreach ( Teams::all() as $team ) {
+			$in_teams = array_merge( $in_teams, Teams::member_ids( $team ) );
+			if ( in_array( $mailbox_id, Teams::mailbox_ids( $team ), true ) ) {
+				$members = array_merge( $members, Teams::member_ids( $team ) );
 			}
 		}
 
-		$members = array();
-		foreach ( Teams::all() as $team ) {
-			if ( in_array( $mailbox_id, Teams::mailbox_ids( $team ), true ) ) {
-				$members = array_merge( $members, Teams::member_ids( $team ) );
+		// The page disables the users' checkboxes, so robots and users in no team yet keep the access the mailbox gives them.
+		$ids = User::nonDeleted()
+			->whereIn( 'id', \DB::table( 'mailbox_user' )->where( 'mailbox_id', $mailbox_id )->select( 'user_id' ) )
+			->get()
+			->filter( static fn ( User $user ): bool => User::TYPE_ROBOT === (int) $user->type || ( self::is_managed( $user ) && ! in_array( (int) $user->id, $in_teams, true ) ) )
+			->map( static fn ( User $user ): int => (int) $user->id )
+			->values()
+			->all();
+
+		foreach ( User::query()->whereKey( array_map( 'intval', $user_ids ) )->get() as $user ) {
+			if ( ! self::is_managed( $user ) ) {
+				$ids[] = (int) $user->id;
 			}
 		}
 		foreach ( User::query()->whereKey( array_unique( $members ) )->get() as $member ) {
