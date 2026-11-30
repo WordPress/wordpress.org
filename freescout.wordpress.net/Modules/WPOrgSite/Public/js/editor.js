@@ -194,6 +194,21 @@
 	}
 
 	/**
+	 * Whether there's a line break between two nodes, the first before the second.
+	 *
+	 * @param {Node} first  First node.
+	 * @param {Node} second Second node.
+	 * @return {boolean} Whether there is.
+	 */
+	function breaksBetween( first, second ) {
+		const range = document.createRange();
+		range.setStartAfter( first );
+		range.setEndBefore( second );
+
+		return !! range.cloneContents().querySelector( 'br' );
+	}
+
+	/**
 	 * Replaces an element with what's in it.
 	 *
 	 * @param {Element} element Element.
@@ -324,7 +339,11 @@
 			nodes.forEach( ( node ) => {
 				const block = blockOf( node, editable );
 				const run = runs[ runs.length - 1 ];
-				if ( run && run.block === block ) {
+				if (
+					run &&
+					run.block === block &&
+					! breaksBetween( run.nodes[ run.nodes.length - 1 ], node )
+				) {
 					run.nodes.push( node );
 				} else {
 					runs.push( { block, nodes: [ node ] } );
