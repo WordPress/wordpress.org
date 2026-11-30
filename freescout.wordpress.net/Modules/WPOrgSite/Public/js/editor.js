@@ -310,11 +310,18 @@
 			const code = codeOf( range.startContainer, editable );
 			if ( code ) {
 				// Flattening moves the caret before the code's text, so it's put back.
-				const { startContainer, startOffset } = range;
+				let { startContainer: node, startOffset: offset } = range;
+				if ( node === code ) {
+					// Between the code's elements: the code itself goes, so where that is in its parent.
+					offset += Array.from( code.parentNode.childNodes ).indexOf(
+						code
+					);
+					node = code.parentNode;
+				}
 				flatten( code );
 				editable.ownerDocument.defaultView
 					.getSelection()
-					.collapse( startContainer, startOffset );
+					.collapse( node, offset );
 			}
 
 			return !! code;
