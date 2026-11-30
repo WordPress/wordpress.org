@@ -228,7 +228,7 @@ class Trademarks {
 		$for_use_exceptions   = self::$for_use_exceptions;
 
 		// Words that may precede those trademarks, such as 'for', 'and' or 'with'.
-		$for_use_prefixes     = self::$for_use_prefixes;
+		$for_use_prefixes = self::$for_use_prefixes;
 
 		// Commonly used 'combo' names (to prevent things like 'woopress').
 		$portmanteaus         = self::$portmanteaus;
@@ -262,7 +262,7 @@ class Trademarks {
 					foreach ( $for_use_prefixes as $prefix ) {
 						// The slug must END with 'PREFIX-TRADEMARK'.
 						if ( str_ends_with( $plugin_slug, '-' . $prefix . '-' . $trademark ) ) {
-							continue 2; // Check the next trademark
+							continue 2; // Check the next trademark.
 						}
 					}
 				}
