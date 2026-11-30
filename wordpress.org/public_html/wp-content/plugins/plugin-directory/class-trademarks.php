@@ -112,7 +112,7 @@ class Trademarks {
 		'windows-',
 		'wocommerce',
 		'woocom-',
-		'woocommerce', // technically ending with '-for-woocommerce', '-and-woocommerce' or '-with-woocommerce' is allowed.
+		'woocommerce', // Allowed at the end of a slug after a $for_use_prefixes word, e.g. '-for-woocommerce'.
 		'woocomerce',
 		'woo-commerce',
 		'woo-',
@@ -154,9 +154,7 @@ class Trademarks {
 	);
 
 	/**
-	 * List of trademarks that are allowed as 'for-whatever' ONLY.
-	 *
-	 * The words that may precede them are listed in $for_use_prefixes.
+	 * Trademarks allowed only at the end of a slug, after one of $for_use_prefixes.
 	 *
 	 * @var array
 	 */
@@ -172,8 +170,8 @@ class Trademarks {
 	 * @var array
 	 */
 	public static $for_use_prefixes = array(
-		'for',
 		'and',
+		'for',
 		'with',
 	);
 
@@ -227,9 +225,6 @@ class Trademarks {
 		// Trademarks that are allowed as 'for-whatever' ONLY.
 		$for_use_exceptions   = self::$for_use_exceptions;
 
-		// Words that may precede those trademarks, such as 'for', 'and' or 'with'.
-		$for_use_prefixes = self::$for_use_prefixes;
-
 		// Commonly used 'combo' names (to prevent things like 'woopress').
 		$portmanteaus         = self::$portmanteaus;
 
@@ -257,10 +252,9 @@ class Trademarks {
 				// Otherwise, the term cannot appear anywhere in slug.
 				str_contains( $plugin_slug, $trademark )
 			) {
-				// But first we must check to see if this is allowed as "for-TRADEMARK", "and-TRADEMARK" or "with-TRADEMARK".
+				// But first check whether the slug ends with 'PREFIX-TRADEMARK'.
 				if ( in_array( $trademark, $for_use_exceptions ) ) {
-					foreach ( $for_use_prefixes as $prefix ) {
-						// The slug must END with 'PREFIX-TRADEMARK'.
+					foreach ( self::$for_use_prefixes as $prefix ) {
 						if ( str_ends_with( $plugin_slug, '-' . $prefix . '-' . $trademark ) ) {
 							continue 2; // Check the next trademark.
 						}
