@@ -112,7 +112,7 @@ class Trademarks {
 		'windows-',
 		'wocommerce',
 		'woocom-',
-		'woocommerce', // technically ending with '-for-woocommerce' is allowed.
+		'woocommerce', // technically ending with '-for-woocommerce', '-and-woocommerce' or '-with-woocommerce' is allowed.
 		'woocomerce',
 		'woo-commerce',
 		'woo-',
@@ -156,10 +156,25 @@ class Trademarks {
 	/**
 	 * List of trademarks that are allowed as 'for-whatever' ONLY.
 	 *
+	 * The words that may precede them are listed in $for_use_prefixes.
+	 *
 	 * @var array
 	 */
 	public static $for_use_exceptions = array(
 		'woocommerce',
+	);
+
+	/**
+	 * Words that may precede a $for_use_exceptions trademark at the end of a slug.
+	 *
+	 * For example 'for' allows 'example-for-woocommerce'.
+	 *
+	 * @var array
+	 */
+	public static $for_use_prefixes = array(
+		'for',
+		'and',
+		'with',
 	);
 
 	/**
@@ -212,6 +227,9 @@ class Trademarks {
 		// Trademarks that are allowed as 'for-whatever' ONLY.
 		$for_use_exceptions   = self::$for_use_exceptions;
 
+		// Words that may precede those trademarks, such as 'for', 'and' or 'with'.
+		$for_use_prefixes     = self::$for_use_prefixes;
+
 		// Commonly used 'combo' names (to prevent things like 'woopress').
 		$portmanteaus         = self::$portmanteaus;
 
@@ -239,14 +257,13 @@ class Trademarks {
 				// Otherwise, the term cannot appear anywhere in slug.
 				str_contains( $plugin_slug, $trademark )
 			) {
-				// But first we must check to see if this is allowed as "for-TRADEMARK".
+				// But first we must check to see if this is allowed as "for-TRADEMARK", "and-TRADEMARK" or "with-TRADEMARK".
 				if ( in_array( $trademark, $for_use_exceptions ) ) {
-					$for_trademark = '-for-' . $trademark;
-
-					// At this point we might be okay, but there's one more check.
-					if ( str_ends_with( $plugin_slug, $for_trademark ) ) {
-						// Yes the slug ENDS with 'for-TRADEMARK'.
-						continue; // Check the next trademark
+					foreach ( $for_use_prefixes as $prefix ) {
+						// The slug must END with 'PREFIX-TRADEMARK'.
+						if ( str_ends_with( $plugin_slug, '-' . $prefix . '-' . $trademark ) ) {
+							continue 2; // Check the next trademark
+						}
 					}
 				}
 
