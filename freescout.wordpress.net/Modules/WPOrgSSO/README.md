@@ -18,9 +18,13 @@ If login.wordpress.org is down, `WPORG_SSO_PASSWORD_LOGIN=true` lets administrat
 
 ## The proxy
 
-The server defines the `IS_WPORG_PROXY` PHP constant as `1` for requests through the proxy, and as `0` for all others.
+nginx sets the `IS_WPORG_PROXY` FastCGI param to `1` for requests through the proxy, and to `0` for all others:
 
-If it's undefined, nobody counts as proxied, so administrators are logged out. `WPORG_SSO_REQUIRE_PROXY=false` lets them in from anywhere.
+```nginx
+fastcgi_param IS_WPORG_PROXY $is_wporg_proxy;
+```
+
+Without it, nobody counts as proxied, so administrators are logged out. `WPORG_SSO_REQUIRE_PROXY=false` lets them in from anywhere.
 
 ## Setup
 
