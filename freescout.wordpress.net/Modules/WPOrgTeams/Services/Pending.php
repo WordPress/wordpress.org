@@ -10,6 +10,7 @@ declare( strict_types = 1 );
 namespace Modules\WPOrgTeams\Services;
 
 use App\User;
+use Modules\WPOrgTeams\Jobs\ApplyAccess;
 
 /**
  * Collects whose access to update while teams are saved, and what the forms asked for.
@@ -51,7 +52,7 @@ final class Pending {
 	}
 
 	/**
-	 * Updates the access of the users collected so far; those it fails for stay collected, for the next try.
+	 * Updates the access of the users collected so far; those it fails for are queued, to be tried until it works.
 	 *
 	 * @return int[] IDs of the users whose access couldn't be updated.
 	 */
@@ -69,11 +70,18 @@ final class Pending {
 				Access::apply( $user );
 			} catch ( \Throwable $e ) {
 				$failed[] = (int) $user->id;
-				\Log::error( '[WPOrgTeams] Could not update the access of user ' . $user->id . ': ' . $e->getMessage() );
+				\Log::error( '[WPOrgTeams] Could not update the access of user ' . $user->id . ', queued it: ' . $e->getMessage() );
 			}
 		}
 
-		$this->add( $failed );
+		// The queue outlives the request, so access a team no longer grants is still taken away.
+		foreach ( $failed as $user_id ) {
+			try {
+				ApplyAccess::dispatch( $user_id );
+			} catch ( \Throwable $e ) {
+				\Log::error( '[WPOrgTeams] Could not queue the access update of user ' . $user_id . ': ' . $e->getMessage() );
+			}
+		}
 
 		return $failed;
 	}

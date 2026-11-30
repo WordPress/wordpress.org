@@ -76,7 +76,7 @@ final class UserTeamsController extends Controller {
 
 		app( Pending::class )->add( array( (int) $user->id ) );
 		if ( app( Pending::class )->flush() ) {
-			\Session::flash( 'flash_error_floating', __( 'The teams were saved, but the access they give couldn’t be updated. Try saving again.' ) );
+			\Session::flash( 'flash_error_floating', __( 'The teams were saved, but the access they give couldn’t be updated yet. It’ll be tried again in the background.' ) );
 		} else {
 			\Session::flash( 'flash_success_floating', __( 'Teams saved' ) );
 		}
