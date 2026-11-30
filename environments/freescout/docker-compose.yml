@@ -34,6 +34,8 @@ services:
       WPORG_AKISMET_KEY: ${WPORG_AKISMET_KEY:-}
       WPORG_HELPSCOUT_APP_ID: ${WPORG_HELPSCOUT_APP_ID:-}
       WPORG_HELPSCOUT_APP_SECRET: ${WPORG_HELPSCOUT_APP_SECRET:-}
+      # Local requests don't come through the proxy.
+      WPORG_SSO_REQUIRE_PROXY: ${WPORG_SSO_REQUIRE_PROXY:-false}
       # The mock identity provider in mock-api; its key is for local development only.
       WPORG_SSO_IDP_ENTITY_ID: http://127.0.0.1:${MOCK_IDP_PORT:-8892}/idp
       WPORG_SSO_IDP_URL: http://127.0.0.1:${MOCK_IDP_PORT:-8892}/idp

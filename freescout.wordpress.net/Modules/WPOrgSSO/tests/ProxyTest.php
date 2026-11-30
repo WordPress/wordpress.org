@@ -140,11 +140,11 @@ final class ProxyTest extends SsoTestCase {
 	}
 
 	/**
-	 * Until it's required, administrators don't need the proxy.
+	 * When it's not required, administrators don't need the proxy.
 	 *
 	 * @return void
 	 */
-	public function test_does_nothing_until_required(): void {
+	public function test_does_nothing_when_not_required(): void {
 		config( array( 'wporgsso.require_proxy' => false ) );
 
 		$this->proxied( false )->actingAs( $this->admin )->get( route( 'dashboard' ) )->assertStatus( 200 );
