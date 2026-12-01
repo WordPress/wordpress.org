@@ -98,9 +98,9 @@ services:
       # Signs responses with WPOrgSSO's SAML library and test identity provider.
       - ../../freescout.wordpress.net/Modules:/srv/modules:ro
 
-# One database and storage per FreeScout ref: trying master migrates its database forward, which dist can't run on.
+# One database and storage per project and FreeScout ref: trying master migrates its database forward, which dist can't run on.
 volumes:
   storage:
-    name: wporg-freescout-storage-${FREESCOUT_REF:-dist}
+    name: ${COMPOSE_PROJECT_NAME:-wporg-freescout}-storage-${FREESCOUT_REF:-dist}
   db:
-    name: wporg-freescout-db-${FREESCOUT_REF:-dist}
+    name: ${COMPOSE_PROJECT_NAME:-wporg-freescout}-db-${FREESCOUT_REF:-dist}
