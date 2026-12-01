@@ -185,8 +185,9 @@ class Trac_Sync {
 			$theme_slug = get_post_field( 'post_name', $theme_id );
 			$cutoff     = time() - wporg_themes_get_release_cooldown_delay( $theme_slug );
 
-			// Measured from the theme's latest upload, which ticket activity such as a comment cannot move.
-			$uploads  = array_filter( (array) get_post_meta( $theme_id, '_upload_date', true ) );
+			// Measured from the latest upload on this ticket, which ticket activity such as a comment cannot move.
+			$versions = array_keys( (array) get_post_meta( $theme_id, '_ticket_id', true ), $ticket_id, true );
+			$uploads  = array_filter( array_intersect_key( (array) get_post_meta( $theme_id, '_upload_date', true ), array_flip( $versions ) ) );
 			$uploaded = $uploads ? (int) get_gmt_from_date( max( $uploads ), 'U' ) : 0;
 
 			// A ticket with no known upload falls back to its changetime.

@@ -28,6 +28,13 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 	const TICKET_ID = 302500;
 
 	/**
+	 * The ticket an earlier, already live version of the fixture theme was on.
+	 *
+	 * @var int
+	 */
+	const OLD_TICKET_ID = 302400;
+
+	/**
 	 * ID of the theme post created during a test.
 	 *
 	 * @var int
@@ -84,6 +91,10 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 	 */
 	protected function create_trac_double( int $changed ): object {
 		// phpcs:disable Generic.CodeAnalysis.UnusedFunctionParameter -- The double mirrors Trac's signatures.
+
+		/**
+		 * Trac client double that serves one approved ticket.
+		 */
 		return new class( self::TICKET_ID, $changed ) {
 
 			/**
@@ -170,10 +181,10 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 	/**
 	 * Creates the theme the approved ticket belongs to.
 	 *
-	 * @param int[] $upload_ages How many hours ago each of the theme's versions was uploaded, oldest first.
+	 * @param array[] $uploads Hours since upload and ticket (0 for none) of each version, oldest first.
 	 * @return void
 	 */
-	protected function create_theme( array $upload_ages ): void {
+	protected function create_theme( array $uploads ): void {
 		$this->post_id = wp_insert_post(
 			array(
 				'post_type'   => 'repopackage',
@@ -188,28 +199,35 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 		add_post_meta( $this->post_id, '_trac_ticket_11', self::TICKET_ID );
 
 		$upload_dates = array();
-		foreach ( $upload_ages as $index => $hours ) {
+		$ticket_ids   = array();
+		foreach ( $uploads as $index => list( $hours, $ticket_id ) ) {
 			// Stored in the site's timezone, as current_time( 'mysql' ) writes it on upload.
 			$upload_dates[ '1.' . $index ] = wp_date( 'Y-m-d H:i:s', time() - $hours * HOUR_IN_SECONDS );
+
+			// A failed Trac update leaves the upload date behind but records no ticket.
+			if ( $ticket_id ) {
+				$ticket_ids[ '1.' . $index ] = $ticket_id;
+			}
 		}
 
 		if ( $upload_dates ) {
 			update_post_meta( $this->post_id, '_upload_date', $upload_dates );
+			update_post_meta( $this->post_id, '_ticket_id', $ticket_ids );
 		}
 	}
 
 	/**
-	 * The release delay runs from the theme's latest upload.
+	 * The release delay runs from the latest upload on the ticket.
 	 *
 	 * @dataProvider data_release_delay
 	 *
-	 * @param int[] $upload_ages How many hours ago each version was uploaded, oldest first.
-	 * @param int   $changed_age How many hours ago the ticket last changed.
-	 * @param bool  $released    Whether the update should be released.
+	 * @param array[] $uploads     Hours since upload and ticket (0 for none) of each version, oldest first.
+	 * @param int     $changed_age How many hours ago the ticket last changed.
+	 * @param bool    $released    Whether the update should be released.
 	 * @return void
 	 */
-	public function test_release_delay_runs_from_the_latest_upload( array $upload_ages, int $changed_age, bool $released ): void {
-		$this->create_theme( $upload_ages );
+	public function test_release_delay_runs_from_the_latest_upload( array $uploads, int $changed_age, bool $released ): void {
+		$this->create_theme( $uploads );
 		$trac = $this->create_trac_double( time() - $changed_age * HOUR_IN_SECONDS );
 
 		Trac_Sync::release_to_live( $trac );
@@ -222,19 +240,24 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 	/**
 	 * Data provider for test_release_delay_runs_from_the_latest_upload().
 	 *
-	 * @return array<string, array{0: int[], 1: int, 2: bool}>
+	 * @return array<string, array{0: array[], 1: int, 2: bool}>
 	 */
 	public static function data_release_delay(): array {
 		return array(
 			'ticket activity after the upload does not extend the delay' => array(
-				array( 720, 7 ),
+				array( array( 720, self::OLD_TICKET_ID ), array( 7, self::TICKET_ID ) ),
 				0,
 				true,
 			),
 			'a newer upload restarts the delay' => array(
-				array( 7, 1 ),
+				array( array( 7, self::TICKET_ID ), array( 1, self::TICKET_ID ) ),
 				7,
 				false,
+			),
+			'an upload that never reached the ticket does not restart the delay' => array(
+				array( array( 7, self::TICKET_ID ), array( 1, 0 ) ),
+				7,
+				true,
 			),
 			'a theme with no upload date falls back to the ticket' => array(
 				array(),
