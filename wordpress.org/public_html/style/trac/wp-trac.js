@@ -886,11 +886,17 @@ let wpTrac,
 					const firstLine = $comment.find( '.message > p' ).html().trim().replace( /<br>$/, '' );
 					$commit.append( firstLine + '&hellip;' );
 
-					const author = $el.find( '.username' ).data( 'username' );
-					$commit.append(
-						' by&nbsp;',
-						$( '<a/>', { href: `https://profiles.wordpress.org/${ author }/` } ).text( `@${ author }` )
-					);
+					const $username = $el.find( '.username' ),
+						author = $username.attr( 'data-username' );
+					if ( author ) {
+						const nicename = encodeURIComponent( $username.attr( 'data-nicename' ) || author );
+						$commit.append(
+							' by&nbsp;',
+							$( '<a/>', { href: `https://profiles.wordpress.org/${ nicename }/` } ).text(
+								`@${ author }`
+							)
+						);
+					}
 
 					const date = $el.find( '.time-ago' ).html();
 					$commit.append( ' ' + date );
@@ -1570,7 +1576,7 @@ let wpTrac,
 					toggle.hide();
 
 					const selectedComponent = component.val();
-					if ( ! ( selectedComponent in bugTrackerLocations ) ) {
+					if ( ! Object.prototype.hasOwnProperty.call( bugTrackerLocations, selectedComponent ) ) {
 						toggle.show();
 						return;
 					}
@@ -1668,10 +1674,10 @@ let wpTrac,
 					}
 
 					const results = [],
-						regex = new RegExp( '^' + query, 'ig' ); // start of string
+						prefix = query.toLowerCase();
 
 					$.each( nonTicketParticipants, function ( key, value ) {
-						if ( value.toLowerCase().match( regex ) ) {
+						if ( value.toLowerCase().startsWith( prefix ) ) {
 							results.push( { name: value } );
 						}
 					} );
@@ -1686,10 +1692,10 @@ let wpTrac,
 					}
 
 					const results = [],
-						regex = new RegExp( '^' + query, 'ig' ); // start of string
+						prefix = query.toLowerCase();
 
 					$.each( ticketParticipants, function ( key, value ) {
-						if ( value.toLowerCase().match( regex ) ) {
+						if ( value.toLowerCase().startsWith( prefix ) ) {
 							results.push( value );
 						}
 					} );
@@ -1706,15 +1712,17 @@ let wpTrac,
 
 					// Most recent should show up first.
 					$( $( '.change .username' ).get().reverse() ).each( function () {
-						let username = $( this ).data( 'username' );
+						// Read as attributes: .data() turns a name like "12345" into a number.
+						let username = $( this ).attr( 'data-username' );
+						const nicename = $( this ).attr( 'data-nicename' );
 
 						// Override the username with the nicename if it differs by more than just case (ie. spaces, etc)
 						if (
-							$( this ).data( 'nicename' ) &&
-							username.toLowerCase() !== $( this ).data( 'nicename' ).toLowerCase() &&
+							nicename &&
+							username.toLowerCase() !== nicename.toLowerCase() &&
 							wpTrac.currentUser !== username
 						) {
-							username = $( this ).data( 'nicename' );
+							username = nicename;
 						}
 
 						if ( typeof username !== 'undefined' && ! excludeSet.has( username ) ) {
@@ -1724,7 +1732,7 @@ let wpTrac,
 
 					// Add ticket reporter.
 					let ticketReporter = $( '#ticket td[headers="h_reporter"]' ).text().trim();
-					const ticketReporterNicename = $( '#ticket td[headers="h_reporter"] a' ).data( 'nicename' );
+					const ticketReporterNicename = $( '#ticket td[headers="h_reporter"] a' ).attr( 'data-nicename' );
 					// Override the username with the nicename if it differs by more than just case (ie. spaces, etc)
 					if (
 						ticketReporter &&
@@ -1983,7 +1991,7 @@ let wpTrac,
 					if ( 1 !== keywords.length || keywords[ 0 ] !== '' ) {
 						keywords.forEach( function ( v ) {
 							const span = keywordSpan( v );
-							if ( v in coreKeywordList ) {
+							if ( Object.prototype.hasOwnProperty.call( coreKeywordList, v ) ) {
 								span.title = coreKeywordList[ v ];
 							}
 							elements.bin.append( span );
@@ -2029,7 +2037,7 @@ let wpTrac,
 					keywords.push( keyword );
 
 					// Update the dropdown. Core keywords also get a title attribute with their description.
-					if ( keyword in coreKeywordList ) {
+					if ( Object.prototype.hasOwnProperty.call( coreKeywordList, keyword ) ) {
 						elements.add
 							.find( 'option[value=' + keyword + ']' )
 							.prop( 'disabled', true )
@@ -2068,7 +2076,7 @@ let wpTrac,
 					keywords = keywords.filter( ( v ) => v !== keyword );
 
 					// Update the core keyword dropdown.
-					if ( keyword in coreKeywordList ) {
+					if ( Object.prototype.hasOwnProperty.call( coreKeywordList, keyword ) ) {
 						elements.add
 							.find( 'option[value=' + keyword + ']' )
 							.prop( 'disabled', false )
