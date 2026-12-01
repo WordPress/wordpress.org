@@ -824,8 +824,6 @@ function wporg_themes_slug_from_name( $name ) {
 	// Convert accented characters, drop what cannot be converted, and drop '%' so nothing reads as an encoded octet.
 	$slug = preg_replace( '/[%\x80-\xff]/', '', remove_accents( (string) $name ) );
 	$slug = sanitize_title_with_dashes( $slug );
-
-	// The sanitizer turns `---XX---` back into `%XX`; a slug has no encoded octets, so drop that '%' as well.
 	$slug = str_replace( '%', '', $slug );
 
 	// Underscores alone survive the sanitizer; a slug needs a letter or a digit.
