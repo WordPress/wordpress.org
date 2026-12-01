@@ -12,6 +12,7 @@ namespace Modules\WPOrgPluginReview\Tests;
 use App\Conversation;
 use App\Thread;
 use App\User;
+use Illuminate\Support\Facades\Queue;
 use Modules\WPOrgPluginReview\Jobs\IndexReviews;
 use Modules\WPOrgPluginReview\Providers\WPOrgPluginReviewServiceProvider;
 use Modules\WPOrgPluginReview\Services\FlagReplies;
@@ -370,6 +371,61 @@ final class ReviewTest extends TestCase {
 		\Artisan::call( 'wporgpluginreview:index', array( '--now' => true ) );
 
 		$this->assertSame( array( $review ), \DB::table( Review::TABLE )->pluck( 'thread_id' )->map( 'intval' )->all() );
+	}
+
+	/**
+	 * Indexing isn't queued again while it runs, as the running chain reads up to the newest reply; once done, it is.
+	 *
+	 * @return void
+	 */
+	public function test_queues_indexing_once_while_it_runs(): void {
+		Queue::fake();
+
+		\Eventy::action( 'wporghelpscoutimport.import_finished', $this->conversation->mailbox );
+		\Artisan::call( 'wporgpluginreview:index' );
+		\Eventy::action( 'wporghelpscoutimport.import_finished', $this->conversation->mailbox );
+
+		Queue::assertPushed( IndexReviews::class, 1 );
+
+		Queue::pushed( IndexReviews::class )->first()->handle();
+		\Eventy::action( 'wporghelpscoutimport.import_finished', $this->conversation->mailbox );
+
+		Queue::assertPushed( IndexReviews::class, 2 );
+	}
+
+	/**
+	 * Conversations that left the plugins mailbox without their event, as the HelpScout import moves them, leave the index
+	 * once an import into another mailbox is done, or indexing is.
+	 *
+	 * @dataProvider data_moved_out
+	 *
+	 * @param bool $import Whether an import finishes, rather than indexing.
+	 * @return void
+	 */
+	public function test_forgets_conversations_moved_without_their_event( bool $import ): void {
+		$this->reply( '<p>Review ID: R my-plugin/jane 8Aug26/4.3 (P0TDX42HGN)</p>' );
+		$themes = $this->create_mailbox( 'Themes', 'themes@wordpress.test' );
+		Conversation::query()->whereKey( $this->conversation->id )->update( array( 'mailbox_id' => $themes->id ) );
+
+		if ( $import ) {
+			\Eventy::action( 'wporghelpscoutimport.import_finished', $themes );
+		} else {
+			( new IndexReviews() )->handle();
+		}
+
+		$this->assertSame( 0, \DB::table( Review::TABLE )->count() );
+	}
+
+	/**
+	 * What catches up on moved conversations.
+	 *
+	 * @return array[]
+	 */
+	public static function data_moved_out(): array {
+		return array(
+			'import into another mailbox' => array( true ),
+			'indexing'                    => array( false ),
+		);
 	}
 
 	/**

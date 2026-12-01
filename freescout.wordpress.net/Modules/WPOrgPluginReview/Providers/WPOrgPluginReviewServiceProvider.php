@@ -169,13 +169,22 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 			}
 		);
 
-		// The HelpScout import writes replies without their events; once a run into the mailbox is done, they're indexed.
+		/*
+		 * The HelpScout import writes replies, and moves conversations between mailboxes, without their events. Once a run
+		 * into the plugins mailbox is done, its replies are indexed; once one into another is, what it moved out leaves.
+		 */
 		\Eventy::addAction(
 			'wporghelpscoutimport.import_finished',
 			static function ( mixed $mailbox = null ): void {
 				try {
-					if ( $mailbox instanceof Mailbox && Review::is_plugins_mailbox( $mailbox ) ) {
-						IndexReviewsJob::dispatch();
+					if ( ! $mailbox instanceof Mailbox ) {
+						return;
+					}
+
+					if ( Review::is_plugins_mailbox( $mailbox ) ) {
+						IndexReviewsJob::start();
+					} else {
+						Review::forget_moved();
 					}
 				} catch ( \Throwable $e ) {
 					\Log::error( '[WPOrgPluginReview] Could not queue indexing the review emails after an import: ' . $e->getMessage() );
