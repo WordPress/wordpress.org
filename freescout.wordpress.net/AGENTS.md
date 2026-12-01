@@ -59,10 +59,12 @@ A module that breaks after a core update can take down the **entire helpdesk**, 
 Tests run inside the local environment (`environments/freescout/`), against a real FreeScout and database:
 
 ```bash
-npm run freescout:test                          # from environments/
-npm run freescout:test -- --filter SidebarTest  # extra arguments go to PHPUnit
+npm --prefix environments run freescout:test                          # from the repo root
+npm --prefix environments run freescout:test -- --filter SidebarTest  # extra arguments go to PHPUnit
 FREESCOUT_REF=master npm run freescout:start     # try upcoming core changes
 ```
+
+**In a worktree or second checkout:** the compose project is always named `wporg-freescout`, so `freescout:*` commands reach whichever environment runs under that name. To run a separate one, pass the same `COMPOSE_PROJECT_NAME` (plus free `FREESCOUT_PORT`, `MAILPIT_PORT` and `MOCK_IDP_PORT`) to `freescout:start` and to every later `freescout:*` command. Leave it off one and `exec` fails with `service "app" is not running`. `docker compose ls` lists the projects that are up.
 
 `npm run freescout:logs` shows the web server and the mock API's record of every webhook event. What modules log with `\Log::error()` goes to FreeScout's app log instead (also under Manage » Logs in the UI):
 
