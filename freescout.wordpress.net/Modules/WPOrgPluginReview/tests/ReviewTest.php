@@ -406,6 +406,27 @@ final class ReviewTest extends TestCase {
 	}
 
 	/**
+	 * A conversation the HelpScout import wrote, without the events, is indexed as it's in the mailbox now.
+	 *
+	 * @return void
+	 */
+	public function test_imported_conversation_is_reindexed(): void {
+		$this->insert_thread( '<p>Review ID: R my-plugin/jane 8Aug26/4.3 (P0TDX42HGN)</p>' );
+
+		\Eventy::action( 'wporghelpscoutimport.conversation_imported', $this->conversation );
+
+		$this->assertSame( 42, (int) \DB::table( Review::TABLE )->where( 'conversation_id', $this->conversation->id )->value( 'plugin_id' ) );
+
+		// Moved out of the mailbox, as the import does it.
+		$themes = $this->create_mailbox( 'Themes', 'themes@wordpress.test' );
+		Conversation::query()->whereKey( $this->conversation->id )->update( array( 'mailbox_id' => $themes->id ) );
+
+		\Eventy::action( 'wporghelpscoutimport.conversation_imported', $this->conversation->fresh() );
+
+		$this->assertSame( 0, \DB::table( Review::TABLE )->count() );
+	}
+
+	/**
 	 * Domains are cut down to the one the site is registered under.
 	 *
 	 * @return void
