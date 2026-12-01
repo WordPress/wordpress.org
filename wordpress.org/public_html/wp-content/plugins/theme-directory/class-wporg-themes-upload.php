@@ -694,7 +694,7 @@ class WPORG_Themes_Upload {
 			);
 
 			$style_errors->add( 'no_name', $error );
-		} elseif ( ! $this->theme_slug ) {
+		} elseif ( ! preg_match( '/^[a-z0-9_-]+$/', $this->theme_slug ) ) {
 			$style_errors->add(
 				'unsupported_name',
 				sprintf(
