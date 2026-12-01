@@ -28,7 +28,8 @@ use Modules\WPOrgPluginReview\Services\Review;
  * event.
  *
  * Only one chain of jobs runs at a time: it holds a lock in the cache while it runs, and start() queues none while
- * another holds it. A running chain reads up to the newest reply, so it gets to what was written after it started too.
+ * another holds it, but has it start again from the first reply once it's done, as it may be past replies that changed
+ * mailbox since, like those of conversations an import moved in.
  */
 final class IndexReviews implements ShouldQueue {
 	use Dispatchable;
@@ -64,6 +65,13 @@ final class IndexReviews implements ShouldQueue {
 	private const LOCK_MINUTES = 30;
 
 	/**
+	 * Cache key of the flag that start() was called while a chain ran, for it to start again once done.
+	 *
+	 * @var string
+	 */
+	private const AGAIN = 'wporgpluginreview.indexing_again';
+
+	/**
 	 * ID of the last thread read before this job.
 	 *
 	 * @var int
@@ -89,13 +97,15 @@ final class IndexReviews implements ShouldQueue {
 	}
 
 	/**
-	 * Queues indexing all review emails, unless a chain is running already.
+	 * Queues indexing all review emails, or, while a chain is running already, once that's done.
 	 *
-	 * @return bool Whether it was queued.
+	 * @return bool Whether it was queued now.
 	 */
 	public static function start(): bool {
 		$chain = self::token();
 		if ( ! \Cache::add( self::LOCK, $chain, self::LOCK_MINUTES ) ) {
+			\Cache::forever( self::AGAIN, true );
+
 			return false;
 		}
 
@@ -123,6 +133,10 @@ final class IndexReviews implements ShouldQueue {
 			$job->release();
 		}
 
+		if ( \Cache::pull( self::AGAIN ) ) {
+			self::start();
+		}
+
 		return $running;
 	}
 
@@ -140,6 +154,9 @@ final class IndexReviews implements ShouldQueue {
 
 		if ( null === $last ) {
 			$this->release();
+			if ( \Cache::pull( self::AGAIN ) ) {
+				self::start();
+			}
 
 			return;
 		}

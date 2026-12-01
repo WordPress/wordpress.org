@@ -42,7 +42,7 @@ final class IndexReviews extends Command {
 			if ( IndexReviewsJob::start() ) {
 				$this->line( 'Indexing the review emails on the queue.' );
 			} else {
-				$this->line( 'The review emails are being indexed on the queue already, up to the newest; nothing more was queued. Use --now to index them in this process instead.' );
+				$this->line( 'The review emails are being indexed on the queue already; they will be indexed again once that is done. Use --now to index them in this process instead.' );
 			}
 
 			return 0;

@@ -374,7 +374,8 @@ final class ReviewTest extends TestCase {
 	}
 
 	/**
-	 * Indexing isn't queued again while it runs, as the running chain reads up to the newest reply; once done, it is.
+	 * Indexing isn't queued again while it runs, but starts over once, from the first reply, when it's done, as it may be
+	 * past replies an import moved into the mailbox.
 	 *
 	 * @return void
 	 */
@@ -388,9 +389,17 @@ final class ReviewTest extends TestCase {
 		Queue::assertPushed( IndexReviews::class, 1 );
 
 		Queue::pushed( IndexReviews::class )->first()->handle();
-		\Eventy::action( 'wporghelpscoutimport.import_finished', $this->conversation->mailbox );
 
 		Queue::assertPushed( IndexReviews::class, 2 );
+		$this->assertSame( 0, Queue::pushed( IndexReviews::class )->last()->after_id );
+
+		Queue::pushed( IndexReviews::class )->last()->handle();
+
+		Queue::assertPushed( IndexReviews::class, 2 );
+
+		\Eventy::action( 'wporghelpscoutimport.import_finished', $this->conversation->mailbox );
+
+		Queue::assertPushed( IndexReviews::class, 3 );
 	}
 
 	/**
