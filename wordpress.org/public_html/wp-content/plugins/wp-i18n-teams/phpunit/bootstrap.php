@@ -57,6 +57,3 @@ tests_add_filter( 'muplugins_loaded', 'wp_i18n_teams_manually_load_plugins' );
 
 // Start up the WP testing environment.
 require $_tests_dir . '/includes/bootstrap.php';
-
-// Include the base test case.
-require __DIR__ . '/includes/testcase.php';

@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || die();
 /**
  * Covers who may mark an editor request on the Polyglots site as done.
  */
-class WPorg_I18n_Teams_Editor_Requests_Test extends WPorg_I18n_Teams_TestCase {
+class WPorg_I18n_Teams_Editor_Requests_Test extends WP_UnitTestCase {
 
 	/**
 	 * Locale sites the lookup answers with. The IDs only key the roles in user meta.
@@ -27,8 +27,8 @@ class WPorg_I18n_Teams_Editor_Requests_Test extends WPorg_I18n_Teams_TestCase {
 	 * Answers the locale site lookup, which needs a table this suite does not have,
 	 * and works on a site at the Polyglots address.
 	 */
-	public function setUp(): void {
-		parent::setUp();
+	public function set_up(): void {
+		parent::set_up();
 
 		add_filter( 'sites_pre_query', [ $this, 'find_locale_site' ], 10, 2 );
 
@@ -44,14 +44,14 @@ class WPorg_I18n_Teams_Editor_Requests_Test extends WPorg_I18n_Teams_TestCase {
 	/**
 	 * Clears the o2 request and leaves the Polyglots site before the test's changes are rolled back.
 	 */
-	public function tearDown(): void {
+	public function tear_down(): void {
 		unset( $_REQUEST['method'], $_REQUEST['message'] );
 
 		while ( ms_is_switched() ) {
 			restore_current_blog();
 		}
 
-		parent::tearDown();
+		parent::tear_down();
 	}
 
 	/**
@@ -83,6 +83,18 @@ class WPorg_I18n_Teams_Editor_Requests_Test extends WPorg_I18n_Teams_TestCase {
 
 		$user_id = $this->create_non_member();
 		update_user_meta( $user_id, $wpdb->get_blog_prefix( self::LOCALE_SITES[ $locale ] ) . 'capabilities', [ $role => true ] );
+
+		return $user_id;
+	}
+
+	/**
+	 * Creates a user who is not a member of the current site.
+	 *
+	 * @return int The user ID.
+	 */
+	protected function create_non_member(): int {
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		remove_user_from_blog( $user_id, get_current_blog_id() );
 
 		return $user_id;
 	}
