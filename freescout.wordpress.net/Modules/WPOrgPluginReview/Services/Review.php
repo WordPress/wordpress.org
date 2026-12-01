@@ -13,7 +13,6 @@ use App\Conversation;
 use App\Mailbox;
 use App\Thread;
 use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Support\Collection;
 
 /**
@@ -194,34 +193,6 @@ final class Review {
 			}
 		} catch ( \Throwable $e ) {
 			\Log::error( '[WPOrgPluginReview] Could not forget the reviews of conversations ' . implode( ', ', $conversation_ids ) . ': ' . $e->getMessage() );
-		}
-	}
-
-	/**
-	 * Takes the conversations that are no longer in the plugins team's mailbox out of the index, for moves that skipped
-	 * their event, like the HelpScout import's.
-	 *
-	 * Never throws: it runs as an import finishes.
-	 *
-	 * @return void
-	 */
-	public static function forget_moved(): void {
-		try {
-			$mailbox_ids = self::plugins_mailbox_ids();
-			if ( ! $mailbox_ids ) {
-				return;
-			}
-
-			\DB::table( self::TABLE )
-				->whereNotIn(
-					'conversation_id',
-					static function ( QueryBuilder $conversations ) use ( $mailbox_ids ): void {
-						$conversations->select( 'id' )->from( 'conversations' )->whereIn( 'mailbox_id', $mailbox_ids );
-					}
-				)
-				->delete();
-		} catch ( \Throwable $e ) {
-			\Log::error( '[WPOrgPluginReview] Could not forget the reviews of conversations moved out of the plugins mailbox: ' . $e->getMessage() );
 		}
 	}
 

@@ -23,7 +23,7 @@ final class IndexReviews extends Command {
 	 *
 	 * @var string
 	 */
-	protected $signature = 'wporgpluginreview:index {--now : Index in this process instead of on the queue, taking over from indexing running there}';
+	protected $signature = 'wporgpluginreview:index {--now : Index in this process instead of on the queue}';
 
 	/**
 	 * Command description.
@@ -39,18 +39,16 @@ final class IndexReviews extends Command {
 	 */
 	public function handle(): int {
 		if ( ! $this->option( 'now' ) ) {
-			if ( IndexReviewsJob::start() ) {
-				$this->line( 'Indexing the review emails on the queue.' );
-			} else {
-				$this->line( 'The review emails are being indexed on the queue already; they will be indexed again once that is done. Use --now to index them in this process instead.' );
-			}
+			IndexReviewsJob::dispatch();
+			$this->line( 'Indexing the review emails on the queue.' );
 
 			return 0;
 		}
 
-		if ( IndexReviewsJob::run_now() ) {
-			$this->line( 'Took indexing over from the queue.' );
-		}
+		$last = 0;
+		do {
+			$last = ( new IndexReviewsJob( $last ) )->index_batch();
+		} while ( null !== $last );
 
 		$this->line( 'Indexed the review emails.' );
 

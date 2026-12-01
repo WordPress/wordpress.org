@@ -392,6 +392,13 @@ final class Importer {
 			self::update_counters( $other_mailbox );
 		}
 
+		// Lets other modules catch up on what it wrote without the events new email fires; it's written already.
+		try {
+			\Eventy::action( 'wporghelpscoutimport.conversation_imported', $conversation );
+		} catch ( \Throwable $e ) {
+			\Log::error( '[WPOrgHelpScoutImport] A module failed after conversation ' . $conversation->id . ' was imported: ' . $e->getMessage() );
+		}
+
 		return $imported ? self::UPDATED : self::IMPORTED;
 	}
 

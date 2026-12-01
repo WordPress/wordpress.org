@@ -45,7 +45,7 @@ class CreateWporgpluginreviewTables extends Migration {
 		 * on the queue; `wporgpluginreview:index` indexes them again, like after the module was off for a while.
 		 */
 		try {
-			IndexReviews::start();
+			IndexReviews::dispatch();
 		} catch ( \Throwable $e ) {
 			\Log::error( '[WPOrgPluginReview] Could not queue indexing the review emails: ' . $e->getMessage() );
 		}

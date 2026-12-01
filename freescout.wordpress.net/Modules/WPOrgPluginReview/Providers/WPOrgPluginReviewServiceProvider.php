@@ -18,7 +18,6 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\ServiceProvider;
 use Modules\WPOrgPluginReview\Console\IndexReviews;
-use Modules\WPOrgPluginReview\Jobs\IndexReviews as IndexReviewsJob;
 use Modules\WPOrgPluginReview\Services\FlagReplies;
 use Modules\WPOrgPluginReview\Services\OpenOrder;
 use Modules\WPOrgPluginReview\Services\PluginConversations;
@@ -150,6 +149,16 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// The HelpScout import writes replies, and moves conversations, without their events.
+		\Eventy::addAction(
+			'wporghelpscoutimport.conversation_imported',
+			static function ( mixed $conversation = null ): void {
+				if ( $conversation instanceof Conversation ) {
+					Review::reindex( $conversation );
+				}
+			}
+		);
+
 		// Core deletes conversations' threads with a query, which their hooks don't see.
 		\Eventy::addAction(
 			'conversation.deleting',
@@ -165,29 +174,6 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 			static function ( mixed $conversation_ids = null ): void {
 				if ( is_array( $conversation_ids ) ) {
 					Review::forget( $conversation_ids );
-				}
-			}
-		);
-
-		/*
-		 * The HelpScout import writes replies, and moves conversations between mailboxes, without their events. Once a run
-		 * into the plugins mailbox is done, its replies are indexed; once one into another is, what it moved out leaves.
-		 */
-		\Eventy::addAction(
-			'wporghelpscoutimport.import_finished',
-			static function ( mixed $mailbox = null ): void {
-				try {
-					if ( ! $mailbox instanceof Mailbox ) {
-						return;
-					}
-
-					if ( Review::is_plugins_mailbox( $mailbox ) ) {
-						IndexReviewsJob::start();
-					} else {
-						Review::forget_moved();
-					}
-				} catch ( \Throwable $e ) {
-					\Log::error( '[WPOrgPluginReview] Could not queue indexing the review emails after an import: ' . $e->getMessage() );
 				}
 			}
 		);

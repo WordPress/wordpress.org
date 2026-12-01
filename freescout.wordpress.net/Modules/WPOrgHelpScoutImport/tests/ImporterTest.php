@@ -184,14 +184,14 @@ final class ImporterTest extends ImportTestCase {
 	}
 
 	/**
-	 * Nothing is sent, and nothing reacts as if the email were new.
+	 * Nothing is sent, and nothing reacts as if the email were new: other modules only hear of it from the import's action.
 	 *
 	 * @return void
 	 */
 	public function test_nothing_reacts_to_the_import(): void {
 		Queue::fake();
 		$fired = array();
-		foreach ( array( 'conversation.created_by_customer', 'conversation.user_replied', 'thread.created' ) as $hook ) {
+		foreach ( array( 'conversation.created_by_customer', 'conversation.user_replied', 'thread.created', 'wporghelpscoutimport.conversation_imported' ) as $hook ) {
 			\Eventy::addAction(
 				$hook,
 				static function () use ( $hook, &$fired ): void {
@@ -202,7 +202,7 @@ final class ImporterTest extends ImportTestCase {
 
 		$this->importer->import( $this->conversation(), $this->mailbox );
 
-		$this->assertSame( array(), $fired );
+		$this->assertSame( array( 'wporghelpscoutimport.conversation_imported' ), $fired );
 		Queue::assertNothingPushed();
 	}
 
