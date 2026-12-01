@@ -57,12 +57,13 @@ gp_tmpl_header();
 							if ( 'waiting' === $project->path || in_array( $project->path, $waiting_count_projects, true ) ) {
 								$project_link_title = '';
 								if ( in_array( $project->path, $waiting_count_projects, true ) ) {
-									$project_link_title = "Last Updated {$project->cache_last_updated}";
-
 									if ( 'patterns/core' === $project->path ) {
 										// The locale page of a single project ignores 'filter', so link to its strings.
 										$projecturl = gp_url_project( $project->path, gp_url_join( $locale, $set_slug ), array( 'filters[status]' => 'waiting_or_fuzzy' ) );
 									} else {
+										// The cron refreshes these for every locale at once, so one date fits all rows.
+										$project_link_title = "Last Updated {$project->cache_last_updated}";
+
 										// Filter Plugins/Themes to Waiting (Most first) - Relying upon these being the last items.
 										$projecturl = add_query_arg( 'filter', 'strings-waiting-and-fuzzy', $projecturl );
 									}
