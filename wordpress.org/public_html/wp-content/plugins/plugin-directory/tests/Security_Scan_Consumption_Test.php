@@ -285,4 +285,17 @@ class Security_Scan_Consumption_Test extends TestCase {
 		wp_cache_delete( 'gandalf-scan-callback-' . $this->plugin->ID, 'plugin-scans' );
 		$this->assertTrue( Plugin_Scan_Gandalf::handle_callback( $this->plugin, $this->completed_callback() ) );
 	}
+
+	/**
+	 * A callback whose body carries no scan ID is rejected as an unknown scan.
+	 */
+	public function test_callback_without_scan_id_is_rejected(): void {
+		$callback = $this->completed_callback();
+		unset( $callback['scan_id'] );
+
+		$result = Plugin_Scan_Gandalf::handle_callback( $this->plugin, $callback );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'unknown_gandalf_scan', $result->get_error_code() );
+	}
 }
