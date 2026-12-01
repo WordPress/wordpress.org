@@ -16,6 +16,8 @@ use Modules\WPOrgHelpScoutImport\Entities\Run;
 use Modules\WPOrgHelpScoutImport\Jobs\ImportPage;
 use Modules\WPOrgHelpScoutImport\Services\HelpScout;
 use Modules\WPOrgHelpScoutImport\Tests\Support\FakeHelpScout;
+use Modules\WPOrgPluginReview\Jobs\IndexReviews;
+use Modules\WPOrgPluginReview\Providers\WPOrgPluginReviewServiceProvider;
 
 require_once __DIR__ . '/ImportTestCase.php';
 
@@ -108,6 +110,42 @@ final class ImportPageTest extends ImportTestCase {
 		$this->assertSame( 1, (int) $run->imported );
 		$this->assertSame( 0, (int) $run->updated );
 		Queue::assertPushed( ImportPage::class, 1 );
+	}
+
+	/**
+	 * A finished import into the plugins team's mailbox indexes its review emails, which it wrote without their events.
+	 *
+	 * @dataProvider data_mailboxes
+	 *
+	 * @param string $email   Address of the mailbox imported into.
+	 * @param int    $indexed How often indexing is queued.
+	 * @return void
+	 */
+	public function test_finished_import_indexes_plugin_reviews( string $email, int $indexed ): void {
+		$this->app->register( WPOrgPluginReviewServiceProvider::class );
+		$this->mailbox->email = $email;
+		$this->mailbox->save();
+		$this->answer_page( array( $this->conversation() ), 1 );
+
+		$this->handle();
+		Queue::assertNotPushed( IndexReviews::class );
+
+		$this->handle();
+
+		$this->assertSame( Run::STATUS_DONE, $this->run->fresh()->status );
+		Queue::assertPushed( IndexReviews::class, $indexed );
+	}
+
+	/**
+	 * Mailboxes imported into.
+	 *
+	 * @return array[]
+	 */
+	public static function data_mailboxes(): array {
+		return array(
+			'plugins team' => array( 'plugins@wordpress.test', 1 ),
+			'other team'   => array( 'photos@wordpress.test', 0 ),
+		);
 	}
 
 	/**

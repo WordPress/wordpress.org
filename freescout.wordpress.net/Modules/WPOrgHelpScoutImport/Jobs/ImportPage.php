@@ -264,6 +264,7 @@ final class ImportPage implements ShouldQueue {
 			if ( $this->save( $run ) ) {
 				// Send what this run imported, if the mailbox switched.
 				Copies::send_again( (int) $run->mailbox_id );
+				self::announce_finished( $run, $mailbox );
 			}
 
 			return;
@@ -275,6 +276,22 @@ final class ImportPage implements ShouldQueue {
 
 		if ( $this->save( $run ) ) {
 			$this->again( 0 );
+		}
+	}
+
+	/**
+	 * Tells other modules that a run into the mailbox finished, once per run, so they can catch up on what it wrote
+	 * without the events live email fires. Never throws: the run is done already.
+	 *
+	 * @param Run          $run     Run that finished.
+	 * @param \App\Mailbox $mailbox FreeScout mailbox it imported into.
+	 * @return void
+	 */
+	private static function announce_finished( Run $run, \App\Mailbox $mailbox ): void {
+		try {
+			\Eventy::action( 'wporghelpscoutimport.import_finished', $mailbox );
+		} catch ( \Throwable $e ) {
+			\Log::error( '[WPOrgHelpScoutImport] A module failed after the import of ' . $run->helpscout_mailbox_name . ' finished: ' . Run::describe( $e ) );
 		}
 	}
 

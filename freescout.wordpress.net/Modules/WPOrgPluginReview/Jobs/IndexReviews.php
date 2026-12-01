@@ -18,12 +18,12 @@ use Illuminate\Queue\InteractsWithQueue;
 use Modules\WPOrgPluginReview\Services\Review;
 
 /**
- * Indexes the review emails that their threads' hooks didn't see: written before the module was switched on, or while
- * it was off.
+ * Indexes the review emails that their threads' hooks didn't see: written before the module was switched on, while it
+ * was off, or by a HelpScout import.
  *
- * The module's migration queues it once, as it creates the index; `php artisan wporgpluginreview:index` runs it again.
- * It reads a batch of the plugins team's replies at a time, and queues itself again for the next, so no job runs long;
- * running it again is harmless.
+ * The module's migration queues it once, as it creates the index, and a HelpScout import into the plugins team's
+ * mailbox each time one finishes; `php artisan wporgpluginreview:index` runs it again. It reads a batch of the plugins
+ * team's replies at a time, and queues itself again for the next, so no job runs long; running it again is harmless.
  */
 final class IndexReviews implements ShouldQueue {
 	use Dispatchable;

@@ -18,6 +18,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 use Illuminate\Support\ServiceProvider;
 use Modules\WPOrgPluginReview\Console\IndexReviews;
+use Modules\WPOrgPluginReview\Jobs\IndexReviews as IndexReviewsJob;
 use Modules\WPOrgPluginReview\Services\FlagReplies;
 use Modules\WPOrgPluginReview\Services\OpenOrder;
 use Modules\WPOrgPluginReview\Services\PluginConversations;
@@ -164,6 +165,20 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 			static function ( mixed $conversation_ids = null ): void {
 				if ( is_array( $conversation_ids ) ) {
 					Review::forget( $conversation_ids );
+				}
+			}
+		);
+
+		// The HelpScout import writes replies without their events; once a run into the mailbox is done, they're indexed.
+		\Eventy::addAction(
+			'wporghelpscoutimport.import_finished',
+			static function ( mixed $mailbox = null ): void {
+				try {
+					if ( $mailbox instanceof Mailbox && Review::is_plugins_mailbox( $mailbox ) ) {
+						IndexReviewsJob::dispatch();
+					}
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgPluginReview] Could not queue indexing the review emails after an import: ' . $e->getMessage() );
 				}
 			}
 		);
