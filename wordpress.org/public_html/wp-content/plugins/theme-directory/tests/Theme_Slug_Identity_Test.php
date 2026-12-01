@@ -28,7 +28,7 @@ class Theme_Slug_Identity_Test extends TestCase {
 	 *
 	 * @var string[]
 	 */
-	const FIXTURE_SLUGS = array( 'fixture-sample', 'fixture-sample-2', 'fixture-41-sample', 'black-white', 'figureground', '%e3%83%86%e3%83%bc%e3%83%9e' );
+	const FIXTURE_SLUGS = array( 'fixture-sample', 'fixture-sample-2', 'fixture-41-sample', 'fixture41sample', 'black-white', 'figureground', '%e3%83%86%e3%83%bc%e3%83%9e' );
 
 	/**
 	 * Uploads created during a test, cleaned up again on teardown.
@@ -279,6 +279,7 @@ class Theme_Slug_Identity_Test extends TestCase {
 			'ampersand as WP_Theme reads it' => array( 'Black &amp; White', 'black-white' ),
 			'slash'                          => array( 'Figure/Ground', 'figureground' ),
 			'percent sign'                   => array( 'Fixture %41 Sample', 'fixture-41-sample' ),
+			'dashes around two hex digits'   => array( 'Fixture---41---Sample', 'fixture41sample' ),
 			'nothing to keep'                => array( 'テーマ', '' ),
 			'underscores only'               => array( '___', '' ),
 		);
