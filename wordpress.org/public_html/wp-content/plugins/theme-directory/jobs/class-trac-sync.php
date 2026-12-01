@@ -195,7 +195,6 @@ class Trac_Sync {
 				$uploaded = $ticket[2] instanceof \IXR_Date ? $ticket[2]->getTimestamp() : strtotime( (string) $ticket[2] );
 			}
 
-			// Only once the release delay has elapsed.
 			if ( ! $uploaded || $uploaded > $cutoff ) {
 				continue;
 			}
