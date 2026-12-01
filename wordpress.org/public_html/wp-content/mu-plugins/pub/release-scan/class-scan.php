@@ -551,7 +551,7 @@ abstract class Scan {
 	protected static function top_findings( array $findings, int $limit ): array {
 		usort(
 			$findings,
-			static function ( $a, $b ) {
+			static function ( array $a, array $b ): int {
 				return $b['risk_score'] <=> $a['risk_score'];
 			}
 		);
