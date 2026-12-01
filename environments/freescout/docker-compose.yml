@@ -7,7 +7,7 @@ services:
       context: .
       args:
         FREESCOUT_REF: ${FREESCOUT_REF:-dist}
-    image: wporg-freescout:${FREESCOUT_REF:-dist}
+    image: ${COMPOSE_PROJECT_NAME:-wporg-freescout}:${FREESCOUT_REF:-dist}
     ports:
       - "127.0.0.1:${FREESCOUT_PORT:-8890}:80"
     environment:
