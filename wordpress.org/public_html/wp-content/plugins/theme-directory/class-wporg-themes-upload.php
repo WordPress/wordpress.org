@@ -1806,8 +1806,8 @@ TICKET;
 		/*
 		 * If the previous version is still on an open ticket — either awaiting review
 		 * (`new`) or approved and waiting out the release delay (`approved`) — update that
-		 * same ticket rather than opening a new one. Re-uploading resets the ticket's
-		 * changetime, so an approved update's release delay restarts from this upload and
+		 * same ticket rather than opening a new one. The release delay is measured from
+		 * the latest upload, so an approved update's delay restarts from this upload and
 		 * the superseded version is simply demoted to `old`.
 		 */
 		if ( in_array( $prev_status, [ 'new', 'approved' ], true ) ) {
