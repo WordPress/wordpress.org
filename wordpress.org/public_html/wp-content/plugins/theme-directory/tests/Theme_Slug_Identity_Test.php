@@ -374,6 +374,20 @@ class Theme_Slug_Identity_Test extends TestCase {
 	}
 
 	/**
+	 * A slug handed to the import is refused when it holds anything a derived slug cannot.
+	 *
+	 * @return void
+	 */
+	public function test_import_refuses_a_slug_it_would_not_derive(): void {
+		$upload             = $this->prepare_upload( array( 'Theme Name' => 'Fixture Sample' ), $this->create_user() );
+		$upload->theme_slug = 'fixture%41sample';
+		$result             = $this->import( $upload );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertContains( 'unsupported_name', $result->get_error_codes() );
+	}
+
+	/**
 	 * A new theme post that core stores under a different slug than the checked one is discarded.
 	 *
 	 * @return void
