@@ -719,6 +719,7 @@ class Upload_Handler {
 		$plugin_slug = preg_replace( '/[^a-z0-9 _.-]/i', '', $plugin_slug );
 		$plugin_slug = str_replace( '_', '-', $plugin_slug );
 		$plugin_slug = sanitize_title_with_dashes( $plugin_slug );
+		$plugin_slug = str_replace( '%', '', $plugin_slug );
 
 		return $plugin_slug;
 	}
