@@ -888,7 +888,8 @@ let wpTrac,
 
 					const author = $el.find( '.username' ).data( 'username' );
 					$commit.append(
-						' by&nbsp;<a href="https://profiles.wordpress.org/' + author + '/">@' + author + '</a>'
+						' by&nbsp;',
+						$( '<a/>', { href: `https://profiles.wordpress.org/${ author }/` } ).text( `@${ author }` )
 					);
 
 					const date = $el.find( '.time-ago' ).html();
@@ -1583,7 +1584,7 @@ let wpTrac,
 
 					$( 'div.buttons' ).before(
 						`<div class="wp-notice component">
-						<p><strong>Tickets related to ${ tracker.bug_text || selectedComponent }</strong> should be filed on the
+						<p><strong>Tickets related to ${ tracker.bug_text || escapeHtml( selectedComponent ) }</strong> should be filed on the
 						<a href="${ tracker.tracker }">${ tracker.tracker_text || tracker.tracker }</a></p>
 						<p>Would you mind creating this ticket over there instead if appropriate?
 						${
@@ -1594,7 +1595,7 @@ let wpTrac,
 						${
 							wpTrac.isNewTicket() && tracker.allow_bypass
 								? `<p>If this isn't related to ${
-										tracker.bug_text || selectedComponent
+										tracker.bug_text || escapeHtml( selectedComponent )
 								  }, please continue to open this ticket here.</p>`
 								: ''
 						}
@@ -1633,6 +1634,12 @@ let wpTrac,
 							callbacks: {
 								filter: this.filterTicketParticipants,
 								remoteFilter: this.filterNonTicketParticipants,
+								// List items are parsed as HTML; text inserted into the comment is not.
+								tplEval( tpl, item ) {
+									const escape = tpl === this.getOpt( 'displayTpl' ) ? escapeHtml : String;
+
+									return tpl.replace( /\$\{([^}]*)\}/g, ( tag, key ) => escape( item[ key ] ) );
+								},
 							},
 						} )
 						.atwho( {
@@ -2853,7 +2860,8 @@ let wpTrac,
 						e.preventDefault();
 						const component = $( this ).text();
 
-						$( `#field-component option[value="${ component }"]` )
+						$( '#field-component option' )
+							.filter( ( index, option ) => option.value === component )
 							.prop( 'selected', 'selected' )
 							.trigger( 'change' );
 					} );
@@ -2874,7 +2882,9 @@ let wpTrac,
 					const ulList = $( '<ul/>' );
 
 					matchingComponents.forEach( ( component ) => {
-						ulList.append( $( `<li><a href="#" class="component">${ component }</a></li>` ) );
+						ulList.append(
+							$( '<li/>' ).append( $( '<a href="#" class="component"/>' ).text( component ) )
+						);
 					} );
 					template.append( ulList );
 				}
