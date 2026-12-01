@@ -454,9 +454,6 @@ class WPORG_Themes_Upload {
 			$this->author = get_user_by( 'login', $author );
 		}
 
-		// The version should be set live as it's from SVN.
-		$this->version_status = 'live';
-
 		if ( 'themedropbox' !== $author && function_exists( 'bump_stats_extra' ) ) {
 			bump_stats_extra( 'themes', 'upload_by_svn' );
 		}
