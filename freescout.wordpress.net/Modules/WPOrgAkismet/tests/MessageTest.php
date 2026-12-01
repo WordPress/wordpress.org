@@ -80,6 +80,12 @@ final class MessageTest extends TestCase {
 			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by mx.wordpress.org\r\n";
 
 		$this->assertNull( Message::sender_ip( $headers ) );
+
+		// A HELO that claims LMTP below the topmost hop doesn't make it local delivery.
+		$headers = "Received: from x by y with LMTP (sender.example [203.0.113.5]) by smtp1.dca.wordpress.org (Postfix) with ESMTPS id 1\r\n"
+			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by evil.example.org\r\n";
+
+		$this->assertNull( Message::sender_ip( "Received: from imap.wordpress.org by imap.wordpress.org with LMTP\r\n" . $headers ) );
 	}
 
 	/**
