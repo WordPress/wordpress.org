@@ -83,7 +83,7 @@ final class Akismet {
 						'timeout'         => 5,
 						'connect_timeout' => 3,
 						'allow_redirects' => false,
-						'headers'         => array( 'User-Agent' => 'FreeScout/' . config( 'app.version' ) . ' | WPOrgAkismet/1.0.0' ),
+						'headers'         => array( 'User-Agent' => 'FreeScout/' . config( 'app.version' ) . ' | WPOrgAkismet/1.0.1' ),
 					)
 				)
 			)
