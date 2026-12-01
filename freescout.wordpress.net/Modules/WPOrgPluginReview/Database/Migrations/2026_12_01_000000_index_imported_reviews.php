@@ -18,16 +18,12 @@ use Modules\WPOrgPluginReview\Jobs\IndexReviews;
 class IndexImportedReviews extends Migration {
 
 	/**
-	 * Runs the migration.
+	 * Runs the migration. If the queue doesn't take the job, it fails, so it isn't recorded and the next deploy tries again.
 	 *
 	 * @return void
 	 */
 	public function up(): void {
-		try {
-			IndexReviews::dispatch();
-		} catch ( \Throwable $e ) {
-			\Log::error( '[WPOrgPluginReview] Could not queue indexing the imported review emails: ' . $e->getMessage() );
-		}
+		IndexReviews::dispatch();
 	}
 
 	/**

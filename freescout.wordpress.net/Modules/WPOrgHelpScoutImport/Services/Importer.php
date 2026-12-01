@@ -270,8 +270,8 @@ final class Importer {
 				$conversation->updateFolder();
 				$conversation->save();
 				$conversation->timestamps = true;
-				self::update_counters( $conversation->mailbox );
 				self::announce( $conversation );
+				self::update_counters( $conversation->mailbox );
 
 				return self::UPDATED;
 			}
@@ -387,13 +387,14 @@ final class Importer {
 			$this->close_downloads( $threads );
 		}
 
+		// Before the counters, which can fail, though the conversation is written.
+		self::announce( $conversation );
+
 		// The mailbox it left, or, once agents worked on it, the one it stays in: the import refreshes only its own.
 		$other_mailbox = $moved_from ?? ( (int) $conversation->mailbox_id !== (int) $mailbox->id ? $conversation->mailbox : null );
 		if ( $other_mailbox ) {
 			self::update_counters( $other_mailbox );
 		}
-
-		self::announce( $conversation );
 
 		return $imported ? self::UPDATED : self::IMPORTED;
 	}
