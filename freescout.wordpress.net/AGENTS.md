@@ -59,15 +59,17 @@ A module that breaks after a core update can take down the **entire helpdesk**, 
 Tests run inside the local environment (`environments/freescout/`), against a real FreeScout and database:
 
 ```bash
-npm run freescout:test                          # from environments/
-npm run freescout:test -- --filter SidebarTest  # extra arguments go to PHPUnit
-FREESCOUT_REF=master npm run freescout:start     # try upcoming core changes
+npm --prefix environments run freescout:test                          # from the repo root
+npm --prefix environments run freescout:test -- --filter SidebarTest  # extra arguments go to PHPUnit
+FREESCOUT_REF=master npm --prefix environments run freescout:start    # try upcoming core changes
 ```
 
-`npm run freescout:logs` shows the web server and the mock API's record of every webhook event. What modules log with `\Log::error()` goes to FreeScout's app log instead (also under Manage » Logs in the UI):
+**In a worktree or second checkout:** the compose project name defaults to `wporg-freescout`, so `freescout:*` commands reach whichever environment runs under that name. To run a separate one, with its own database, storage and image, pass the same `COMPOSE_PROJECT_NAME` (plus free `FREESCOUT_PORT`, `MAILPIT_PORT` and `MOCK_IDP_PORT`) to `freescout:start` and to every later `freescout:*` command, `freescout:stop` and `freescout:destroy` included. Leave it off one and the command runs against the `wporg-freescout` environment instead, or fails with `service "app" is not running` if that isn't up; `freescout:destroy` without it deletes that environment's database and storage. Repeat a `FREESCOUT_REF` other than `dist` the same way, since the database and storage are named after it too. `docker compose ls` lists the projects that are up.
+
+`npm --prefix environments run freescout:logs` shows the web server and the mock API's record of every webhook event. What modules log with `\Log::error()` goes to FreeScout's app log instead (also under Manage » Logs in the UI):
 
 ```bash
-npm run freescout:env -- exec app bash -c 'tail -f storage/logs/laravel-*.log'
+npm --prefix environments run freescout:env -- exec app bash -c 'tail -f storage/logs/laravel-*.log'
 ```
 
 Modules aren't active in the test database, so each test registers the provider under test (`$this->app->register( … )`). Registering after boot leaves module routes out of the name index; call `$this->app['router']->getRoutes()->refreshNameLookups()` before using `route()`. CI runs the suite against the latest `dist` release and `master` on every change and daily, since core updates don't come with a commit here.
@@ -82,7 +84,7 @@ Modules aren't active in the test database, so each test registers the provider 
 - **Activation state** lives in the `modules` DB table; the `active` field in `module.json` is ignored by core.
 - **Configuration** comes from the environment: `WPORG_API_URL` and `WPORG_API_SECRET`, and `WPORG_AKISMET_KEY` for `WPOrgAkismet`, `WPORG_HELPSCOUT_APP_ID` and `WPORG_HELPSCOUT_APP_SECRET` for `WPOrgHelpScoutImport`. `WPOrgFreeScoutImport` takes each source's address and API key on its page instead, the key encrypted in its table. Without them, modules stay quiet instead of failing.
 - **New module:** add its directory under `Modules/`. Once it's deployed, an admin switches it on under Manage » Modules.
-- **After changing module files:** run `php artisan freescout:clear-cache` (`npm run freescout:artisan -- freescout:clear-cache`).
+- **After changing module files:** run `php artisan freescout:clear-cache` (`npm --prefix environments run freescout:artisan -- freescout:clear-cache`).
 - **Public files:** FreeScout serves a module's `Public/` from `public/modules/<alias>`, a symlink that `php artisan freescout:module-install <alias>` creates, as activating the module does. A copy instead of the symlink goes out of date: files added later are missing, and core leaves out every script on the page when one is (WPOrgSite now leaves out only the missing one).
 - **Routes:** register them in the provider with `loadRoutesFrom()`, and pass URLs to JavaScript through `data-` attributes rather than FreeScout's generated laroute files.
 - **Search:** production searches through a paid module, Faster Search, which keeps its own Meilisearch index and updates it from FreeScout's events. A write to an existing conversation that skips those events, like `toBase()->update()` or `\DB::table()`, can leave search out of date until the conversation changes again.
