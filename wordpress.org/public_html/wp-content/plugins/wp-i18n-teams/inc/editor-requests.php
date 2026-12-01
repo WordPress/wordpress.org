@@ -8,7 +8,6 @@
 
 namespace WordPressdotorg\I18nTeams\Editor_Requests;
 
-use GP_Locales;
 use function WordPressdotorg\I18nTeams\get_locales;
 use function WordPressdotorg\I18nTeams\Locales\get_locale_site_id;
 
@@ -213,7 +212,7 @@ function get_request_locales( int $post_id ): array {
 
 		// Editors are only assigned to the parent locale, and their role covers its variants.
 		if ( ! empty( $locale->root_slug ) ) {
-			$locale = GP_Locales::by_slug( $locale->root_slug ) ?: $locale;
+			$locale = \GP_Locales::by_slug( $locale->root_slug ) ?: $locale;
 		}
 
 		$locales[ $locale->wp_locale ] = $locale;
