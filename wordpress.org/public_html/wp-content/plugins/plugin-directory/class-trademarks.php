@@ -198,6 +198,7 @@ class Trademarks {
 		$check = preg_replace( '/[^a-z0-9 _.-]/i', '', $check );
 		$check = str_replace( '_', '-', $check );
 		$check = sanitize_title_with_dashes( $check );
+		$check = str_replace( '%', '', $check );
 
 		return self::check_slug( $check, $exceptions );
 	}

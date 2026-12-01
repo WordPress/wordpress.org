@@ -14,9 +14,10 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Plugin_Directory\Shortcodes\Upload_Handler;
+use WordPressdotorg\Plugin_Directory\Trademarks;
 
 /**
- * Tests for `Upload_Handler::generate_plugin_slug()`.
+ * Tests for `Upload_Handler::generate_plugin_slug()` and `Trademarks::check()`.
  *
  * @group plugin-directory
  */
@@ -37,6 +38,18 @@ class Upload_Slug_From_Name_Test extends TestCase {
 		$upload_handler = new Upload_Handler();
 
 		$this->assertSame( $expected, $upload_handler->generate_plugin_slug( $name ) );
+	}
+
+	/**
+	 * The trademark check on a name sees the term its slug would contain.
+	 *
+	 * @return void
+	 */
+	public function test_trademark_check_reads_a_name_like_its_slug(): void {
+		$name = 'Fa---ce---book Feed';
+
+		$this->assertSame( 'facebook-feed', ( new Upload_Handler() )->generate_plugin_slug( $name ) );
+		$this->assertSame( array( 'facebook' ), Trademarks::check( $name ) );
 	}
 
 	/**
