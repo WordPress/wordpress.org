@@ -68,6 +68,12 @@ final class MessageTest extends TestCase {
 
 		// Exim: the HELO is inside the parentheses.
 		$this->assertSame( '93.184.216.34', Message::sender_ip( "Received: from [93.184.216.34] (helo=[8.8.8.8]) by mx.wordpress.org\r\n" ) );
+
+		// An envelope sender's address naming LMTP doesn't make the newest hop local delivery.
+		$headers = "Received: from sender.example (sender.example [203.0.113.50]) by smtp1.dca.wordpress.org (Postfix) with ESMTPS id 1 (envelope-from <\"a with LMTP\"@sender.example>)\r\n"
+			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by sender.example\r\n";
+
+		$this->assertSame( '203.0.113.50', Message::sender_ip( $headers ) );
 	}
 
 	/**

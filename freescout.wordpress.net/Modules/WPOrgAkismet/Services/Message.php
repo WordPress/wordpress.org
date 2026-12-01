@@ -75,8 +75,11 @@ final class Message {
 			// The sending server is in the "from" part, before the receiving server's "by".
 			list( $from, $by ) = array_pad( preg_split( '/\sby\s/i', $hop, 2 ), 2, '' );
 
-			// Local delivery, like "by imap.wordpress.org with LMTP", is the newest hop; below it, a HELO can claim LMTP.
-			if ( ! preg_match( '/^\s*from\s/i', $from ) || ( 0 === $i && preg_match( '/\swith\s+LMTPS?A?\b/i', $by ) ) ) {
+			/*
+			 * Local delivery, like "by imap.wordpress.org with LMTP", is the newest hop; below it, a HELO can claim LMTP.
+			 * The protocol is the one right after the receiving server, not one the envelope sender's address names.
+			 */
+			if ( ! preg_match( '/^\s*from\s/i', $from ) || ( 0 === $i && preg_match( '/^\s*\S+(?:\s+\([^()]*\))?\s+with\s+LMTPS?A?\b/i', $by ) ) ) {
 				continue;
 			}
 
