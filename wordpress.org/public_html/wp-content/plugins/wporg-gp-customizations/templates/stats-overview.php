@@ -21,7 +21,7 @@ gp_tmpl_header();
 				<th class="col-locale-code"><?php esc_html_e( 'Locale' ); ?></th>
 				<?php foreach ( $projects as $slug => $project ) :
 					$name = str_replace( array( 'WordPress.org ', 'WordPress for ', 'WordPress ', 'ectory', ' - Development' ), '', $project->name );
-					if ( $slug == 'wp-plugins' || $slug == 'wp-themes' ) {
+					if ( in_array( $slug, $waiting_count_projects, true ) ) {
 						$name = "Waiting $name";
 					}
 					?>
@@ -54,9 +54,9 @@ gp_tmpl_header();
 						if ( isset( $translation_locale_statuses[ $locale_slug ][ $project->path ] ) ) {
 							$percent = $translation_locale_statuses[ $locale_slug ][ $project->path ];
 
-							if ( 'waiting' === $project->path || 'wp-plugins' === $project->path || 'wp-themes' === $project->path ) {
+							if ( 'waiting' === $project->path || in_array( $project->path, $waiting_count_projects, true ) ) {
 								$project_link_title = '';
-								if ( 'wp-plugins' === $project->path || 'wp-themes' === $project->path ) {
+								if ( in_array( $project->path, $waiting_count_projects, true ) ) {
 									$project_link_title = "Last Updated {$project->cache_last_updated}";
 
 									// Filter Plugins/Themes to Waiting (Most first) - Relying upon these being the last items.
