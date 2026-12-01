@@ -17,19 +17,22 @@ class Stats extends GP_Route {
 		global $wpdb;
 
 		$projects = array(
-			'patterns/core' => false,
 			'meta/wordpress-org' => false,
-			'meta/rosetta' => false,
-			'meta/browsehappy' => false,
-			'meta/themes' => false,
-			'meta/plugins-v3' => false,
-			'meta/forums' => false,
-			'apps/android' => false,
-			'apps/ios' => false,
-			'waiting' => false,
-			'wp-themes' => false,
-			'wp-plugins' => false,
+			'meta/rosetta'       => false,
+			'meta/browsehappy'   => false,
+			'meta/themes'        => false,
+			'meta/plugins-v3'    => false,
+			'meta/forums'        => false,
+			'apps/android'       => false,
+			'apps/ios'           => false,
+			'waiting'            => false,
+			'patterns/core'      => false,
+			'wp-themes'          => false,
+			'wp-plugins'         => false,
 		);
+
+		// These large projects show their waiting strings instead of their completeness.
+		$waiting_count_projects = array( 'patterns/core', 'wp-themes', 'wp-plugins' );
 
 		// I'm sure there's somewhere to fetch these from statically defined
 		$wp_project = GP::$project->by_path( 'wp' );
@@ -89,7 +92,7 @@ class Stats extends GP_Route {
 			$translation_locale_statuses[ $locale_key ][ $set->path ] = $percent_complete;
 
 			// Don't include these in the 'waiting' section, override the value to be waiting strings w/ Date Modified.
-			if ( 'wp-plugins' === $set->path || 'wp-themes' === $set->path ) {
+			if ( in_array( $set->path, $waiting_count_projects, true ) ) {
 				$translation_locale_statuses[ $locale_key ][ $set->path ] = $set->waiting_strings;
 				$projects[ $set->path ]->cache_last_updated = $set->last_modified;
 				continue;
@@ -102,7 +105,10 @@ class Stats extends GP_Route {
 		// Calculate a list of [Locale] = % subtotals
 		$translation_locale_complete = array();
 		foreach ( $translation_locale_statuses as $locale => $sets ) {
-			unset( $sets['waiting'], $sets['wp-plugins'], $sets['wp-themes'] );
+			unset( $sets['waiting'] );
+			foreach ( $waiting_count_projects as $waiting_count_project ) {
+				unset( $sets[ $waiting_count_project ] );
+			}
 			$sets_count = count( $sets );
 			if ( $sets_count ) {
 				$translation_locale_complete[ $locale ] = round( array_sum( $sets ) / $sets_count, 3 );
