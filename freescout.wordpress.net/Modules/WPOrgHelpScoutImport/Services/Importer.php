@@ -271,6 +271,7 @@ final class Importer {
 				$conversation->save();
 				$conversation->timestamps = true;
 				self::update_counters( $conversation->mailbox );
+				self::announce( $conversation );
 
 				return self::UPDATED;
 			}
@@ -392,14 +393,24 @@ final class Importer {
 			self::update_counters( $other_mailbox );
 		}
 
-		// Lets other modules catch up on what it wrote without the events new email fires; it's written already.
+		self::announce( $conversation );
+
+		return $imported ? self::UPDATED : self::IMPORTED;
+	}
+
+	/**
+	 * Lets other modules catch up on what the import wrote without the events new email fires. Never throws: it's
+	 * written already.
+	 *
+	 * @param Conversation $conversation Conversation imported or brought up to date.
+	 * @return void
+	 */
+	private static function announce( Conversation $conversation ): void {
 		try {
 			\Eventy::action( 'wporghelpscoutimport.conversation_imported', $conversation );
 		} catch ( \Throwable $e ) {
 			\Log::error( '[WPOrgHelpScoutImport] A module failed after conversation ' . $conversation->id . ' was imported: ' . $e->getMessage() );
 		}
-
-		return $imported ? self::UPDATED : self::IMPORTED;
 	}
 
 	/**
