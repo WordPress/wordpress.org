@@ -17,6 +17,7 @@
 		"wp-content/env-bin": "./make/bin",
 		"wp-content/plugins/wporg-badge-management": "../wordpress.org/public_html/wp-content/plugins/wporg-badge-management",
 		"wp-content/plugins/wp-i18n-teams": "../wordpress.org/public_html/wp-content/plugins/wp-i18n-teams",
+		"wp-content/plugins/trac-links": "../wordpress.org/public_html/wp-content/plugins/trac-links",
 		"wp-content/mu-plugins/pub/locales": "../wordpress.org/public_html/wp-content/mu-plugins/pub/locales"
 	},
 	"lifecycleScripts": {
