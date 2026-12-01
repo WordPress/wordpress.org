@@ -208,7 +208,7 @@ abstract class Scan {
 	 * @return true|WP_Error True on success, or an error when the callback is invalid.
 	 */
 	protected static function consume_callback( WP_Post $post, array $data ): true|WP_Error {
-		$scan_id  = $data['scan_id'];
+		$scan_id  = (string) ( $data['scan_id'] ?? '' );
 		$digest   = static::callback_digest( $data );
 		$consumed = get_post_meta( $post->ID, static::CONSUMED_META_KEY, true ) ?: [];
 		foreach ( $consumed as $consumed_scan_id => $consumed_record ) {
