@@ -3,7 +3,7 @@
     "alias": "wporgakismet",
     "img": "/modules/wporgakismet/img/icon.svg",
     "description": "Checks new conversations with Akismet, and reports what agents mark as spam or not spam.",
-    "version": "1.0.0",
+    "version": "1.0.1",
     "detailsUrl": "https://github.com/WordPress/wordpress.org/tree/trunk/freescout.wordpress.net/Modules/WPOrgAkismet",
     "author": "WordPress.org",
     "authorUrl": "https://wordpress.org/",
