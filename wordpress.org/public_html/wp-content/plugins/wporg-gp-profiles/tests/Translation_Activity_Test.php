@@ -153,6 +153,69 @@ class Translation_Activity_Test extends GP_UnitTestCase_Route {
 	}
 
 	/**
+	 * Rejecting a suggestion is counted as reviewed for the validator, and not counted for the translator.
+	 */
+	public function test_rejecting_a_suggestion_is_counted_for_the_validator() {
+		$this->set_normal_user_as_current();
+		$original = $this->create_original( 'Hello' );
+		$this->submit_translation( $original, 'Hallo' );
+		$suggestion = $this->find_translation( $original, 'Hallo' );
+
+		$validator                           = $this->become_validator_for_set( $this->set );
+		$GLOBALS['wporg_gp_profiles_queued'] = array();
+		$this->listen();
+		ob_start();
+		$rejected = $this->set_status( $this->set, $suggestion, 'rejected' );
+		ob_end_clean();
+
+		$this->assertSame( 'rejected', $rejected->status );
+		$this->assertSame(
+			array( array( 'glotpress_translation_reviewed', $validator ) ),
+			$this->queued_activities()
+		);
+	}
+
+	/**
+	 * A translator discarding a warning on their own suggestion saves it from `waiting` to `waiting`, which isn't a new suggestion.
+	 */
+	public function test_discarding_a_warning_on_a_suggestion_is_not_counted() {
+		$this->set_normal_user_as_current();
+		$original = $this->create_original( 'Hello' );
+
+		// The trailing space adds a warning.
+		$this->submit_translation( $original, 'Hallo ' );
+		$suggestion = $this->find_translation( $original, 'Hallo ' );
+		$this->assertSame( 'waiting', $suggestion->status );
+		$this->assertNotEmpty( $suggestion->warnings );
+
+		$GLOBALS['wporg_gp_profiles_queued'] = array();
+		$this->discard_warning( $suggestion );
+
+		$this->assertEmpty( GP::$translation->get( $suggestion->id )->warnings );
+		$this->assertSame( array(), $this->queued_activities() );
+	}
+
+	/**
+	 * A validator discarding a warning on a current translation saves it from `current` to `current`, which isn't an approval.
+	 */
+	public function test_discarding_a_warning_on_a_current_translation_is_not_counted() {
+		$this->become_validator_for_set( $this->set );
+		$original = $this->create_original( 'Hello' );
+
+		// The trailing space adds a warning.
+		$this->submit_translation( $original, 'Hallo ' );
+		$translation = $this->find_translation( $original, 'Hallo ' );
+		$this->assertSame( 'current', $translation->status );
+		$this->assertNotEmpty( $translation->warnings );
+
+		$GLOBALS['wporg_gp_profiles_queued'] = array();
+		$this->discard_warning( $translation );
+
+		$this->assertEmpty( GP::$translation->get( $translation->id )->warnings );
+		$this->assertSame( array(), $this->queued_activities() );
+	}
+
+	/**
 	 * Creates an active original in the set's project.
 	 *
 	 * @param string $singular The original string.
@@ -172,6 +235,7 @@ class Translation_Activity_Test extends GP_UnitTestCase_Route {
 	 * Registers the plugin's callbacks, as it does on a request that posts data.
 	 */
 	private function listen(): void {
+		// `register_callbacks()` ignores requests without POST data. Some helpers only fill `$_POST` after this.
 		$_POST['wporg_gp_profiles_test'] = 1;
 		register_callbacks();
 	}
@@ -198,6 +262,29 @@ class Translation_Activity_Test extends GP_UnitTestCase_Route {
 		ob_end_clean();
 
 		unset( $_POST['original_id'], $_POST['translation'], $_REQUEST['_gp_route_nonce'] );
+	}
+
+	/**
+	 * Discards the first warning of a translation through the route, like the editor's Discard button does.
+	 *
+	 * @param \GP_Translation $translation The translation.
+	 */
+	private function discard_warning( $translation ): void {
+		$key = array_key_first( $translation->warnings[0] );
+
+		$_POST['translation_id']     = $translation->id;
+		$_POST['index']              = 0;
+		$_POST['key']                = $key;
+		$_REQUEST['_gp_route_nonce'] = wp_create_nonce( 'discard-warning_0' . $key );
+		$this->listen();
+
+		ob_start();
+		$this->do_route_request(
+			function () {
+				$this->route->discard_warning( $this->set->project->path, $this->set->locale, $this->set->slug );
+			}
+		);
+		ob_end_clean();
 	}
 
 	/**

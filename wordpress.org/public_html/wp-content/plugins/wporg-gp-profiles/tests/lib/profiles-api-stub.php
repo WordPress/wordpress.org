@@ -9,6 +9,7 @@ namespace WordPressdotorg\Profiles;
 
 /**
  * Stands in for `queue()` from `mu-plugins/pub/profile-helpers.php`, which isn't loaded in the test environment.
+ * If that file is ever loaded there, this stub has to go, or PHP fails on the redeclared function.
  *
  * @param array $args The request body.
  * @return bool Always true.
