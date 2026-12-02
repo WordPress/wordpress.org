@@ -326,14 +326,19 @@ class Retraction {
 	 *
 	 * @param int $post_id The ID of the photo to be retracted.
 	 * @param int $user_id The user ID.
-	 * @return int|false ID of the reservation, or false if the user is at the retraction limit.
+	 * @return int|\WP_Error ID of the reservation, else an error whose code is
+	 *                       suitable for use as a retraction result: 'limit_reached'
+	 *                       if the user is at the retraction limit, or 'in_progress'
+	 *                       if the photo has already been reserved for retraction.
 	 */
 	protected static function reserve_retraction( $post_id, $user_id ) {
 		global $wpdb;
 
+		$limit_reached = new \WP_Error( 'limit_reached' );
+
 		$limit = self::get_retraction_limit( $user_id );
 		if ( $limit <= 0 ) {
-			return false;
+			return $limit_reached;
 		}
 
 		$meta_id = add_user_meta(
@@ -345,7 +350,7 @@ class Retraction {
 			]
 		);
 		if ( ! $meta_id ) {
-			return false;
+			return $limit_reached;
 		}
 
 		// Query directly, bypassing the cache, for the meta IDs that determine the order of the entries.
@@ -363,12 +368,23 @@ class Retraction {
 		$position = null;
 		foreach ( $rows as $row ) {
 			$retraction = maybe_unserialize( $row->meta_value );
-			if ( ! is_array( $retraction ) || (int) ( $retraction['time'] ?? 0 ) <= $since || isset( $post_ids[ $retraction['post_id'] ?? 0 ] ) ) {
+			if ( ! is_array( $retraction ) || (int) ( $retraction['time'] ?? 0 ) <= $since ) {
+				continue;
+			}
+
+			$is_reservation = (int) $row->umeta_id === (int) $meta_id;
+
+			if ( isset( $post_ids[ $retraction['post_id'] ?? 0 ] ) ) {
+				// An earlier request, e.g. a repeated form submission, already reserved this photo's retraction.
+				if ( $is_reservation ) {
+					delete_metadata_by_mid( 'user', $meta_id );
+					return new \WP_Error( 'in_progress' );
+				}
 				continue;
 			}
 			$post_ids[ $retraction['post_id'] ?? 0 ] = true;
 
-			if ( (int) $row->umeta_id === (int) $meta_id ) {
+			if ( $is_reservation ) {
 				$position = count( $post_ids ) - 1;
 				break;
 			}
@@ -376,7 +392,7 @@ class Retraction {
 
 		if ( null === $position || $position >= $limit ) {
 			delete_metadata_by_mid( 'user', $meta_id );
-			return false;
+			return $limit_reached;
 		}
 
 		return $meta_id;
@@ -781,12 +797,10 @@ class Retraction {
 		) {
 			$can_retract = self::can_user_retract( $post_id );
 
-			$reservation = is_wp_error( $can_retract ) ? false : self::reserve_retraction( $post_id, get_current_user_id() );
+			$reservation = is_wp_error( $can_retract ) ? $can_retract : self::reserve_retraction( $post_id, get_current_user_id() );
 
-			if ( is_wp_error( $can_retract ) ) {
-				$result = $can_retract->get_error_code();
-			} elseif ( ! $reservation ) {
-				$result = 'limit_reached';
+			if ( is_wp_error( $reservation ) ) {
+				$result = $reservation->get_error_code();
 			} else {
 				// Reassert the requirements for self-service retraction in case the photo has since changed.
 				$retracted = self::retract(
@@ -839,6 +853,10 @@ class Retraction {
 						$type    = 'info';
 						$message = esc_html__( 'Your submission was not retracted because you had reached the limit of retracted submissions, but you are now able to retract submissions again. Please try again.', 'wporg-photos' );
 					}
+					break;
+				case 'in_progress':
+					$type    = 'info';
+					$message = esc_html__( 'That submission is already being retracted. Please check your pending submissions to confirm it has been removed.', 'wporg-photos' );
 					break;
 				default:
 					$type    = 'alert';

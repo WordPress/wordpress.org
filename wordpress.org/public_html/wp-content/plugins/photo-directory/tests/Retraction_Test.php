@@ -291,7 +291,9 @@ class Retraction_Test extends WP_UnitTestCase {
 
 		$reservation = $reserve->invoke( null, $first_id, self::$contributor );
 		$this->assertIsInt( $reservation );
-		$this->assertFalse( $reserve->invoke( null, $second_id, self::$contributor ), 'The last place within the limit must only be reserved once.' );
+		$refused = $reserve->invoke( null, $second_id, self::$contributor );
+		$this->assertWPError( $refused, 'The last place within the limit must only be reserved once.' );
+		$this->assertSame( 'limit_reached', $refused->get_error_code() );
 		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS, Retraction::count_recent_retractions( self::$contributor ) );
 
 		$release->invoke( null, $reservation );
@@ -302,6 +304,29 @@ class Retraction_Test extends WP_UnitTestCase {
 		wp_set_current_user( self::$contributor );
 		$this->assertTrue( Retraction::retract( $second_id ) );
 		$this->assertCount( Retraction::MAX_RECENT_RETRACTIONS, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, false ) );
+	}
+
+	/**
+	 * A repeated request to retract a photo is reported as in progress rather than as reaching the limit.
+	 *
+	 * @return void
+	 */
+	public function test_repeated_retraction_reservation_is_in_progress(): void {
+		$reserve = new ReflectionMethod( Retraction::class, 'reserve_retraction' );
+		$this->set_pending_retraction_ages( array() );
+		$post_id = $this->create_photo( 'pending' );
+
+		$this->assertIsInt( $reserve->invoke( null, $post_id, self::$contributor ) );
+
+		$repeated = $reserve->invoke( null, $post_id, self::$contributor );
+		$this->assertWPError( $repeated );
+		$this->assertSame( 'in_progress', $repeated->get_error_code() );
+		$this->assertCount( 1, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, false ), 'The repeated reservation must be removed.' );
+
+		wp_set_current_user( self::$contributor );
+		$_GET[ Retraction::QUERY_VAR_RESULT ] = 'in_progress';
+		$this->assertStringContainsString( 'already being retracted', Retraction::output_retraction_notices( '' ) );
+		unset( $_GET[ Retraction::QUERY_VAR_RESULT ] );
 	}
 
 	/**
