@@ -63,9 +63,10 @@ function add_single_translation_activity( GP_Translation $new_translation, ?GP_T
 	 * to avoid two notifications for a single action.
 	 *
 	 * For everyone else, `GP_Translation::set_status( 'waiting' )` saves the new translation again, which fires
-	 * `gp_translation_saved` right after `gp_translation_created`. That save goes from `waiting` to `waiting`, so
-	 * skip it, or each suggestion is counted twice. A rejected or old translation that is suggested again only
-	 * fires `gp_translation_saved`, from a status other than `waiting`, so it is still counted once.
+	 * `gp_translation_saved` from `waiting` to `waiting` right after `gp_translation_created`. Skip that save, or
+	 * each suggestion is counted twice. Every suggestion creates a new translation, since identical current, waiting,
+	 * fuzzy and rejected ones are refused, so it's still counted once. This also skips other saves from `waiting` to
+	 * `waiting`, like the translator discarding a warning on their own suggestion, which aren't new suggestions.
 	 */
 	$is_waiting_resave = isset( $previous_translation->status ) && 'waiting' === $previous_translation->status;
 
