@@ -56,7 +56,7 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			 *
 			 * @return string
 			 */
-			protected function get_base() {
+			protected function get_base(): string {
 				return home_url( '/markdown-handbook/' );
 			}
 
@@ -65,7 +65,7 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			 *
 			 * @return string
 			 */
-			protected function get_manifest_url() {
+			protected function get_manifest_url(): string {
 				return 'https://raw.githubusercontent.com/WordPress/example/trunk/docs/manifest.json';
 			}
 
@@ -74,7 +74,7 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			 *
 			 * @return string
 			 */
-			public function get_post_type() {
+			public function get_post_type(): string {
 				return 'markdown-handbook';
 			}
 
@@ -84,7 +84,7 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			 * @param array $doc Manifest entry.
 			 * @return WP_Post|false The created page, or false if the entry was skipped.
 			 */
-			public function create_page( array $doc ) {
+			public function create_page( array $doc ): WP_Post|false {
 				return $this->create_post_from_manifest_doc( $doc );
 			}
 
@@ -94,8 +94,19 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			 * @param int $post_id Page to import.
 			 * @return bool|WP_Error
 			 */
-			public function import_page( int $post_id ) {
+			public function import_page( int $post_id ): bool|WP_Error {
 				return $this->update_post_from_markdown_source( $post_id );
+			}
+
+			/**
+			 * Updates an existing page from a manifest entry.
+			 *
+			 * @param int   $post_id Page to update.
+			 * @param array $doc     Manifest entry.
+			 * @return bool Whether the stored source changed.
+			 */
+			public function update_page( int $post_id, array $doc ): bool {
+				return $this->update_post_from_manifest_doc( $post_id, $doc );
 			}
 		};
 
@@ -235,6 +246,44 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			'relative to the manifest' => array( 'page.md', 'https://raw.githubusercontent.com/WordPress/example/trunk/docs/page.md' ),
 			'blob URL'                 => array( $blob, $blob ),
 			'another host'             => array( 'https://example.org/docs/page.md', null ),
+		);
+	}
+
+	/**
+	 * A manifest update only replaces the stored source with an allowed one.
+	 *
+	 * A refused source would be blanked by the meta check, leaving the page with no source at all.
+	 *
+	 * @param string $markdown_source Source as written in the manifest.
+	 * @param bool   $updated         Whether the update is reported.
+	 * @param string $expected        Stored source afterwards.
+	 */
+	#[DataProvider( 'data_manifest_updates' )]
+	public function test_manifest_update_keeps_the_stored_source_unless_allowed( string $markdown_source, bool $updated, string $expected ): void {
+		$post_id = $this->create_page();
+		update_post_meta( $post_id, self::META_KEY, 'https://github.com/WordPress/example/blob/trunk/docs/page.md' );
+
+		$result = self::$importer->update_page(
+			$post_id,
+			array(
+				'slug'            => 'page',
+				'markdown_source' => $markdown_source,
+			)
+		);
+
+		$this->assertSame( $updated, $result );
+		$this->assertSame( $expected, get_post_meta( $post_id, self::META_KEY, true ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string, bool, string}>
+	 */
+	public static function data_manifest_updates(): array {
+		return array(
+			'allowed source' => array( 'moved.md', true, 'https://raw.githubusercontent.com/WordPress/example/trunk/docs/moved.md' ),
+			'refused source' => array( 'https://example.org/docs/page.md', false, 'https://github.com/WordPress/example/blob/trunk/docs/page.md' ),
 		);
 	}
 
