@@ -827,6 +827,10 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * One activity is kept per user, role, event and group. `add` creates it, or refreshes
 		 * and restores an existing one. `remove` marks it as spam, so a later `add` can restore it.
 		 *
+		 * Speakers are sent once the event has ended, so the activity is dated after the talk.
+		 * A restored activity is dated when it's restored, the same as a new one. A recurring
+		 * series sends its speakers once, after its first date, so that one reads as a start.
+		 *
 		 * Recognized roles:
 		 *  - speaker
 		 *
@@ -839,7 +843,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				'speaker' => 'group_speaker_add',
 			);
 
-			foreach ( array( 'user', 'command', 'role', 'event_id', 'group_id', 'event_title', 'group_name', 'url', 'group_url' ) as $key ) {
+			foreach ( array( 'user', 'command', 'role', 'event_id', 'group_id', 'event_title', 'group_name', 'url', 'group_url', 'recurring' ) as $key ) {
 				if ( isset( $data[ $key ] ) && ! is_scalar( $data[ $key ] ) ) {
 					return new WP_Error( 'invalid_arg', 'Invalid argument: ' . $key, array( 'status' => 400 ) );
 				}
@@ -912,7 +916,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			}
 
 			$action = sprintf(
-				'Confirmed as a speaker for <a href="%s">%s</a> with <a href="%s">%s</a>',
+				'%s <a href="%s">%s</a> with <a href="%s">%s</a>',
+				empty( $data['recurring'] ) ? 'Spoke at' : 'Started speaking at',
 				esc_url( $url ),
 				esc_html( $data['event_title'] ),
 				esc_url( $group_url ),
@@ -920,7 +925,13 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			);
 
 			if ( $activity_obj ) {
+				$was_removed = (bool) $activity_obj->is_spam;
+
 				bp_activity_mark_as_ham( $activity_obj, 'by_source' );
+
+				if ( $was_removed ) {
+					$activity_obj->date_recorded = bp_core_current_time();
+				}
 
 				// The event or group may have been renamed or moved since the activity was recorded.
 				$activity_obj->action       = $action;
