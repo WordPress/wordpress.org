@@ -138,7 +138,7 @@ final class Review {
 	}
 
 	/**
-	 * Makes the index match a conversation's review emails, reading all of its replies.
+	 * Makes the index match a conversation's review emails, reading all of its replies that could have a Review ID line.
 	 *
 	 * For conversations whose threads changed without their hooks: imported, moved to another mailbox, or changed
 	 * directly in the database. Never throws: it runs while conversations are moved, or their review is shown.
@@ -158,6 +158,13 @@ final class Review {
 			$threads = $conversation->threads()
 				->where( 'type', Thread::TYPE_MESSAGE )
 				->where( 'state', Thread::STATE_PUBLISHED )
+				->where(
+					static function ( Builder $any ): void {
+						foreach ( self::REVIEW_ID_LIKE as $like ) {
+							$any->orWhere( 'body', 'like', $like );
+						}
+					}
+				)
 				->orderBy( 'created_at' )
 				->orderBy( 'id' )
 				->get();

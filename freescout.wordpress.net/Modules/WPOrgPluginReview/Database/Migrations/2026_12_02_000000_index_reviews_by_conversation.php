@@ -11,8 +11,11 @@ use Illuminate\Database\Migrations\Migration;
 use Modules\WPOrgPluginReview\Jobs\IndexReviews;
 
 /**
- * Queues indexing the review emails again, as the indexing the previous migration queued could stop for good when a deploy
- * restarted the queue worker in the middle of one of its long batches.
+ * Queues indexing the review emails once, as the imports before the `wporghelpscoutimport.conversation_imported` action
+ * wrote them without their events, and the indexing an earlier version queued for them stopped for good when a deploy
+ * restarted the queue worker in the middle of one of its long batches. Deploys run it, so it needs nobody to run
+ * `wporgpluginreview:index`. On a new install the index's own migration queues the same just before; indexing twice
+ * changes nothing.
  */
 class IndexReviewsByConversation extends Migration {
 
