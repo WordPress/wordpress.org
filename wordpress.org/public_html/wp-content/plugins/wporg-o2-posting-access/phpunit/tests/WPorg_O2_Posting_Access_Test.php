@@ -615,12 +615,15 @@ class WPorg_O2_Posting_Access_Test extends WPorg_O2_Posting_Access_TestCase {
 	 * @return int The comment ID.
 	 */
 	protected function seed_others_comment_on_own_post() {
+		// Inserted as the non-member, enforce_pending_status() would hold the post as pending.
+		wp_set_current_user( 0 );
 		$post_id = $this->factory()->post->create(
 			array(
 				'post_author' => $this->non_member,
 				'post_status' => 'publish',
 			)
 		);
+		wp_set_current_user( $this->non_member );
 
 		return $this->factory()->comment->create(
 			array(
