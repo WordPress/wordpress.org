@@ -21,6 +21,8 @@ class Editor {
 		add_action( 'edit_form_top', array( $this, 'render_editor_warning' ) );
 		add_filter( 'syntaxhighlighter_pre_getcodeformat', array( $this, 'filter_syntaxhighlighter_code_format' ), 10, 2 );
 
+		$this->importer->register_meta();
+
 		if ( ! has_action( 'wp_head', array( __CLASS__, 'render_edit_button_style' ) ) ) {
 			add_action( 'wp_head', array( __CLASS__, 'render_edit_button_style' ) );
 		}
@@ -68,8 +70,7 @@ class Editor {
 		printf(
 			'<div class="notice notice-warning"><p>%s</p><p><a href="%s">%s</a></p></div>',
 			'This page is maintained on GitHub. Content, title, and slug edits here will be discarded on next sync.',
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Edit link markup assembled above from escaped parts.
-			$this->get_markdown_edit_link( $post->ID ),
+			esc_url( $this->get_markdown_edit_link( $post->ID ) ),
 			'Edit on GitHub'
 		);
 	}
