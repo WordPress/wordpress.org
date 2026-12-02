@@ -829,7 +829,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 *
 		 * Speakers are sent once the event has ended, so the activity is dated after the talk.
 		 * A restored activity is dated when it's restored, the same as a new one. A recurring
-		 * series sends its speakers once, after its first date, so that one reads as a start.
+		 * series sends its speakers once, after its first date.
 		 *
 		 * Recognized roles:
 		 *  - speaker
@@ -915,9 +915,10 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				}
 			}
 
+			// Names the role, not an action, so it doesn't claim the talk happened.
 			$action = sprintf(
 				'%s <a href="%s">%s</a> with <a href="%s">%s</a>',
-				empty( $data['recurring'] ) ? 'Spoke at' : 'Started speaking at',
+				empty( $data['recurring'] ) ? 'Speaker at' : 'Speaker at the recurring event',
 				esc_url( $url ),
 				esc_html( $data['event_title'] ),
 				esc_url( $group_url ),
