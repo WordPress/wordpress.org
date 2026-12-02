@@ -67,12 +67,13 @@ class Editor {
 			return;
 		}
 
-		printf(
-			'<div class="notice notice-warning"><p>%s</p><p><a href="%s">%s</a></p></div>',
-			'This page is maintained on GitHub. Content, title, and slug edits here will be discarded on next sync.',
-			esc_url( $this->get_markdown_edit_link( $post->ID ) ),
-			'Edit on GitHub'
-		);
+		$edit_link = $this->get_markdown_edit_link( $post->ID );
+
+		echo '<div class="notice notice-warning"><p>This page is maintained on GitHub. Content, title, and slug edits here will be discarded on next sync.</p>';
+		if ( $edit_link ) {
+			printf( '<p><a href="%s">Edit on GitHub</a></p>', esc_url( $edit_link ) );
+		}
+		echo '</div>';
 	}
 
 	/**
@@ -212,7 +213,13 @@ class Editor {
 			return '';
 		}
 
-		if ( 'github.com' !== parse_url( $markdown_source, PHP_URL_HOST ) ) {
+		// Sources stored before writes were checked aren't linked to.
+		$markdown_source = $this->importer->validate_markdown_source( $markdown_source );
+		if ( ! $markdown_source ) {
+			return '';
+		}
+
+		if ( 'github.com' !== strtolower( (string) wp_parse_url( $markdown_source, PHP_URL_HOST ) ) ) {
 			return $markdown_source;
 		}
 

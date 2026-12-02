@@ -44,6 +44,13 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 	private static Editor $editor;
 
 	/**
+	 * Whether the edit button style was hooked before the editor was set up.
+	 *
+	 * @var bool
+	 */
+	private static bool $had_edit_button_style;
+
+	/**
 	 * Post IDs created by a test, deleted afterwards.
 	 *
 	 * @var int[]
@@ -56,6 +63,9 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 
+		/**
+		 * Importer that exposes the manifest and source steps to the tests.
+		 */
 		self::$importer = new class() extends Importer {
 
 			/**
@@ -117,8 +127,27 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 			}
 		};
 
+		self::$had_edit_button_style = false !== has_action( 'wp_head', array( Editor::class, 'render_edit_button_style' ) );
+
 		self::$editor = new Editor( self::$importer );
 		self::$editor->init();
+	}
+
+	/**
+	 * Removes what the editor set up, so later test classes start without it.
+	 */
+	public static function tearDownAfterClass(): void {
+		remove_filter( 'the_title', array( self::$editor, 'filter_the_title_edit_link' ), 10 );
+		remove_filter( 'get_edit_post_link', array( self::$editor, 'redirect_edit_link_to_github' ), 10 );
+		remove_filter( 'o2_filter_post_actions', array( self::$editor, 'redirect_o2_edit_link_to_github' ), 11 );
+		remove_action( 'edit_form_top', array( self::$editor, 'render_editor_warning' ) );
+		remove_filter( 'syntaxhighlighter_pre_getcodeformat', array( self::$editor, 'filter_syntaxhighlighter_code_format' ), 10 );
+		if ( ! self::$had_edit_button_style ) {
+			remove_action( 'wp_head', array( Editor::class, 'render_edit_button_style' ) );
+		}
+		unregister_post_meta( self::POST_TYPE, self::META_KEY );
+
+		parent::tearDownAfterClass();
 	}
 
 	/**
@@ -258,9 +287,10 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 	}
 
 	/**
-	 * A manifest update only replaces the stored source with an allowed one.
+	 * A manifest update only replaces the stored source and entry with allowed ones.
 	 *
-	 * A refused source would be blanked by the meta check, leaving the page with no source at all.
+	 * A refused source would be blanked by the meta check, leaving the page with no source at all,
+	 * and a stored entry would still apply its title and parent on the next import.
 	 *
 	 * @param string $markdown_source Source as written in the manifest.
 	 * @param bool   $updated         Whether the update is reported.
@@ -271,16 +301,16 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 		$post_id = $this->create_page();
 		update_post_meta( $post_id, self::META_KEY, 'https://github.com/WordPress/example/blob/trunk/docs/page.md' );
 
-		$result = self::$importer->update_page(
-			$post_id,
-			array(
-				'slug'            => 'page',
-				'markdown_source' => $markdown_source,
-			)
+		$doc = array(
+			'slug'            => 'page',
+			'markdown_source' => $markdown_source,
 		);
+
+		$result = self::$importer->update_page( $post_id, $doc );
 
 		$this->assertSame( $updated, $result );
 		$this->assertSame( $expected, get_post_meta( $post_id, self::META_KEY, true ) );
+		$this->assertSame( $updated ? $doc : '', get_post_meta( $post_id, 'wporg_markdown_manifest_entry', true ) );
 	}
 
 	/**
@@ -311,16 +341,33 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 	}
 
 	/**
-	 * The notice on the edit screen prints a stored source as a URL, not as markup.
+	 * Edit links go to GitHub's editor, and never to a source stored before the check.
+	 *
+	 * @param string      $markdown_source Stored source.
+	 * @param string|null $expected        Edit link, or null when there is none.
 	 */
-	public function test_edit_notice_escapes_a_source_stored_before_the_check(): void {
+	#[DataProvider( 'data_edit_links' )]
+	public function test_edit_link_only_points_at_an_allowed_source( string $markdown_source, ?string $expected ): void {
 		$post_id = $this->create_page();
-		$this->store_legacy_source( $post_id, 'https://example.org/docs/?page="one"&section=<two>' );
+		$this->store_legacy_source( $post_id, $markdown_source );
 
-		ob_start();
-		self::$editor->render_editor_warning( get_post( $post_id ) );
-		$notice = ob_get_clean();
+		$actions = self::$editor->redirect_o2_edit_link_to_github( array(), $post_id );
 
-		$this->assertStringContainsString( '<a href="https://example.org/docs/?page=one&#038;section=two">Edit on GitHub</a>', $notice );
+		$this->assertSame( $expected, $actions[30]['href'] ?? null );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array{string, string|null}>
+	 */
+	public static function data_edit_links(): array {
+		$edit = 'https://github.com/WordPress/example/edit/trunk/docs/page.md';
+
+		return array(
+			'blob URL'        => array( 'https://github.com/WordPress/example/blob/trunk/docs/page.md', $edit ),
+			'mixed case host' => array( 'https://GitHub.com/WordPress/example/blob/trunk/docs/page.md', $edit ),
+			'another host'    => array( 'https://example.org/docs/page.md', null ),
+		);
 	}
 }

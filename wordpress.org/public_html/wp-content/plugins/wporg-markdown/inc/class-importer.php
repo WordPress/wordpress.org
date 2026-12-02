@@ -312,13 +312,13 @@ abstract class Importer {
 	 * @return boolean True if updated, false otherwise.
 	 */
 	protected function update_post_from_manifest_doc( $post_id, $doc ) {
-		update_post_meta( $post_id, $this->manifest_entry_meta_key, $doc );
-
-		// A refused source would be blanked by the meta check, so the page keeps its working one.
+		// A refused source would be blanked by the meta check, so the page keeps its working one and its entry.
 		$markdown_source = $this->validate_markdown_source( $this->generate_markdown_source_url( $doc['markdown_source'] ) );
 		if ( ! $markdown_source ) {
 			return false;
 		}
+
+		update_post_meta( $post_id, $this->manifest_entry_meta_key, $doc );
 
 		$did_update = update_post_meta( $post_id, $this->meta_key, $markdown_source );
 		if ( ! $did_update ) {
