@@ -15,9 +15,10 @@ class Plugin {
 	/**
 	 * Capability names add_post_capabilities() is prepared to answer for.
 	 *
-	 * The capabilities it grants, plus every core meta capability map_meta_cap()
-	 * can resolve onto one of them. The comment entries reach them by way of
-	 * 'edit_post' on the comment's post.
+	 * The capabilities it grants, plus the core post meta capabilities that
+	 * map_meta_cap() can resolve onto one of them. Comment capabilities resolve
+	 * onto them too, through 'edit_post' on the comment's post, and are left
+	 * out: the grant is for posting, not for moderating replies.
 	 *
 	 * @var string[]
 	 */
@@ -33,10 +34,6 @@ class Plugin {
 		'add_post_meta',
 		'edit_post_meta',
 		'delete_post_meta',
-		'edit_comment',
-		'add_comment_meta',
-		'edit_comment_meta',
-		'delete_comment_meta',
 	];
 
 	/**
