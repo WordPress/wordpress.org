@@ -245,6 +245,7 @@ class WPorg_Markdown_Importer_Test extends TestCase {
 		return array(
 			'relative to the manifest' => array( 'page.md', 'https://raw.githubusercontent.com/WordPress/example/trunk/docs/page.md' ),
 			'blob URL'                 => array( $blob, $blob ),
+			'plain http'               => array( 'http://github.com/WordPress/example/blob/trunk/docs/page.md', 'http://github.com/WordPress/example/blob/trunk/docs/page.md' ),
 			'another host'             => array( 'https://example.org/docs/page.md', null ),
 		);
 	}

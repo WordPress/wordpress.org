@@ -635,7 +635,7 @@ abstract class Importer {
 	 */
 	public function generate_markdown_source_url( $markdown_source ) {
 		// If source is not explicit URL, then it is relative.
-		if ( false === strpos( $markdown_source, 'https://' ) ) {
+		if ( ! preg_match( '#https?://#i', $markdown_source ) ) {
 			// Base URL is the location of the manifest.
 			$base = $this->get_manifest_url();
 			$base = rtrim( dirname( $base ), '/' );
