@@ -19,8 +19,15 @@ use WordPressdotorg\Markdown\Importer;
  */
 class WPorg_Markdown_Importer_Test extends TestCase {
 
+	/**
+	 * Post type the test importer manages.
+	 */
 	private const POST_TYPE = 'markdown-handbook';
-	private const META_KEY  = 'wporg_markdown_source';
+
+	/**
+	 * Meta key the importer stores a page's Markdown source in.
+	 */
+	private const META_KEY = 'wporg_markdown_source';
 
 	/**
 	 * Importer under test.
