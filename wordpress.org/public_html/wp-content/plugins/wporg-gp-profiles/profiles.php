@@ -61,8 +61,15 @@ function add_single_translation_activity( GP_Translation $new_translation, ?GP_T
 	 * `GP_Route_Translation::translations_post` saves the translation as `waiting` for all users. Then, if the
 	 * user is an editor, it saves it a second time to update the status to `current`. We can ignore the first save,
 	 * to avoid two notifications for a single action.
+	 *
+	 * For everyone else, `GP_Translation::set_status( 'waiting' )` saves the new translation again, which fires
+	 * `gp_translation_saved` right after `gp_translation_created`. That save goes from `waiting` to `waiting`, so
+	 * skip it, or each suggestion is counted twice. A rejected or old translation that is suggested again only
+	 * fires `gp_translation_saved`, from a status other than `waiting`, so it is still counted once.
 	 */
-	if ( 'waiting' === $new_translation->status && ! $current_user_is_editor ) {
+	$is_waiting_resave = isset( $previous_translation->status ) && 'waiting' === $previous_translation->status;
+
+	if ( 'waiting' === $new_translation->status && ! $current_user_is_editor && ! $is_waiting_resave ) {
 		$activities[] = array(
 			'component' => 'glotpress',
 			'type'      => 'glotpress_translation_suggested',

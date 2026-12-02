@@ -63,6 +63,26 @@ function test_suggest( WP_User $user ) {
 	GlotPress_Profiles\add_single_translation_activity( $translation );
 }
 
+/**
+ * Suggesting a string fires `gp_translation_created`, then `gp_translation_saved` from `waiting` to `waiting`.
+ * Run `test_suggest` and then this one: the digest count should go up by 1 in total, not 2.
+ */
+function test_suggest_waiting_resave( WP_User $user ) {
+	wp_set_current_user( TRANSLATOR_ID );
+
+	$previous_translation = new GP_Translation( array(
+		'user_id'            => $user->ID,
+		'status'             => 'waiting',
+		'translation_set_id' => TRANSLATION_SET_ID,
+	) );
+	$translation = new GP_Translation( array(
+		'user_id'            => $user->ID,
+		'status'             => 'waiting',
+		'translation_set_id' => TRANSLATION_SET_ID,
+	) );
+	GlotPress_Profiles\add_single_translation_activity( $translation, $previous_translation );
+}
+
 function test_approve( WP_User $translator ) {
 	wp_set_current_user( REVIEWER_ID );
 
