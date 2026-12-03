@@ -278,7 +278,7 @@ function find_user_id( $user ) {
 	}
 
 	// User ID. Only whole numbers; "123e0" is numeric too, but is a login.
-	if ( is_int( $user ) || ( is_string( $user ) && ctype_digit( $user ) ) ) {
+	if ( ( is_int( $user ) && $user > 0 ) || ( is_string( $user ) && ctype_digit( $user ) ) ) {
 		return (int) $user;
 	}
 
