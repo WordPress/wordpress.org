@@ -530,6 +530,7 @@ class Plugin_Directory {
 
 		add_filter( 'get_term', array( __NAMESPACE__ . '\I18n', 'translate_term' ) );
 		add_filter( 'the_content', array( $this, 'translate_post_content' ), 1, 2 );
+		add_filter( 'the_content', array( $this, 'strip_section_comments' ), 8, 2 );
 		remove_filter( 'the_content', 'do_shortcode', 11 );
 		add_filter( 'the_content', array( $this, 'do_shortcodes' ), 11, 2 );
 		add_filter( 'the_title', array( $this, 'translate_post_title' ), 1, 2 );
@@ -1124,6 +1125,26 @@ class Plugin_Directory {
 		if ( $post && 'plugin' === $post->post_type ) {
 			return Plugin_I18n::instance()->translate( $section, $content, [ 'post_id' => $post_id ] );
 		}
+
+		return $content;
+	}
+
+	/**
+	 * Drops HTML comments from a readme section, as the readme parser does, before blocks are parsed.
+	 *
+	 * @param string $content Post content.
+	 * @param string $section Optional. Which readme section is being rendered.
+	 * @return string
+	 */
+	public function strip_section_comments( $content, $section = null ) {
+		if ( is_null( $section ) ) {
+			return $content;
+		}
+
+		// Repeated, as what is left around a removed comment can read as one.
+		do {
+			$content = (string) preg_replace( '#<!--.*?(?:-->|$)#s', '', $content, -1, $count );
+		} while ( $count );
 
 		return $content;
 	}
