@@ -841,15 +841,10 @@ Welcome to the WordPress Polyglots team and happy translating.',
 	 * Ajax handler for retrieving projects.
 	 */
 	public function ajax_rosetta_get_projects() {
-		$projects = array_map(
-			function ( $project ) {
-				$clone = clone $project;
-				unset( $clone->path ); // Path is not needed.
-				return $clone;
-			},
-			$this->get_translate_projects()
-		);
-
+		$projects = $this->get_translate_projects();
+		array_walk( $projects, function( $value ) {
+			unset( $value->path ); // Path is not needed.
+		} );
 		$project_tree = $this->get_project_tree( $projects, 0, 1 );
 
 		// Sort the tree and remove array keys.
@@ -1014,28 +1009,18 @@ Welcome to the WordPress Polyglots team and happy translating.',
 			return array();
 		}
 
-		$grouped = array();
+		$tree = array();
 		foreach ( $projects as $project ) {
-			$grouped[ (int) $project->parent_project_id ][] = $project;
-		}
-
-		$build_branch = function ( $pid, $depth ) use ( &$build_branch, $grouped ) {
-			if ( $depth < 0 || ! isset( $grouped[ $pid ] ) ) {
-				return array();
-			}
-			$branch = array();
-			foreach ( $grouped[ $pid ] as $item ) {
-				$clone    = clone $item;
-				$children = $build_branch( (int) $clone->id, $depth - 1 );
-				if ( $children ) {
-					$clone->sub_projects = $children;
+			if ( $project->parent_project_id == $parent_id ) {
+				$sub_projects = $this->get_project_tree( $projects, $project->id, $max_depth - 1 );
+				if ( $sub_projects ) {
+					$project->sub_projects = $sub_projects;
 				}
-				$branch[ $clone->id ] = $clone;
-			}
-			return $branch;
-		};
 
-		return $build_branch( $parent_id, $max_depth );
+				$tree[ $project->id ] = $project;
+			}
+		}
+		return $tree;
 	}
 
 	/**
