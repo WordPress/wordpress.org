@@ -38,6 +38,9 @@ class Section_Shortcodes_Test extends TestCase {
 
 	/**
 	 * Creates a plugin without screenshots, so its gallery renders as nothing.
+	 *
+	 * Registers `youtube` and `vimeo` with a callback of the test's own, in place of
+	 * Jetpack's embed handlers, which this suite doesn't load.
 	 */
 	protected function setUp(): void {
 		parent::setUp();
@@ -55,12 +58,18 @@ class Section_Shortcodes_Test extends TestCase {
 
 		$this->previous_post = $GLOBALS['post'] ?? null;
 		$GLOBALS['post']     = $plugin; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- The shortcode reads the global post.
+
+		add_shortcode( 'youtube', array( self::class, 'render_video' ) );
+		add_shortcode( 'vimeo', array( self::class, 'render_video' ) );
 	}
 
 	/**
-	 * Removes the plugin and restores the global post.
+	 * Removes the video shortcodes and the plugin, and restores the global post.
 	 */
 	protected function tearDown(): void {
+		remove_shortcode( 'youtube' );
+		remove_shortcode( 'vimeo' );
+
 		$GLOBALS['post'] = $this->previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the value setUp() replaced.
 
 		wp_delete_post( $this->plugin->ID, true );
@@ -69,31 +78,46 @@ class Section_Shortcodes_Test extends TestCase {
 	}
 
 	/**
-	 * A directory shortcode is expanded where the directory placed it, and is text in a readme section.
+	 * Stands in for a video embed.
+	 *
+	 * @param array|string $atts    The shortcode's attributes.
+	 * @param string|null  $content The shortcode's content.
+	 * @param string       $tag     The shortcode's tag.
+	 * @return string
+	 */
+	public static function render_video( $atts, ?string $content, string $tag ): string {
+		return "{$tag} video";
+	}
+
+	/**
+	 * A directory shortcode is expanded where the directory placed it, and a readme section expands the video embeds only.
 	 *
 	 * @dataProvider data_sections
 	 *
-	 * @param string|null $section  The section being rendered, or null for page content.
-	 * @param string      $expected The rendered content.
+	 * @param string      $shortcode The shortcode in the content.
+	 * @param string|null $section   The section being rendered, or null for page content.
+	 * @param string      $expected  The rendered content.
 	 */
 	#[DataProvider( 'data_sections' )]
-	public function test_directory_shortcode_in_section( ?string $section, string $expected ): void {
-		$content = apply_filters( 'the_content', '[wporg-plugins-screenshots]', $section ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+	public function test_shortcode_in_section( string $shortcode, ?string $section, string $expected ): void {
+		$content = apply_filters( 'the_content', $shortcode, $section ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 
 		$this->assertSame( $expected, trim( $content ) );
 	}
 
 	/**
-	 * Sections, and what the screenshots shortcode becomes in each.
+	 * Shortcodes, the section each is in, and what it becomes there.
 	 *
-	 * @return array<string, array{0: ?string, 1: string}>
+	 * @return array<string, array{0: string, 1: ?string, 2: string}>
 	 */
 	public static function data_sections(): array {
 		return array(
-			'a readme section'          => array( 'description', '[wporg-plugins-screenshots]' ),
-			'the section it renders'    => array( 'screenshots', '' ),
-			'another directory section' => array( 'reviews', '[wporg-plugins-screenshots]' ),
-			'page content'              => array( null, '' ),
+			'a readme section'          => array( '[wporg-plugins-screenshots]', 'description', '[wporg-plugins-screenshots]' ),
+			'the section it renders'    => array( '[wporg-plugins-screenshots]', 'screenshots', '' ),
+			'another directory section' => array( '[wporg-plugins-screenshots]', 'reviews', '[wporg-plugins-screenshots]' ),
+			'page content'              => array( '[wporg-plugins-screenshots]', null, '' ),
+			'YouTube in a readme'       => array( '[youtube]', 'description', 'youtube video' ),
+			'Vimeo in a readme'         => array( '[vimeo]', 'description', 'vimeo video' ),
 		);
 	}
 }
