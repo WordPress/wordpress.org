@@ -249,7 +249,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Association_Handler' ) ) {
 			// Validate all users.
 			foreach ( $users as $i => $user ) {
 				// Only whole numbers are IDs; "123e0" is numeric too, but is a login.
-				if ( is_int( $user ) || ( is_string( $user ) && ctype_digit( $user ) ) ) {
+				if ( ( is_int( $user ) && $user > 0 ) || ( is_string( $user ) && ctype_digit( $user ) ) ) {
 					$_user = get_user_by( 'id', $user );
 				} else {
 					$_user = get_user_by( 'login', $user );
