@@ -1169,10 +1169,11 @@ class Plugin_Directory {
 		};
 
 		add_filter( 'pre_do_shortcode_tag', $keep_as_text, 10, 4 );
-		$content = do_shortcode( $content );
-		remove_filter( 'pre_do_shortcode_tag', $keep_as_text );
-
-		return $content;
+		try {
+			return do_shortcode( $content );
+		} finally {
+			remove_filter( 'pre_do_shortcode_tag', $keep_as_text );
+		}
 	}
 
 	/**
