@@ -56,15 +56,15 @@ class WPorg_Trac_Notifications_Test extends WPorg_Trac_Components_TestCase {
 	}
 
 	/**
-	 * Renders the note for a ticket as another contributor views it.
+	 * Builds what the note is made from: a ticket, its viewer, and the reporter's activity on Trac.
 	 *
 	 * @param string $reporter     The ticket's reporter column, as Trac stores it.
 	 * @param int    $ticket_count How many tickets the reporter has, this one included.
 	 * @param bool   $comments     Whether the reporter has commented on other tickets.
 	 * @param string $status       The status column of the reporter's tickets, as Trac stores it.
-	 * @return string The rendered note, or an empty string when none is shown.
+	 * @return array The ticket, the viewer's login and the Trac API's answer, in the order the plugin takes them.
 	 */
-	protected function render_note( string $reporter, int $ticket_count = 1, bool $comments = false, string $status = 'new' ): string {
+	protected function note_arguments( string $reporter, int $ticket_count = 1, bool $comments = false, string $status = 'new' ): array {
 		$tickets = array();
 		for ( $i = 1; $i <= $ticket_count; $i++ ) {
 			$tickets[] = array(
@@ -87,8 +87,21 @@ class WPorg_Trac_Notifications_Test extends WPorg_Trac_Components_TestCase {
 			),
 		);
 
+		return array( $ticket, 'viewer', $meta );
+	}
+
+	/**
+	 * Renders the note for a ticket as another contributor views it.
+	 *
+	 * @param string $reporter     The ticket's reporter column, as Trac stores it.
+	 * @param int    $ticket_count How many tickets the reporter has, this one included.
+	 * @param bool   $comments     Whether the reporter has commented on other tickets.
+	 * @param string $status       The status column of the reporter's tickets, as Trac stores it.
+	 * @return string The rendered note, or an empty string when none is shown.
+	 */
+	protected function render_note( string $reporter, int $ticket_count = 1, bool $comments = false, string $status = 'new' ): string {
 		ob_start();
-		$this->plugin->ticket_notes( $ticket, 'viewer', $meta );
+		$this->plugin->ticket_notes( ...$this->note_arguments( $reporter, $ticket_count, $comments, $status ) );
 		return ob_get_clean();
 	}
 
@@ -254,6 +267,73 @@ class WPorg_Trac_Notifications_Test extends WPorg_Trac_Components_TestCase {
 	 */
 	public function test_no_note_when_the_reporter_has_no_tickets(): void {
 		$this->assertSame( '', $this->render_note( self::REPORTER, 0 ) );
+	}
+
+	/**
+	 * The script gets a first ticket's note as text and the attributes of the reporter's avatar.
+	 */
+	public function test_first_ticket_note_data_holds_the_text_and_avatar(): void {
+		$note = $this->plugin->get_ticket_note( ...$this->note_arguments( self::REPORTER ) );
+
+		$this->assertSame( 'Make sure firsttimer receives a warm welcome.', $note['heading'] );
+		$this->assertSame( 'It’s their first ticket!', $note['text'] );
+		$this->assertSame( array(), $note['tickets'] );
+		$this->assertSame(
+			get_avatar_url(
+				self::REPORTER . '@example.org',
+				array(
+					'size'    => 36,
+					'default' => 'retro',
+				)
+			),
+			$note['avatar']['src']
+		);
+	}
+
+	/**
+	 * The script gets the reporter's earlier tickets as values to build links from, not as markup.
+	 */
+	public function test_repeat_ticket_note_data_lists_the_previous_tickets(): void {
+		$note = $this->plugin->get_ticket_note( ...$this->note_arguments( self::REPORTER, 3, false, 'new"><b>bold</b>' ) );
+
+		$this->assertSame( 'This is only firsttimer’s third ticket!', $note['heading'] );
+		$this->assertSame( 'Previously:', $note['text'] );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => 48,
+					'url'    => 'https://core.trac.wordpress.org/ticket/48',
+					'status' => 'new"><b>bold</b>',
+					'title'  => 'defect: Ticket 1 (new"><b>bold</b>)',
+				),
+				array(
+					'id'     => 49,
+					'url'    => 'https://core.trac.wordpress.org/ticket/49',
+					'status' => 'new"><b>bold</b>',
+					'title'  => 'defect: Ticket 2 (new"><b>bold</b>)',
+				),
+			),
+			$note['tickets']
+		);
+	}
+
+	/**
+	 * The script gets no note where the markup shows none.
+	 */
+	public function test_no_note_data_when_no_note_is_shown(): void {
+		$this->assertNull( $this->plugin->get_ticket_note( ...$this->note_arguments( self::REPORTER, 5 ) ), 'A reporter with five tickets is no longer new.' );
+		$this->assertNull( $this->plugin->get_ticket_note( ...$this->note_arguments( 'nobody-here' ) ), 'A reporter without an account gets no note.' );
+		$this->assertNull(
+			$this->plugin->get_ticket_note(
+				array(
+					'id'       => self::TICKET,
+					'reporter' => self::REPORTER,
+				),
+				self::REPORTER,
+				array()
+			),
+			'Reporters do not see a note about themselves.'
+		);
 	}
 
 	/**

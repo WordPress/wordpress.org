@@ -2292,7 +2292,10 @@ let wpTrac,
 					xhrFields: { withCredentials: true },
 				} ).done( function ( data ) {
 					if ( data.success ) {
-						render( data.data[ 'notifications-box' ] );
+						// A response from before the box was sent as data doesn't carry it.
+						if ( data.data.notifications ) {
+							render( data.data.notifications );
+						}
 						if ( data.data.maintainers ) {
 							maintainerLabels( data.data.maintainers );
 							//	wpTrac.autocomplete.addNonTicketParticipant( data.data.maintainers ); doesn't work yet, because ticketInit() runs before autocomplete.init()
@@ -2319,9 +2322,112 @@ let wpTrac,
 				wpTrac.showContributorLabels( labels );
 			}
 
-			function render( data ) {
-				$( '#propertyform' ).before( data );
-				notifications = $( '#notifications' );
+			/**
+			 * Builds an avatar image from the attributes the endpoint returned for it.
+			 *
+			 * @param {?Object} attributes Attribute names and values, or null when there is no avatar.
+			 * @return {?Object} The image, as a jQuery object.
+			 */
+			function avatar( attributes ) {
+				if ( ! attributes ) {
+					return null;
+				}
+
+				const img = $( '<img>' );
+				[ 'alt', 'class', 'height', 'width', 'loading', 'decoding', 'srcset', 'src' ].forEach(
+					function ( name ) {
+						if ( Object.prototype.hasOwnProperty.call( attributes, name ) ) {
+							img.attr( name, attributes[ name ] );
+						}
+					}
+				);
+				return img;
+			}
+
+			/**
+			 * Builds the link to the profile of someone watching the ticket.
+			 *
+			 * @param {Object} user  The account's login, profile URL and avatar.
+			 * @param {string} title The link's tooltip.
+			 * @return {Object} The link, as a jQuery object.
+			 */
+			function starLink( user, title ) {
+				return $( '<a>' )
+					.attr( { title, href: user.url } )
+					.append( avatar( user.avatar ), ' ', $( '<span class="username">' ).text( user.login ) );
+			}
+
+			/**
+			 * Builds the note about a ticket's new reporter.
+			 *
+			 * @param {Object} note The note's avatar, text and previous tickets.
+			 * @return {Object} The note, as a jQuery object.
+			 */
+			function ticketNote( note ) {
+				const text = $( '<span class="note"><strong></strong><br></span>' );
+				text.find( 'strong' ).text( note.heading );
+				text.append( document.createTextNode( note.text ) );
+
+				note.tickets.forEach( function ( ticket ) {
+					text.append(
+						' ',
+						$( '<a>' )
+							.attr( { href: ticket.url, class: `${ ticket.status } ticket`, title: ticket.title } )
+							.text( `#${ ticket.id }` )
+					);
+				} );
+				if ( note.tickets.length ) {
+					text.append( '.' );
+				}
+
+				return $( '<p class="ticket-note note-new-reporter">' ).append(
+					avatar( note.avatar ),
+					text,
+					'<span class="dashicons dashicons-welcome-learn-more"></span>'
+				);
+			}
+
+			/**
+			 * Builds the notifications box from the data the endpoint returned and adds it to the page.
+			 *
+			 * @param {Object} box The box's state, the people watching the ticket and the note about its reporter.
+			 */
+			function render( box ) {
+				// The empty paragraph keeps the space the earlier markup left below the list.
+				notifications = $(
+					'<div id="notifications"><fieldset><legend>Notifications</legend>' +
+						'<p class="star-this-ticket">' +
+						'<a href="#" class="button button-large watching-ticket"><span class="dashicons dashicons-star-filled"></span> Watching ticket</a> ' +
+						'<a href="#" class="button button-large watch-this-ticket"><span class="dashicons dashicons-star-empty"></span> Watch this ticket</a> ' +
+						'<span class="num-stars"><span class="count"></span> <span class="count-1">star</span> <span class="count-many">stars</span></span> ' +
+						'</p>' +
+						'<div class="star-list"></div>' +
+						'<p></p>' +
+						'<p class="receiving-notifications">You are receiving notifications.</p>' +
+						'<p class="not-receiving-notifications">You do not receive notifications because you have blocked this ticket. <a href="#" class="button button-small unblock-notifications">Unblock</a></p>' +
+						'<span class="preferences"><span class="grid-toggle"><a href="#" class="grid dashicons dashicons-screenoptions"></a> <a href="#" class="names dashicons dashicons-exerpt-view dashicons-excerpt-view"></a></span> <a>Preferences</a></span>' +
+						'</fieldset></div>'
+				);
+				notifications.attr( 'class', box.class );
+				notifications.find( '.count' ).text( box.stars );
+				notifications.find( '.preferences > a' ).attr( 'href', box.preferences );
+
+				const starList = notifications.find( '.star-list' );
+				box.followers.forEach( function ( follower ) {
+					starList.append( starLink( follower, follower.login ), ' ' );
+				} );
+				starList.append( starLink( box.you, 'you' ).addClass( 'star-you' ) );
+
+				if ( box.reason ) {
+					$( '<p class="receiving-notifications-because">' )
+						.append(
+							document.createTextNode( `You are receiving notifications because ${ box.reason }. ` ),
+							'<a href="#" class="button button-small block-notifications">Block notifications</a>'
+						)
+						.insertAfter( notifications.find( '.receiving-notifications' ) );
+				}
+
+				$( '#propertyform' ).before( notifications, box.note && ticketNote( box.note ) );
 				notifications
 					.on( 'click', '.watch-this-ticket', subscribe )
 					.on( 'click', '.watching-ticket', unsubscribe )

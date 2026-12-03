@@ -351,6 +351,37 @@ class wporg_trac_notifications {
 			'notifications-box' => ob_get_clean(),
 			'nonce' => wp_create_nonce( 'manage_ticket_notifications' )
 		);
+
+		$followers = array();
+		natcasesort( $stars );
+		foreach ( $stars as $follower ) {
+			$follower_obj = get_user_by( 'login', $follower );
+			if ( $username === $follower || ! $follower_obj ) {
+				continue;
+			}
+
+			$followers[] = array(
+				'login'  => $follower,
+				'url'    => esc_url_raw( 'https://profiles.wordpress.org/' . $follower . '/' ),
+				'avatar' => $this->avatar_attributes( $follower_obj->user_email ),
+			);
+		}
+
+		// The script builds the box from this; 'notifications-box' stays for copies of it that browsers have cached.
+		$send['notifications'] = array(
+			'class'       => $class,
+			'stars'       => $star_count,
+			'followers'   => $followers,
+			'you'         => array(
+				'login'  => $username,
+				'url'    => esc_url_raw( 'https://profiles.wordpress.org/' . $username . '/' ),
+				'avatar' => $this->avatar_attributes( wp_get_current_user()->user_email ),
+			),
+			'reason'      => (string) current( $reasons ),
+			'preferences' => home_url( 'notifications/' ),
+			'note'        => $this->get_ticket_note( $ticket, $username, $meta ),
+		);
+
 		if ( isset( $this->components ) ) {
 			$send['maintainers'] = $this->components->get_component_maintainers( $ticket['component'] );
 		}
@@ -406,6 +437,89 @@ class wporg_trac_notifications {
 		echo get_avatar( $reporter->user_email, 36, 'retro' );
 		echo '<span class="note">' . wp_kses_post( $output ) . '</span>';
 		echo '<span class="dashicons dashicons-welcome-learn-more"></span>';
+	}
+
+	/**
+	 * Returns the note about a ticket's new reporter, for the script to build it from.
+	 *
+	 * @param array  $ticket   The ticket being viewed.
+	 * @param string $username The viewer's login.
+	 * @param array  $meta     What the Trac API returned for the ticket.
+	 * @return array|null The note's avatar, text and previous tickets, or null when the ticket gets no note.
+	 */
+	public function get_ticket_note( $ticket, $username, $meta ) {
+		if ( $username === $ticket['reporter'] ) {
+			return null;
+		}
+
+		$activity     = $meta['get_reporter_last_activity'];
+		$ticket_count = count( $activity['tickets'] );
+		if ( $ticket_count < 1 || $ticket_count >= 5 ) {
+			return null;
+		}
+
+		$reporter = get_user_by( 'login', $ticket['reporter'] );
+		if ( ! $reporter ) {
+			return null;
+		}
+
+		$note = array(
+			'avatar'  => $this->avatar_attributes( $reporter->user_email ),
+			'heading' => sprintf( 'Make sure %s receives a warm welcome.', $reporter->user_login ),
+			'text'    => empty( $activity['comments'] ) ? 'It’s their first ticket!' : 'They’ve commented before, but it’s their first ticket!',
+			'tickets' => array(),
+		);
+
+		if ( $ticket_count > 1 ) {
+			$mapping = array(
+				2 => 'second',
+				3 => 'third',
+				4 => 'fourth',
+			);
+
+			$note['heading'] = sprintf( 'This is only %s’s %s ticket!', $reporter->user_login, $mapping[ $ticket_count ] );
+			$note['text']    = 'Previously:';
+
+			foreach ( $activity['tickets'] as $t ) {
+				if ( (int) $t['id'] === (int) $ticket['id'] ) {
+					continue;
+				}
+
+				$status = $t['status'];
+				if ( $t['resolution'] ) {
+					$status .= ': ' . $t['resolution'];
+				}
+
+				$note['tickets'][] = array(
+					'id'     => (int) $t['id'],
+					'url'    => $this->trac_url() . '/ticket/' . (int) $t['id'],
+					'status' => $t['status'],
+					'title'  => sprintf( '%s: %s (%s)', $t['type'], $t['summary'], $status ),
+				);
+			}
+		}
+
+		return $note;
+	}
+
+	/**
+	 * Returns the attributes of an account's avatar image, for the script to build the image from.
+	 *
+	 * @param string $email The account's email address.
+	 * @return array|null Attribute names and their values, or null when there is no avatar.
+	 */
+	protected function avatar_attributes( $email ) {
+		$avatar = new WP_HTML_Tag_Processor( (string) get_avatar( $email, 36, 'retro' ) );
+		if ( ! $avatar->next_tag( 'img' ) ) {
+			return null;
+		}
+
+		$attributes = array();
+		foreach ( $avatar->get_attribute_names_with_prefix( '' ) as $name ) {
+			$attributes[ $name ] = $avatar->get_attribute( $name );
+		}
+
+		return $attributes;
 	}
 
 	function notification_settings_page() {
