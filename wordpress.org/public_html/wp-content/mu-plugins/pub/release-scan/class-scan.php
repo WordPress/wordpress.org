@@ -126,32 +126,32 @@ abstract class Scan {
 			return false;
 		}
 
-		$pending = get_post_meta( $post->ID, static::PENDING_META_KEY, true ) ?: [];
+		$pending = static::meta_array( $post, static::PENDING_META_KEY );
 		foreach ( $pending as $scan_id => $record ) {
 			if ( ! is_array( $record ) || ( $record['requested_at'] ?? 0 ) < time() - DAY_IN_SECONDS ) {
 				unset( $pending[ $scan_id ] );
 			}
 		}
 
-		$pending[ $request_data['scan_id'] ] = [
+		$pending[ $request_data['scan_id'] ] = array(
 			'version'      => $request_data['version'],
 			'release_ref'  => $request_data['release_ref'],
 			'requested_at' => $request_data['requested_at'],
-		];
+		);
 		update_post_meta( $post->ID, static::PENDING_META_KEY, $pending );
 
 		$response = wp_safe_remote_post(
 			static::ENDPOINT,
-			[
+			array(
 				'timeout'    => 15,
 				'user-agent' => static::USER_AGENT,
-				'headers'    => [
+				'headers'    => array(
 					'Accept'        => 'application/json',
 					'Authorization' => 'Bearer ' . $secret,
 					'Content-Type'  => 'application/json',
-				],
+				),
 				'body'       => wp_json_encode( $request_data ),
-			]
+			)
 		);
 
 		if ( is_wp_error( $response ) ) {
@@ -183,7 +183,7 @@ abstract class Scan {
 	public static function handle_callback( \WP_Post $post, array $data ): true|\WP_Error {
 		// Serialize per post: callbacks read-modify-write shared per-post meta.
 		if ( ! wp_cache_add( static::LOCK_KEY_PREFIX . $post->ID, 1, static::LOCK_GROUP, 5 * MINUTE_IN_SECONDS ) ) {
-			return new \WP_Error( 'security_scan_locked', sprintf( 'A security scan callback for this %s is already being processed.', static::SUBJECT_TYPE ), [ 'status' => \WP_Http::CONFLICT ] );
+			return new \WP_Error( 'security_scan_locked', sprintf( 'A security scan callback for this %s is already being processed.', static::SUBJECT_TYPE ), array( 'status' => \WP_Http::CONFLICT ) );
 		}
 
 		try {
@@ -205,7 +205,7 @@ abstract class Scan {
 	protected static function consume_callback( \WP_Post $post, array $data ): true|\WP_Error {
 		$scan_id  = (string) ( $data['scan_id'] ?? '' );
 		$digest   = static::callback_digest( $data );
-		$consumed = get_post_meta( $post->ID, static::CONSUMED_META_KEY, true ) ?: [];
+		$consumed = static::meta_array( $post, static::CONSUMED_META_KEY );
 		foreach ( $consumed as $consumed_scan_id => $consumed_record ) {
 			if ( ! is_array( $consumed_record ) || ( $consumed_record['time'] ?? 0 ) < time() - WEEK_IN_SECONDS ) {
 				unset( $consumed[ $consumed_scan_id ] );
@@ -220,16 +220,16 @@ abstract class Scan {
 
 			// Only a completed verdict may supersede a consumed failure report for the same scan.
 			if ( 'completed' !== $data['status'] || 'failed' !== ( $consumed[ $scan_id ]['status'] ?? '' ) ) {
-				$error = new \WP_Error( 'security_scan_conflict', 'A different security scan callback was already consumed for this scan.', [ 'status' => \WP_Http::CONFLICT ] );
+				$error = new \WP_Error( 'security_scan_conflict', 'A different security scan callback was already consumed for this scan.', array( 'status' => \WP_Http::CONFLICT ) );
 				static::record_invalid_callback( $post, $error, $scan_id );
 				return $error;
 			}
 		}
 
-		$pending = get_post_meta( $post->ID, static::PENDING_META_KEY, true ) ?: [];
+		$pending = static::meta_array( $post, static::PENDING_META_KEY );
 
 		if ( empty( $pending[ $scan_id ] ) ) {
-			$error = new \WP_Error( 'unknown_' . static::ERROR_SLUG, 'Unknown security scan.', [ 'status' => \WP_Http::BAD_REQUEST ] );
+			$error = new \WP_Error( 'unknown_' . static::ERROR_SLUG, 'Unknown security scan.', array( 'status' => \WP_Http::BAD_REQUEST ) );
 			static::record_invalid_callback( $post, $error, $scan_id );
 			return $error;
 		}
@@ -237,13 +237,13 @@ abstract class Scan {
 		$pending_record = $pending[ $scan_id ];
 
 		if ( $data['version'] !== $pending_record['version'] || $data['release_ref'] !== $pending_record['release_ref'] ) {
-			$error = new \WP_Error( 'invalid_' . static::ERROR_SLUG, 'Security scan callback does not match the pending scan.', [ 'status' => \WP_Http::BAD_REQUEST ] );
+			$error = new \WP_Error( 'invalid_' . static::ERROR_SLUG, 'Security scan callback does not match the pending scan.', array( 'status' => \WP_Http::BAD_REQUEST ) );
 			static::record_invalid_callback( $post, $error, $scan_id );
 			return $error;
 		}
 
 		if ( 'completed' === $data['status'] ) {
-			$record = [
+			$record = array(
 				'scan_id'         => $scan_id,
 				'version'         => $pending_record['version'],
 				'release_ref'     => $pending_record['release_ref'],
@@ -255,7 +255,7 @@ abstract class Scan {
 				'report_url'      => $data['report_url'],
 				'action'          => 'advisory',
 				'findings'        => $data['findings'],
-			];
+			);
 
 			static::act_on_verdict( $post, $record );
 		} else {
@@ -263,11 +263,11 @@ abstract class Scan {
 		}
 
 		// Recorded after the effects, so a crashed delivery is retried, not acknowledged.
-		$consumed[ $scan_id ] = [
+		$consumed[ $scan_id ] = array(
 			'digest' => $digest,
 			'status' => $data['status'],
 			'time'   => time(),
-		];
+		);
 		update_post_meta( $post->ID, static::CONSUMED_META_KEY, $consumed );
 
 		// A failed report keeps the pending entry for a completed verdict that may still arrive.
@@ -333,7 +333,7 @@ abstract class Scan {
 
 		static::record_last_error( $post, $kind, $message, $scan_id );
 
-		$pending = get_post_meta( $post->ID, static::PENDING_META_KEY, true ) ?: [];
+		$pending = static::meta_array( $post, static::PENDING_META_KEY );
 		unset( $pending[ $scan_id ] );
 		update_post_meta( $post->ID, static::PENDING_META_KEY, $pending );
 
@@ -353,7 +353,7 @@ abstract class Scan {
 			return;
 		}
 
-		$already_notified = get_post_meta( $post->ID, static::NOTIFIED_META_KEY, true ) ?: [];
+		$already_notified = static::meta_array( $post, static::NOTIFIED_META_KEY );
 		foreach ( $already_notified as $hash => $time ) {
 			if ( $time < time() - MONTH_IN_SECONDS ) {
 				unset( $already_notified[ $hash ] );
@@ -396,89 +396,89 @@ abstract class Scan {
 			$summary_text .= sprintf( ' · max risk %s', number_format( (float) $record['max_risk_score'], 1 ) );
 		}
 
-		$summary = [
+		$summary = array(
 			'type' => 'section',
-			'text' => [
+			'text' => array(
 				'type' => 'mrkdwn',
 				'text' => $summary_text,
-			],
-		];
+			),
+		);
 
 		$report_url = esc_url_raw( $record['report_url'] ?? '' );
 		if ( $report_url ) {
-			$summary['accessory'] = [
+			$summary['accessory'] = array(
 				'type'  => 'button',
-				'text'  => [
+				'text'  => array(
 					'type' => 'plain_text',
 					'text' => 'View report',
-				],
+				),
 				'url'   => $report_url,
 				'style' => 'primary',
-			];
+			);
 		}
 
-		$blocks = [
-			[
+		$blocks = array(
+			array(
 				'type' => 'header',
-				'text' => [
+				'text' => array(
 					'type' => 'plain_text',
 					'text' => static::excerpt( trim( $title . ' ' . $record['version'] ), 150 ),
-				],
-			],
-		];
+				),
+			),
+		);
 
 		if ( 'blocked' === $record['action'] ) {
-			$blocks[] = [
+			$blocks[] = array(
 				'type' => 'section',
-				'text' => [
+				'text' => array(
 					'type' => 'mrkdwn',
 					'text' => ':rotating_light: *Automatically blocked from release.*',
-				],
-			];
+				),
+			);
 		}
 
 		$blocks[] = $summary;
-		$blocks[] = [
+		$blocks[] = array(
 			'type'     => 'context',
-			'elements' => [
-				[
+			'elements' => array(
+				array(
 					'type' => 'mrkdwn',
 					'text' => $meta_links,
-				],
-			],
-		];
+				),
+			),
+		);
 
-		$attachments = [];
+		$attachments = array();
 		foreach ( $top_findings as $finding ) {
 			$risk_score = (float) ( $finding['risk_score'] ?? 0 );
 
-			$attachment = [
+			$attachment = array(
 				'color'  => static::risk_color( $risk_score ),
-				'blocks' => [
-					[
+				'blocks' => array(
+					array(
 						'type' => 'section',
-						'text' => [
+						'text' => array(
 							'type' => 'mrkdwn',
 							'text' => sprintf(
 								'*%s* — %s',
 								number_format( $risk_score, 1 ),
 								htmlspecialchars( static::excerpt( $finding['title'] ?? '', 150 ), ENT_NOQUOTES )
 							),
-						],
-					],
-				],
-			];
+						),
+					),
+				),
+			);
 
 			if ( ! empty( $finding['file_path'] ) ) {
-				$attachment['blocks'][] = [
+				$attachment['blocks'][] = array(
 					'type'     => 'context',
-					'elements' => [
-						[
+					'elements' => array(
+						array(
 							'type' => 'mrkdwn',
 							'text' => 'File: ' . static::file_link( $post, $record['release_ref'], (string) $finding['file_path'], (int) ( $finding['line'] ?? 0 ) ),
-						],
-					],
-				];
+						),
+					),
+				);
 			}
 
 			$attachments[] = $attachment;
@@ -502,12 +502,12 @@ abstract class Scan {
 			$fallback .= sprintf( ' (max risk %s)', number_format( (float) $record['max_risk_score'], 1 ) );
 		}
 
-		$payload = [
+		$payload = array(
 			'text'        => $fallback,
 			'username'    => static::SCANNER_NAME,
 			'blocks'      => $blocks,
 			'attachments' => $attachments,
-		];
+		);
 
 		foreach ( $channels as $channel ) {
 			slack_dm( $payload, $channel, true );
@@ -566,6 +566,19 @@ abstract class Scan {
 	}
 
 	/**
+	 * Return a post meta value that holds an array, or an empty array when it is not set.
+	 *
+	 * @param \WP_Post $post The scanned release's post.
+	 * @param string   $key  The post meta key.
+	 * @return array
+	 */
+	protected static function meta_array( \WP_Post $post, string $key ): array {
+		$value = get_post_meta( $post->ID, $key, true );
+
+		return is_array( $value ) ? $value : array();
+	}
+
+	/**
 	 * Store the last scan integration error on the post.
 	 *
 	 * @param \WP_Post $post    The scanned release's post.
@@ -577,12 +590,12 @@ abstract class Scan {
 		update_post_meta(
 			$post->ID,
 			static::LAST_ERROR_META_KEY,
-			[
+			array(
 				'kind'        => sanitize_key( $kind ),
 				'message'     => sanitize_text_field( $message ),
 				'scan_id'     => sanitize_text_field( $scan_id ),
 				'recorded_at' => time(),
-			]
+			)
 		);
 	}
 
@@ -597,142 +610,142 @@ abstract class Scan {
 	 * @return array The args, for register_rest_route().
 	 */
 	public static function callback_args(): array {
-		return [
-			'status'          => [
+		return array(
+			'status'          => array(
 				'type'              => 'string',
-				'enum'              => [ 'completed', 'failed' ],
+				'enum'              => array( 'completed', 'failed' ),
 				'required'          => true,
-				'validate_callback' => [ static::class, 'validate_callback_status' ],
-			],
-			'scan_id'         => [
+				'validate_callback' => array( static::class, 'validate_callback_status' ),
+			),
+			'scan_id'         => array(
 				'type'      => 'string',
 				'required'  => true,
 				'minLength' => 1,
-			],
-			'subject_type'    => [
+			),
+			'subject_type'    => array(
 				'type'     => 'string',
-				'enum'     => [ static::SUBJECT_TYPE ],
+				'enum'     => array( static::SUBJECT_TYPE ),
 				'required' => true,
-			],
-			'slug'            => [
+			),
+			'slug'            => array(
 				'type'      => 'string',
 				'required'  => true,
 				'minLength' => 1,
-			],
-			'version'         => [
+			),
+			'version'         => array(
 				'type'      => 'string',
 				'required'  => true,
 				'minLength' => 1,
-			],
-			'release_ref'     => [
+			),
+			'release_ref'     => array(
 				'type'      => 'string',
 				'required'  => true,
 				'minLength' => 1,
-			],
-			'completed_at'    => [
+			),
+			'completed_at'    => array(
 				'type'    => 'integer',
 				'minimum' => 0,
-			],
-			'verdict_hash'    => [
+			),
+			'verdict_hash'    => array(
 				'type'      => 'string',
 				'minLength' => 1,
-			],
-			'findings_count'  => [
+			),
+			'findings_count'  => array(
 				'type'    => 'integer',
 				'minimum' => 0,
-			],
-			'max_risk_score'  => [
+			),
+			'max_risk_score'  => array(
 				'type' => 'number',
-			],
-			'findings'        => [
+			),
+			'findings'        => array(
 				'type'  => 'array',
-				'items' => [
+				'items' => array(
 					'type'       => 'object',
 					// Only the score is acted on; descriptive fields are read defensively.
-					'required'   => [ 'risk_score' ],
-					'properties' => [
-						'id'            => [
+					'required'   => array( 'risk_score' ),
+					'properties' => array(
+						'id'            => array(
 							'type'      => 'string',
 							'minLength' => 1,
-						],
-						'ref'           => [
+						),
+						'ref'           => array(
 							'type'      => 'string',
 							'minLength' => 1,
-						],
-						'title'         => [
+						),
+						'title'         => array(
 							'type'      => 'string',
 							'minLength' => 1,
-						],
-						'severity'      => [
+						),
+						'severity'      => array(
 							'type'      => 'string',
 							'minLength' => 1,
-						],
-						'file_path'     => [
+						),
+						'file_path'     => array(
 							'type'      => 'string',
 							'minLength' => 1,
-						],
-						'line'          => [
+						),
+						'line'          => array(
 							'type' => 'integer',
-						],
-						'code_snippet'  => [
+						),
+						'code_snippet'  => array(
 							'type' => 'string',
-						],
-						'explanation'   => [
+						),
+						'explanation'   => array(
 							'type' => 'string',
-						],
-						'risk_score'    => [
+						),
+						'risk_score'    => array(
 							'type' => 'number',
-						],
-						'investigation' => [
+						),
+						'investigation' => array(
 							'type'       => 'object',
-							'properties' => [
-								'status'  => [
+							'properties' => array(
+								'status'  => array(
 									'type'      => 'string',
 									'minLength' => 1,
-								],
-								'result'  => [
+								),
+								'result'  => array(
 									'type'      => 'string',
 									'minLength' => 1,
-								],
-								'summary' => [
+								),
+								'summary' => array(
 									'type'      => 'string',
 									'minLength' => 1,
-								],
-							],
-						],
-					],
-				],
-			],
-			'severity_counts' => [
+								),
+							),
+						),
+					),
+				),
+			),
+			'severity_counts' => array(
 				'type'                 => 'object',
-				'additionalProperties' => [
+				'additionalProperties' => array(
 					'type'    => 'integer',
 					'minimum' => 0,
-				],
-			],
-			'scanner_version' => [
+				),
+			),
+			'scanner_version' => array(
 				'type' => 'string',
-			],
-			'report_url'      => [
+			),
+			'report_url'      => array(
 				'type'      => 'string',
 				'format'    => 'uri',
 				'minLength' => 1,
-			],
-			'error'           => [
+			),
+			'error'           => array(
 				'type'       => 'object',
-				'required'   => [ 'kind', 'message' ],
-				'properties' => [
-					'kind'    => [
+				'required'   => array( 'kind', 'message' ),
+				'properties' => array(
+					'kind'    => array(
 						'type'      => 'string',
 						'minLength' => 1,
-					],
-					'message' => [
+					),
+					'message' => array(
 						'type'      => 'string',
 						'minLength' => 1,
-					],
-				],
-			],
-		];
+					),
+				),
+			),
+		);
 	}
 
 	/**
@@ -755,8 +768,8 @@ abstract class Scan {
 		}
 
 		$required = 'completed' === $value
-			? [ 'verdict_hash', 'findings_count', 'severity_counts', 'max_risk_score', 'findings', 'report_url' ]
-			: [ 'error' ];
+			? array( 'verdict_hash', 'findings_count', 'severity_counts', 'max_risk_score', 'findings', 'report_url' )
+			: array( 'error' );
 
 		foreach ( $required as $field ) {
 			if ( null === $request->get_param( $field ) ) {
@@ -764,7 +777,7 @@ abstract class Scan {
 					'rest_missing_callback_param',
 					/* translators: 1: Field name, 2: Callback status. */
 					sprintf( __( '%1$s is required for a %2$s security scan callback.', 'wporg' ), $field, $value ),
-					[ 'status' => \WP_Http::BAD_REQUEST ]
+					array( 'status' => \WP_Http::BAD_REQUEST )
 				);
 			}
 		}
