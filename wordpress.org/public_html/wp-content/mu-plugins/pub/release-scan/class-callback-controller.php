@@ -291,6 +291,26 @@ abstract class Callback_Controller extends \WP_REST_Controller {
 	}
 
 	/**
+	 * Retrieves the route args, derived from the item schema.
+	 *
+	 * Core's schema-derived args validate only a request's effective value and
+	 * skip a null. rest_parse_request_arg() validates every copy of a field the
+	 * request carries, nulls included, before it sanitizes it.
+	 *
+	 * @param string $method Optional. HTTP method of the request.
+	 * @return array Endpoint arguments.
+	 */
+	public function get_endpoint_args_for_item_schema( $method = \WP_REST_Server::CREATABLE ): array {
+		$args = parent::get_endpoint_args_for_item_schema( $method );
+
+		foreach ( array_keys( $args ) as $name ) {
+			$args[ $name ]['sanitize_callback'] = 'rest_parse_request_arg';
+		}
+
+		return $args;
+	}
+
+	/**
 	 * Validate that a callback body carries the fields its status implies.
 	 *
 	 * The contract has two halves — a completed scan reports a verdict, a
