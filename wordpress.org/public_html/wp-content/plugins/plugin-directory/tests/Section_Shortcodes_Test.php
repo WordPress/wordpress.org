@@ -30,6 +30,13 @@ class Section_Shortcodes_Test extends TestCase {
 	private \WP_Post $plugin;
 
 	/**
+	 * The plugin's author, whom the plugin API reads.
+	 *
+	 * @var int
+	 */
+	private int $author_id;
+
+	/**
 	 * The global post to put back.
 	 *
 	 * @var mixed
@@ -45,11 +52,16 @@ class Section_Shortcodes_Test extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
+		$author_id = wp_create_user( 'section-shortcodes-author', wp_generate_password(), 'section-shortcodes-author@example.com' );
+		$this->assertIsInt( $author_id );
+		$this->author_id = $author_id;
+
 		$plugin = Plugin_Directory::create_plugin_post(
 			array(
 				'post_name'   => 'section-shortcodes-test',
 				'post_title'  => 'Section Shortcodes Test',
 				'post_status' => 'publish',
+				'post_author' => $author_id,
 			)
 		);
 
@@ -64,7 +76,7 @@ class Section_Shortcodes_Test extends TestCase {
 	}
 
 	/**
-	 * Removes the video shortcodes and the plugin, and restores the global post.
+	 * Removes the video shortcodes, the plugin and its author, and restores the global post.
 	 */
 	protected function tearDown(): void {
 		remove_shortcode( 'youtube' );
@@ -73,6 +85,7 @@ class Section_Shortcodes_Test extends TestCase {
 		$GLOBALS['post'] = $this->previous_post; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the value setUp() replaced.
 
 		wp_delete_post( $this->plugin->ID, true );
+		wp_delete_user( $this->author_id );
 
 		parent::tearDown();
 	}
@@ -103,6 +116,30 @@ class Section_Shortcodes_Test extends TestCase {
 		$content = apply_filters( 'the_content', $content, $section ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 
 		$this->assertSame( $expected, trim( $content ) );
+	}
+
+	/**
+	 * The plugin API returns readme sections, and no stored text under the name of a section the directory supplies.
+	 */
+	public function test_api_leaves_out_stored_directory_sections(): void {
+		wp_update_post(
+			wp_slash(
+				array(
+					'ID'           => $this->plugin->ID,
+					'post_content' => "<!--section=description-->\nAbout.\n\n<!--section=developers-->\nStored [wporg-plugins-developers]",
+				)
+			)
+		);
+
+		$response = rest_do_request( new \WP_REST_Request( 'GET', '/plugins/v1/plugin/section-shortcodes-test' ) );
+
+		$this->assertSame(
+			array(
+				'description' => "<p>About.</p>\n",
+				'reviews'     => '',
+			),
+			$response->get_data()['sections']
+		);
 	}
 
 	/**

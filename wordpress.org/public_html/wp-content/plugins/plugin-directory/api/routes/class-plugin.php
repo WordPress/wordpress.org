@@ -185,6 +185,11 @@ class Plugin extends Base {
 
 		$_pages = preg_split( '#<!--section=(.+?)-->#', ltrim( $post->post_content ), - 1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY );
 		for ( $i = 0; $i < count( $_pages ); $i += 2 ) {
+			// The directory supplies these sections itself.
+			if ( isset( Plugin_Directory::SECTION_SHORTCODES[ $_pages[ $i ] ] ) ) {
+				continue;
+			}
+
 			$result['sections'][ $_pages[ $i ] ] = apply_filters( 'the_content', $_pages[ $i + 1 ] ?? '', $_pages[ $i ] );
 		}
 		$result['sections']['screenshots'] = ''; // placeholder to put screenshots prior to reviews at the end.
