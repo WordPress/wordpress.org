@@ -1233,6 +1233,8 @@ class WPOrg_SSO_Remote_Tokens_Test extends WPOrg_SSO_TestCase {
 			'foreign host'            => array( 'https://evil.com/' ),
 			// PHP reads this host as bbpress.org, browsers as evil.com.
 			'backslash ends the host' => array( 'https://evil.com\@bbpress.org/' ),
+			// Browsers read this as a path on the login host, so there is no host to sign for.
+			'bare hostname'           => array( 'bbpress.org' ),
 		);
 	}
 
