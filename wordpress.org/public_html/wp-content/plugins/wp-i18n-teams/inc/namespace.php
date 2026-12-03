@@ -15,6 +15,7 @@ function bootstrap() {
 
 	Locales\bootstrap();
 	Editor_Requests\bootstrap();
+	Posts_List\bootstrap();
 }
 
 /**
