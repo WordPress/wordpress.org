@@ -58,20 +58,6 @@ class Cross_Locale_PTE {
 		);
 
 		add_action( 'load-' . self::$admin_page, array( __CLASS__, 'handle_admin_post' ) );
-		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_admin_assets' ) );
-		add_action( 'admin_footer-' . self::$admin_page, array( 'Rosetta_Roles', 'print_js_templates' ) );
-	}
-
-	/**
-	 * Enqueue assets only on this specific admin page.
-	 *
-	 * @param string $hook The current admin page hook.
-	 */
-	public static function enqueue_admin_assets( $hook ) {
-		if ( $hook === self::$admin_page ) {
-			Rosetta_Roles::enqueue_scripts();
-			Rosetta_Roles::enqueue_styles();
-		}
 	}
 
 	/**
@@ -90,8 +76,17 @@ class Cross_Locale_PTE {
 
 			$user_input = sanitize_text_field( wp_unslash( $_REQUEST['user'] ) );
 			self::$user = get_user_by( 'login', $user_input );
-			if ( ! self::$user ) {
+
+			if ( ! self::$user && false !== strpos( $user_input, '@' ) ) {
 				self::$user = get_user_by( 'email', $user_input );
+			}
+
+			if ( ! self::$user && is_numeric( $user_input ) ) {
+				self::$user = get_user_by( 'id', (int) $user_input );
+			}
+
+			if ( ! self::$user ) {
+				self::$user = get_user_by( 'slug', $user_input );
 			}
 
 			if ( self::$user ) {
@@ -109,6 +104,10 @@ class Cross_Locale_PTE {
 				wp_safe_redirect( add_query_arg( array( 'error' => 'no-user-found' ), $redirect ) );
 				exit;
 			}
+
+			add_action( 'admin_print_scripts-' . self::$admin_page, array( 'Rosetta_Roles', 'enqueue_scripts' ) );
+			add_action( 'admin_print_styles-' . self::$admin_page, array( 'Rosetta_Roles', 'enqueue_styles' ) );
+			add_action( 'admin_footer-' . self::$admin_page, array( 'Rosetta_Roles', 'print_js_templates' ) );
 		}
 
 		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
@@ -132,6 +131,8 @@ class Cross_Locale_PTE {
 
 	/**
 	 * Update the projects for the Cross-Locale PTE.
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
 	public static function update_cross_locale_pte() {
 		global $wpdb;
@@ -265,6 +266,8 @@ class Cross_Locale_PTE {
 	/**
 	 * Retrieves the projects for which a user has cross-locale PTE permissions.
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param int $user_id User ID.
 	 * @return array List of project IDs.
 	 */
@@ -281,6 +284,8 @@ class Cross_Locale_PTE {
 	}
 	/**
 	 * Retrieves the projects for which a user has cross-locale PTE permissions.
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
 	 * @return array List of User IDs.
 	 */
@@ -324,6 +329,8 @@ class Cross_Locale_PTE {
 	/**
 	 * Check for the Cross-Locale PTE permission for the project.
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param WP_User $user   The user.
 	 * @param int $project_id The Project ID.
 	 * @return string|bool The verdict.
@@ -335,11 +342,11 @@ class Cross_Locale_PTE {
 			$cache = array();
 		}
 
-		if ( empty( $user->ID ) ) {
+		$user_id = $user instanceof WP_User ? (int) $user->ID : (int) $user;
+		if ( ! $user_id ) {
 			return false;
 		}
 
-		$user_id    = (int) $user->ID;
 		$project_id = intval( $project_id );
 
 		if ( isset( $cache[ $user_id ][ $project_id ] ) ) {
@@ -476,8 +483,14 @@ class Cross_Locale_PTE {
 			return $verdict;
 		}
 
+		$user_id = (int) $args['user_id'];
+		if ( ! $user_id ) {
+			return $verdict;
+		}
+
 		static $current_translation_by_user = array();
-		$cache_key = $args['user']->ID . '_' . $translation->translation_set_id . '_' . $translation->original_id;
+
+		$cache_key = $user_id . '_' . $translation->translation_set_id . '_' . $translation->original_id;
 
 		if ( isset( $current_translation_by_user[ $cache_key ] ) ) {
 			return $current_translation_by_user[ $cache_key ];
@@ -487,7 +500,7 @@ class Cross_Locale_PTE {
 			$current_translation = GP::$translation->find_one( array( 'translation_set_id' => $translation->translation_set_id, 'original_id' => $translation->original_id, 'status' => 'current' ) );
 			if ( $current_translation ) {
 				$translation_owner_id = $current_translation->user_id_last_modified ?: $current_translation->user_id;
-				if ( intval( $translation_owner_id ) !== $args['user']->ID ) {
+				if ( intval( $translation_owner_id ) !== $user_id ) {
 					// Current translation was approved by someone else. Disallow setting to current.
 					return $current_translation_by_user[ $cache_key ] = false;
 				}

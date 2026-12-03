@@ -21,6 +21,21 @@ defined( 'ABSPATH' ) || exit;
 class Submit_Plugin extends Ability_Base {
 
 	/**
+	 * Hosts a plugin ZIP may be downloaded from, including the ones their downloads redirect to.
+	 *
+	 * @var string[]
+	 */
+	const ZIP_HOSTS = array(
+		'github.com',
+		'codeload.github.com',
+		'objects.githubusercontent.com',
+		'raw.githubusercontent.com',
+		'release-assets.githubusercontent.com',
+		'gitlab.com',
+		'codeberg.org',
+	);
+
+	/**
 	 * Register this tool as an ability.
 	 */
 	public static function register(): void {
@@ -53,7 +68,7 @@ TEXT
 						'zip_url'       => array(
 							'type'        => 'string',
 							'format'      => 'uri',
-							'description' => 'URL to download the plugin ZIP from. Must be a publicly accessible HTTPS URL ending in .zip. Preferred for larger plugins. Provide exactly one of zip_url or zip_base64.',
+							'description' => 'URL to download the plugin ZIP from. Must be a publicly accessible HTTPS URL ending in .zip, hosted on GitHub, GitLab, or Codeberg. Preferred for larger plugins. Provide exactly one of zip_url or zip_base64.',
 						),
 						'plugin_slug'   => array(
 							'type'        => 'string',
@@ -404,30 +419,54 @@ TEXT
 			);
 		}
 
-		// Do not allow link-local addresses.
-		$host = wp_parse_url( $url, PHP_URL_HOST );
-		if ( $host ) {
-			$ip    = gethostbyname( $host );
-			$parts = array_map( 'intval', explode( '.', $ip ) );
-			if ( 169 === $parts[0] && 254 === $parts[1] ) {
-				return self::error_response(
-					'invalid_url',
-					'The URL is not allowed.',
-					'Provide a publicly accessible HTTPS URL that does not point to an internal network address.'
-				);
-			}
+		if ( ! self::is_allowed_zip_url( $url ) ) {
+			return self::error_response(
+				'invalid_url',
+				'The URL must be hosted on GitHub, GitLab, or Codeberg.',
+				'Provide a release or archive URL from one of those services, or use zip_base64 instead.'
+			);
 		}
 
-		$temp_path = download_url( $url );
+		// Redirects never pass through the checks above.
+		$check_hop = static function ( $hop ): void {
+			if ( ! self::is_allowed_zip_url( (string) $hop ) ) {
+				throw new \WpOrg\Requests\Exception( 'The URL is not allowed.', 'wporg_disallowed_zip_url' );
+			}
+		};
+		add_action( 'requests-requests.before_request', $check_hop );
+
+		try {
+			$temp_path = download_url( $url );
+		} finally {
+			remove_action( 'requests-requests.before_request', $check_hop );
+		}
+
 		if ( is_wp_error( $temp_path ) ) {
 			return self::error_response(
 				'download_failed',
-				'Failed to download the ZIP file: ' . $temp_path->get_error_message(),
+				'Failed to download the ZIP file.',
 				'Ensure the URL is publicly accessible and points to a valid .zip file.'
 			);
 		}
 
 		return $temp_path;
+	}
+
+	/**
+	 * Whether a URL uses HTTPS on the default port and one of the hosts ZIPs may be downloaded from.
+	 *
+	 * @param string $url The URL to check.
+	 * @return bool Whether the URL may be requested.
+	 */
+	public static function is_allowed_zip_url( string $url ): bool {
+		$parts = wp_parse_url( $url );
+
+		return is_array( $parts )
+			&& 'https' === strtolower( $parts['scheme'] ?? '' )
+			&& ! isset( $parts['port'] )
+			&& ! isset( $parts['user'] )
+			&& ! isset( $parts['pass'] )
+			&& in_array( strtolower( $parts['host'] ?? '' ), self::ZIP_HOSTS, true );
 	}
 
 	/**
@@ -515,7 +554,7 @@ TEXT
 			'reserved_name'              => 'This slug is reserved. Choose a different plugin name. See wporg://plugins/plugin-directory/reserved-slugs for the full list.',
 			'trademarked_name'           => 'Your plugin name contains a trademarked term. Change the Plugin Name to avoid it. If you own the trademark, email plugins@wordpress.org.',
 			'already_exists'             => 'A plugin with this name or slug already exists by another author. Change your Plugin Name header to something unique.',
-			'already_submitted'          => 'You already submitted this plugin. To upload a new version, provide the plugin_slug parameter. For published plugins, update via SVN. Use wporg://plugins/plugin-directory/get-plugin-status to check.',
+			'already_submitted'          => 'You already submitted this plugin. While it is in review, upload a new version by providing the plugin_slug parameter. Once it is no longer in review, this tool does not take new versions of it: update an approved or published plugin via SVN, and email plugins@wordpress.org about a closed one. Use wporg://plugins/plugin-directory/get-plugin-status to check.',
 			'already_exists_in_the_wild' => 'This plugin name is already in use outside WordPress.org with significant installs. Choose a different name to avoid conflicts.',
 			'no_description'             => 'Add a "Description:" header to your main plugin file. See wporg://plugins/plugin-directory/plugin-headers.',
 			'no_version'                 => 'Add a "Version:" header to your main plugin file. See wporg://plugins/plugin-directory/plugin-headers.',

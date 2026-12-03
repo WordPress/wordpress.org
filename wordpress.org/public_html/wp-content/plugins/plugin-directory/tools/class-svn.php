@@ -128,13 +128,23 @@ class SVN {
 		$esc_destination = escapeshellarg( $destination );
 
 		$output = self::shell_exec( "svn export $esc_options $esc_url $esc_destination 2>&1" );
+
+		// A URL that is a file exports as the destination itself, a symlink when it is `svn:special`.
+		$destination = untrailingslashit( $destination );
+		if ( is_link( $destination ) || is_file( $destination ) ) {
+			wp_delete_file( $destination );
+		}
+
+		// `svn export` materialises `svn:special` entries as real symlinks, which consumers would follow out of the export.
+		$scrub = '';
+		if ( is_dir( $destination ) && ! is_link( $destination ) ) {
+			$scrub = self::shell_exec( "find $esc_destination ! -type d ! -type f -delete 2>&1" );
+		}
+
 		if ( preg_match( '/Exported revision (?P<revision>\d+)[.]/i', $output, $m ) ) {
 			$revision = (int) $m['revision'];
 			$result   = true;
 			$errors   = false;
-
-			// `svn export` materialises `svn:special` entries as real symlinks, which consumers would follow out of the export.
-			$scrub = self::shell_exec( "find $esc_destination ! -type d ! -type f -delete 2>&1" );
 
 			// A successful find is silent; consumers walk the export directly, so a partial scrub must not pass as success.
 			if ( trim( $scrub ) ) {
@@ -448,14 +458,17 @@ class SVN {
 				foreach ( $simple_xml->logentry as $entry ) {
 					$revision = (int) $entry->attributes()['revision'];
 					$actions  = array();
+					$kinds    = array();
 					$paths    = array();
 
 					foreach ( $entry->paths->children() as $child_path ) {
 						$path   = (string) $child_path;
 						$action = (string) ( $child_path->attributes()['action'] ?? 'M' );
+						$kind   = (string) ( $child_path->attributes()['kind'] ?? '' );
 
 						$paths[]          = $path;
 						$actions[ $path ] = $action;
+						$kinds[ $path ]   = $kind;
 					}
 
 					$log[ $revision ] = array(
@@ -464,6 +477,7 @@ class SVN {
 						'date'     => strtotime( (string) $entry->date ),
 						'paths'    => $paths,
 						'actions'  => $actions,
+						'kinds'    => $kinds,
 						'message'  => (string) $entry->msg,
 					);
 				}
