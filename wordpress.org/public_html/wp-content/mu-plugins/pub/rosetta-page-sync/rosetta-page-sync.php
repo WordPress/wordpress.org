@@ -364,6 +364,7 @@ function unpublish( string $path, ?callable $log = null ): ?\WP_Error {
 	}
 
 	$errors = new \WP_Error();
+	$emails = pause_change_emails();
 
 	foreach ( get_target_site_ids() as $site_id ) {
 		switch_to_blog( $site_id );
@@ -378,7 +379,35 @@ function unpublish( string $path, ?callable $log = null ): ?\WP_Error {
 		restore_current_blog();
 	}
 
+	resume_change_emails( $emails );
+
 	return $errors->has_errors() ? $errors : null;
+}
+
+/**
+ * Unhook Email Post Changes, which would mail a diff of each copy to WordPress.org's admin email.
+ *
+ * @return array|null The callback to hook back up with resume_change_emails(), if it was hooked.
+ */
+function pause_change_emails(): ?array {
+	if ( ! class_exists( 'Email_Post_Changes' ) ) {
+		return null;
+	}
+
+	$callback = array( \Email_Post_Changes::init(), 'post_updated' );
+
+	return remove_action( 'post_updated', $callback ) ? $callback : null;
+}
+
+/**
+ * Hook Email Post Changes back up after pause_change_emails().
+ *
+ * @param array|null $callback What pause_change_emails() returned.
+ */
+function resume_change_emails( ?array $callback ): void {
+	if ( $callback ) {
+		add_action( 'post_updated', $callback, 10, 3 );
+	}
 }
 
 /**
@@ -421,6 +450,7 @@ function sync( array $requested = array(), ?callable $log = null ): ?\WP_Error {
 	$site_ids = get_target_site_ids();
 	$total    = count( $site_ids ) * count( $fields );
 	$done     = 0;
+	$emails   = pause_change_emails();
 
 	foreach ( $site_ids as $site_id ) {
 		switch_to_blog( $site_id );
@@ -445,6 +475,8 @@ function sync( array $requested = array(), ?callable $log = null ): ?\WP_Error {
 
 		restore_current_blog();
 	}
+
+	resume_change_emails( $emails );
 
 	return $errors->has_errors() ? $errors : null;
 }
