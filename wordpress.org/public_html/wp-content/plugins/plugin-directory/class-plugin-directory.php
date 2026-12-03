@@ -1141,23 +1141,20 @@ class Plugin_Directory {
 			return $content;
 		}
 
-		// Scanned, as a pattern fails on a very long comment; repeated, as the text around a removed comment can form one.
-		while ( str_contains( $content, '<!--' ) ) {
-			$kept  = '';
-			$from  = 0;
-			$start = strpos( $content, '<!--' );
+		// Scanned, as a pattern fails on a very long comment.
+		$kept  = '';
+		$from  = 0;
+		$start = strpos( $content, '<!--' );
 
-			while ( false !== $start ) {
-				$kept .= substr( $content, $from, $start - $from );
-				$end   = strpos( $content, '-->', $start + 4 );
-				$from  = false === $end ? strlen( $content ) : $end + 3;
-				$start = strpos( $content, '<!--', $from );
-			}
-
-			$content = $kept . substr( $content, $from );
+		while ( false !== $start ) {
+			$kept .= substr( $content, $from, $start - $from );
+			$end   = strpos( $content, '-->', $start + 4 );
+			$from  = false === $end ? strlen( $content ) : $end + 3;
+			$start = strpos( $content, '<!--', $from );
 		}
 
-		return $content;
+		// The text around a removed comment can form one, which stays as text.
+		return str_replace( '<!--', '&lt;!--', $kept . substr( $content, $from ) );
 	}
 
 	/**
