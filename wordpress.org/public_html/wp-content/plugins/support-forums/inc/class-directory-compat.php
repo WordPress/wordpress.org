@@ -1042,10 +1042,6 @@ abstract class Directory_Compat {
 	public function get_authors( $slug ) {
 		global $wpdb;
 
-		if ( null !== $this->authors ) {
-			return $this->authors;
-		}
-
 		// Check the cache.
 		$cache_key   = $slug;
 		$cache_group = $this->compat() . '-authors-slugs';
@@ -1087,10 +1083,6 @@ abstract class Directory_Compat {
 	public function get_contributors( $slug ) {
 		global $wpdb;
 
-		if ( null !== $this->contributors ) {
-			return $this->contributors;
-		}
-
 		// Themes do not have contributors right now.
 		if ( $this->compat() == 'theme' ) {
 			$contributors = array();
@@ -1125,10 +1117,6 @@ abstract class Directory_Compat {
 
 	public function get_support_reps( $slug ) {
 		global $wpdb;
-
-		if ( null !== $this->support_reps ) {
-			return $this->support_reps;
-		}
 
 		// Themes do not have support reps right now.
 		if ( $this->compat() == 'theme' ) {

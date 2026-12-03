@@ -75,6 +75,11 @@ class Plugin_Directory_Compat extends Directory_Compat {
 	public function parse_query() {
 		global $wp;
 
+		// A single topic, reply or forum is about the plugin its topic is filed under.
+		if ( is_singular() || ! empty( $wp->query_vars['post_type'] ) ) {
+			return;
+		}
+
 		$slug = get_query_var( 'wporg_plugin' );
 		if ( ! $slug ) {
 			// bbPress feeds are bad and don't actually fill in globals.

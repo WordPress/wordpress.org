@@ -75,6 +75,11 @@ class Theme_Directory_Compat extends Directory_Compat {
 	public function parse_query() {
 		global $wp;
 
+		// A single topic, reply or forum is about the theme its topic is filed under.
+		if ( is_singular() || ! empty( $wp->query_vars['post_type'] ) ) {
+			return;
+		}
+
 		$slug = get_query_var( 'wporg_theme' );
 		if ( ! $slug ) {
 			// bbPress feeds are bad and don't actually fill in globals.
