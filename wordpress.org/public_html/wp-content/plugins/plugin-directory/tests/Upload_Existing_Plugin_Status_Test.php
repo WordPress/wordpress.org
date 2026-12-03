@@ -56,6 +56,13 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 	protected ?Closure $sideload = null;
 
 	/**
+	 * Moves the plugin to another status while its upload is being checked, as a reviewer's request would.
+	 *
+	 * @var Closure|null
+	 */
+	protected ?Closure $status_change = null;
+
+	/**
 	 * Request globals as they were before the test.
 	 *
 	 * @var array[]
@@ -119,6 +126,10 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 	 */
 	protected function tearDown(): void {
 		remove_filter( 'wporg_plugin_upload_overrides', $this->sideload );
+		if ( $this->status_change ) {
+			remove_action( 'pre_get_posts', $this->status_change );
+			$this->status_change = null;
+		}
 
 		list( $_FILES, $_POST ) = $this->saved_globals;
 
@@ -141,16 +152,21 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 	/**
 	 * An author's ZIP replaces the submitted version only while the plugin is in review.
 	 *
-	 * Afterwards the listing comes from the plugin's repository, and an upload would overwrite it.
+	 * Afterwards the listing comes from the plugin's repository, and an upload would overwrite it. That holds
+	 * when a reviewer moves the plugin on while the upload is still being checked, too: the upload neither
+	 * goes through nor puts the plugin back to the status it started with.
 	 *
 	 * @dataProvider data_statuses
 	 *
-	 * @param string      $status The plugin's status.
-	 * @param string|null $error  Code of the error the upload ends in, or null when it is accepted.
+	 * @param string      $status   The plugin's status when the upload starts.
+	 * @param string|null $error    Code of the error the upload ends in, or null when it is accepted.
+	 * @param string|null $moves_to Status a reviewer gives the plugin while the upload is checked, if any.
 	 * @return void
 	 */
 	#[DataProvider( 'data_statuses' )]
-	public function test_an_author_can_only_upload_to_a_plugin_in_review( string $status, ?string $error ): void {
+	public function test_an_author_can_only_upload_to_a_plugin_in_review( string $status, ?string $error, ?string $moves_to = null ): void {
+		global $wpdb;
+
 		$this->plugin_id = (int) wp_insert_post(
 			array(
 				'post_type'         => 'plugin',
@@ -167,9 +183,23 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 			)
 		);
 
+		if ( $moves_to ) {
+			// The handler looks for other plugins with the readme's title after its first look at the status.
+			$this->status_change = function ( WP_Query $query ) use ( $wpdb, $moves_to ): void {
+				if ( in_array( $this->plugin_id, (array) $query->get( 'post__not_in' ), true ) ) {
+					// Written straight to the table, as another request's change doesn't reach this one's copy of the post.
+					$wpdb->update( $wpdb->posts, array( 'post_status' => $moves_to ), array( 'ID' => $this->plugin_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+				}
+			};
+			add_action( 'pre_get_posts', $this->status_change );
+		}
+
 		$result = ( new Upload_Handler() )->process_upload( $this->plugin_id );
 
+		clean_post_cache( $this->plugin_id );
+
 		$this->assertSame( $error, is_wp_error( $result ) ? $result->get_error_code() : null );
+		$this->assertSame( $moves_to ?? $status, get_post_status( $this->plugin_id ) );
 		$this->assertSame( $error ? '1.0' : '2.0', get_post_meta( $this->plugin_id, 'version', true ) );
 		$this->assertCount( $error ? 0 : 1, get_attached_media( 'application/zip', $this->plugin_id ) );
 	}
@@ -177,7 +207,7 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 	/**
 	 * Data provider for test_an_author_can_only_upload_to_a_plugin_in_review().
 	 *
-	 * @return array<string, array{string, string|null}>
+	 * @return array<string, array{0: string, 1: string|null, 2?: string}>
 	 */
 	public static function data_statuses(): array {
 		return array(
@@ -186,6 +216,9 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 			'approved, not yet in use' => array( 'approved', 'already_submitted' ),
 			'published'                => array( 'publish', 'already_submitted' ),
 			'closed'                   => array( 'closed', 'already_submitted' ),
+			'review started meanwhile' => array( 'new', null, 'pending' ),
+			'approved meanwhile'       => array( 'pending', 'already_submitted', 'approved' ),
+			'published meanwhile'      => array( 'pending', 'already_submitted', 'publish' ),
 		);
 	}
 }
