@@ -81,10 +81,15 @@ class Plugin_Self_Close extends Base {
 		Status_Transitions::set_translation_status( $plugin, 'inactive' );
 
 		// Email all Plugin Committers.
-		$email = new Plugin_Closed_Email(
-			$plugin,
-			Tools::get_plugin_committers( $plugin->post_name )
+		// Resolve by login, as the email class reads a numeric login as a user ID.
+		$committers = array_filter(
+			array_map(
+				static fn ( $user_login ) => get_user_by( 'login', $user_login ),
+				Tools::get_plugin_committers( $plugin->post_name )
+			)
 		);
+
+		$email = new Plugin_Closed_Email( $plugin, $committers );
 		$email->send();
 
 		$result['closed'] = true;
