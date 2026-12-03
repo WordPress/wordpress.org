@@ -12,7 +12,7 @@ use WordPressdotorg\Forums\Plugin;
 use WordPressdotorg\Forums\Ratings_Compat;
 
 /**
- * A topic belongs to the plugin or theme it is filed under, whichever one the request names.
+ * A topic belongs to the plugin or theme it is filed under, not to one the request names.
  */
 class Topic_Directory_Context_Test extends WP_UnitTestCase {
 
@@ -22,6 +22,13 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 	 * @var array[]
 	 */
 	private $old_state = array();
+
+	/**
+	 * Views registered with bbPress before the test.
+	 *
+	 * @var array
+	 */
+	private $old_views;
 
 	/**
 	 * Previous POST data.
@@ -35,7 +42,8 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 		parent::setUp();
 
 		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Test fixture preserves the incoming request.
-		$this->old_post = $_POST;
+		$this->old_post  = $_POST;
+		$this->old_views = bbpress()->views;
 
 		foreach ( array( 'plugins', 'themes' ) as $property ) {
 			$this->old_state[ $property ] = get_object_vars( Plugin::get_instance()->$property );
@@ -44,7 +52,8 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 
 	/** Restore the request and the shared compat instances. */
 	public function tearDown(): void {
-		$_POST = $this->old_post;
+		$_POST           = $this->old_post;
+		bbpress()->views = $this->old_views;
 
 		foreach ( $this->old_state as $property => $state ) {
 			foreach ( $state as $name => $value ) {
@@ -128,7 +137,52 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A single topic does not take its plugin or theme from the request.
+	 * Visit a URL with directory records in place.
+	 *
+	 * @param string   $url   URL to visit.
+	 * @param string   $type  Either 'plugin' or 'theme'.
+	 * @param string[] $slugs Slugs of the plugins or themes that exist.
+	 * @return void
+	 */
+	private function go_to_with_directory_records( string $url, string $type, array $slugs ): void {
+		// go_to() flushes the object cache, so the records are added once the request is underway.
+		$add_records = function () use ( $type, $slugs ): void {
+			foreach ( $slugs as $slug ) {
+				$this->add_directory_record( $type, $slug, 'alice' );
+			}
+		};
+
+		add_action( 'parse_request', $add_records );
+		$this->go_to( $url );
+		remove_action( 'parse_request', $add_records );
+	}
+
+	/**
+	 * A view takes its plugin or theme from the request, whatever else the URL carries.
+	 *
+	 * @param string $type      Either 'plugin' or 'theme'.
+	 * @param string $property  Property of the forums plugin holding that compat instance.
+	 * @param string $query_var Query var that selects a plugin or theme view.
+	 * @return void
+	 */
+	#[DataProvider( 'data_compat_types' )]
+	public function test_view_takes_its_directory_context_from_the_request( string $type, string $property, string $query_var ): void {
+		$url = add_query_arg(
+			array(
+				bbp_get_view_rewrite_id() => $type,
+				$query_var                => 'another-one',
+				'post_type'               => bbp_get_topic_post_type(),
+			),
+			home_url( '/' )
+		);
+
+		$this->go_to_with_directory_records( $url, $type, array( 'another-one' ) );
+
+		$this->assertSame( 'another-one', Plugin::get_instance()->$property->slug() );
+	}
+
+	/**
+	 * A single topic takes its plugin or theme from the term it is filed under, not from the request.
 	 *
 	 * @param string $type      Either 'plugin' or 'theme'.
 	 * @param string $property  Property of the forums plugin holding that compat instance.
@@ -137,11 +191,7 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 	 */
 	#[DataProvider( 'data_compat_types' )]
 	public function test_single_topic_keeps_its_own_directory_context( string $type, string $property, string $query_var ): void {
-		// go_to() flushes the object cache, so the record is added once the request is underway.
-		$add_record = function () use ( $type ): void {
-			$this->add_directory_record( $type, 'another-one', 'alice' );
-		};
-		add_action( 'parse_request', $add_record );
+		$this->add_directory_record( $type, 'own-one', 'alice' );
 
 		$forum_id = bbp_insert_forum( array( 'post_title' => 'Support' ) );
 		$topic_id = bbp_insert_topic(
@@ -152,12 +202,13 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 			),
 			array( 'forum_id' => $forum_id )
 		);
+		wp_set_object_terms( $topic_id, 'own-one', 'topic-' . $type );
 
-		$this->go_to( add_query_arg( $query_var, 'another-one', get_permalink( $topic_id ) ) );
-		remove_action( 'parse_request', $add_record );
+		$url = add_query_arg( $query_var, 'another-one', get_permalink( $topic_id ) );
+		$this->go_to_with_directory_records( $url, $type, array( 'own-one', 'another-one' ) );
 
 		$this->assertTrue( bbp_is_single_topic() );
-		$this->assertFalse( Plugin::get_instance()->$property->slug() );
+		$this->assertSame( 'own-one', Plugin::get_instance()->$property->slug() );
 	}
 
 	/**
