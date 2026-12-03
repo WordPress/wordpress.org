@@ -77,8 +77,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			$user = false;
 
-			// Only whole numbers are IDs; "123e0" is numeric too, but is a login.
-			if ( ( is_int( $username ) && $username > 0 ) || ( is_string( $username ) && ctype_digit( $username ) ) ) {
+			// Only positive whole numbers that fit an integer are IDs; "123e0" is numeric too, but is a login.
+			if ( ( is_int( $username ) && $username > 0 ) || ( is_string( $username ) && ctype_digit( $username ) && ltrim( $username, '0' ) === (string) (int) $username ) ) {
 				$user = get_user_by( 'id', $username );
 			}
 		   
