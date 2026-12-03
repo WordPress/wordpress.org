@@ -361,8 +361,8 @@ class Upload_Handler {
 			) );
 		}
 
-		// Is there already a plugin with the same slug by the same author?
-		if ( $plugin_post && ! $updating_existing ) {
+		// Is there already a plugin with the same slug by the same author? Only one in review takes another ZIP.
+		if ( $plugin_post && ( ! $updating_existing || ! in_array( $plugin_post->post_status, array( 'draft', 'new', 'pending' ), true ) ) ) {
 			$error = __( 'Error: The plugin has already been submitted.', 'wporg-plugins' );
 
 			return new WP_Error( 'already_submitted', $error . ' ' . sprintf(
