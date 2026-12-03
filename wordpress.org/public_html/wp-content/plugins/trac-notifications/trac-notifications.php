@@ -506,7 +506,7 @@ class wporg_trac_notifications {
 	 * Returns the attributes of an account's avatar image, for the script to build the image from.
 	 *
 	 * @param string $email The account's email address.
-	 * @return array|null Attribute names and their values, or null when there is no avatar.
+	 * @return array|null The values of the attributes get_avatar() prints, or null when there is no avatar.
 	 */
 	protected function avatar_attributes( $email ) {
 		$avatar = new WP_HTML_Tag_Processor( (string) get_avatar( $email, 36, 'retro' ) );
@@ -514,9 +514,13 @@ class wporg_trac_notifications {
 			return null;
 		}
 
+		// The script sets these and no others; keep its list in step with this one.
 		$attributes = array();
-		foreach ( $avatar->get_attribute_names_with_prefix( '' ) as $name ) {
-			$attributes[ $name ] = $avatar->get_attribute( $name );
+		foreach ( array( 'alt', 'src', 'srcset', 'class', 'height', 'width', 'loading', 'fetchpriority', 'decoding' ) as $name ) {
+			$value = $avatar->get_attribute( $name );
+			if ( null !== $value ) {
+				$attributes[ $name ] = $value;
+			}
 		}
 
 		return $attributes;

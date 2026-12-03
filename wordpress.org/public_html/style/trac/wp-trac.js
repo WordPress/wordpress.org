@@ -2334,7 +2334,8 @@ let wpTrac,
 				}
 
 				const img = $( '<img>' );
-				[ 'alt', 'class', 'height', 'width', 'loading', 'decoding', 'srcset', 'src' ].forEach(
+				// The attributes the endpoint sends, with the sources last so the loading hints apply to them.
+				[ 'alt', 'class', 'height', 'width', 'loading', 'fetchpriority', 'decoding', 'srcset', 'src' ].forEach(
 					function ( name ) {
 						if ( Object.prototype.hasOwnProperty.call( attributes, name ) ) {
 							img.attr( name, attributes[ name ] );
@@ -2345,7 +2346,7 @@ let wpTrac,
 			}
 
 			/**
-			 * Builds the link to the profile of someone watching the ticket.
+			 * Builds an account's profile link for the list of people watching the ticket.
 			 *
 			 * @param {Object} user  The account's login, profile URL and avatar.
 			 * @param {string} title The link's tooltip.
