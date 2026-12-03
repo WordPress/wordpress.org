@@ -422,6 +422,10 @@ function sync( array $requested = array(), ?callable $log = null ): ?\WP_Error {
 	$total    = count( $site_ids ) * count( $fields );
 	$done     = 0;
 
+	// Email Post Changes would mail a diff of each copy to WordPress.org's admin email.
+	$epc_callback = class_exists( 'Email_Post_Changes' ) ? array( \Email_Post_Changes::init(), 'post_updated' ) : null;
+	$epc_unhooked = $epc_callback && remove_action( 'post_updated', $epc_callback );
+
 	foreach ( $site_ids as $site_id ) {
 		switch_to_blog( $site_id );
 
@@ -444,6 +448,10 @@ function sync( array $requested = array(), ?callable $log = null ): ?\WP_Error {
 		}
 
 		restore_current_blog();
+	}
+
+	if ( $epc_unhooked ) {
+		add_action( 'post_updated', $epc_callback, 10, 3 );
 	}
 
 	return $errors->has_errors() ? $errors : null;
