@@ -166,8 +166,9 @@ class CLI extends \WP_CLI_Command {
 	 * resubmission. Unless --skip-email is used, the contributor is sent a
 	 * single email summarizing all of the retracted photos.
 	 *
-	 * Run with --user=<moderator> so the retractions are attributed to the
-	 * moderator performing them.
+	 * Requires --user=<moderator> so the retractions are attributed to the
+	 * moderator performing them, unless --dry-run or --email-only is used. The
+	 * moderator cannot be the contributor.
 	 *
 	 * ## OPTIONS
 	 *
@@ -229,6 +230,17 @@ class CLI extends \WP_CLI_Command {
 
 		if ( ! $all && ! $args ) {
 			WP_CLI::error( 'Specify the IDs of the photos to retract, or use --all.' );
+		}
+
+		if ( ! $email_only ) {
+			$can_retract = Retraction::can_current_user_retract_for( $user->ID );
+			if ( is_wp_error( $can_retract ) ) {
+				$message = $can_retract->get_error_message() . ' Use --user=<moderator> to specify the moderator.';
+				if ( ! $dry_run ) {
+					WP_CLI::error( $message );
+				}
+				WP_CLI::warning( $message );
+			}
 		}
 
 		if ( $all ) {
@@ -334,10 +346,6 @@ class CLI extends \WP_CLI_Command {
 		if ( $dry_run ) {
 			WP_CLI::success( 'Dry run: no photos were retracted.' );
 			return;
-		}
-
-		if ( ! get_current_user_id() ) {
-			WP_CLI::warning( 'No acting user specified (use --user=<moderator>), so the retractions will not be attributed to anyone.' );
 		}
 
 		WP_CLI::confirm(
