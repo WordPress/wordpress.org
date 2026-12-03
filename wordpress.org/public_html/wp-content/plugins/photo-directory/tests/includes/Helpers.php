@@ -14,6 +14,9 @@ use WordPressdotorg\Photo_Directory\ColorUtils;
 use WordPressdotorg\Photo_Directory\Photo;
 use WordPressdotorg\Photo_Directory\Registrations;
 
+/**
+ * Helper functions for tests.
+ */
 class Helpers {
 
 	/**
@@ -22,6 +25,8 @@ class Helpers {
 	 * A published photo must be created as unpublished, given a term in each photo
 	 * taxonomy (without which it can't be published), and then published, which
 	 * runs the approval hooks (including sending the approval email).
+	 *
+	 * @throws RuntimeException If the post cannot be created.
 	 *
 	 * @param array     $args          Optional. Arguments for wp_insert_post().
 	 * @param array     $terms         Optional. Terms to set on the post, keyed by taxonomy.
@@ -51,7 +56,7 @@ class Helpers {
 
 		$post_id = wp_insert_post( $args, true );
 		if ( is_wp_error( $post_id ) ) {
-			throw new RuntimeException( $post_id->get_error_message() );
+			throw new RuntimeException( esc_html( $post_id->get_error_message() ) );
 		}
 
 		$terms = self::normalize_terms( $terms, $term_defaults ?? $publish );
@@ -63,7 +68,12 @@ class Helpers {
 		}
 
 		if ( $publish ) {
-			wp_update_post( [ 'ID' => $post_id, 'post_status' => 'publish' ] );
+			wp_update_post(
+				[
+					'ID'          => $post_id,
+					'post_status' => 'publish',
+				]
+			);
 		}
 
 		update_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ), $hash ?: md5( (string) $post_id ) );
