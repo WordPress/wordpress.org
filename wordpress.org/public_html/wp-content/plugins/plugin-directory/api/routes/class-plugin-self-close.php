@@ -4,6 +4,7 @@ namespace WordPressdotorg\Plugin_Directory\API\Routes;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\API\Base;
+use WordPressdotorg\Plugin_Directory\Email\Plugin_Closed as Plugin_Closed_Email;
 use WordPressdotorg\Plugin_Directory\Tools;
 
 /**
@@ -80,34 +81,19 @@ class Plugin_Self_Close extends Base {
 		Status_Transitions::set_translation_status( $plugin, 'inactive' );
 
 		// Email all Plugin Committers.
-		$subject = sprintf( __( '[WordPress Plugin Directory] %s has been closed', 'wporg-plugins' ), $plugin->post_title );
-		$message = sprintf(
-			/* translators: 1: Author name 2: Date, 3: Plugin Name 4: Plugin team email address. */
-			__( 'As requested by %1$s on %2$s, %3$s has been closed in the WordPress Plugin Directory.
-
-Closing your plugin is intended to be a permanent action. You will not be able to reopen it without contacting the plugins team.
-
-If you believe this closure to be in error, please email %4$s and explain why you feel your plugin should be re-opened.
-
---
-The WordPress Plugin Directory Team
-https://make.wordpress.org/plugins', 'wporg-plugins' ),
-			wp_get_current_user()->display_name,
-			gmdate( 'Y-m-d H:i:s \G\M\T' ),
-			$plugin->post_title,
-			'plugins@wordpress.org'
+		// Resolve by login, as the email class reads a numeric login as a user ID.
+		$committers = array_filter(
+			array_map(
+				static fn ( $user_login ) => get_user_by( 'login', $user_login ),
+				Tools::get_plugin_committers( $plugin->post_name )
+			)
 		);
 
-		$who_to_email = [];
-		foreach ( Tools::get_plugin_committers( $plugin->post_name ) as $user_login ) {
-			$who_to_email[] = get_user_by( 'login', $user_login )->user_email;
-		}
-
-		wp_mail( $who_to_email, $subject, $message, 'From: plugins@wordpress.org' );
+		$email = new Plugin_Closed_Email( $plugin, $committers );
+		$email->send();
 
 		$result['closed'] = true;
 
 		return $result;
 	}
-
 }
