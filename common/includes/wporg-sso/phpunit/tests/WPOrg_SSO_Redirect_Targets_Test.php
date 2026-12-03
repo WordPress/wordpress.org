@@ -114,6 +114,7 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 			'relative path'             => array( '/wp-admin/' ),
 			'non-HTTP scheme'           => array( 'javascript:alert(1)' ),
 			'non-HTTP URL'              => array( 'ftp://wordpress.org/' ),
+			'port out of range'         => array( 'https://wordpress.org:99999/' ),
 			// Browsers take both of these to evil.com.
 			'URL without slashes'       => array( 'http:evil.com?to=make.wordpress.org' ),
 			'backslash ends the host'   => array( 'https://evil.com\.wordpress.org/' ),

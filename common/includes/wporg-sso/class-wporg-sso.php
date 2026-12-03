@@ -241,7 +241,7 @@ if ( ! class_exists( 'WPOrg_SSO' ) ) {
 			}
 
 			// Only a hostname, or a URL that spells out its host, is judged: browsers read anything looser their own way.
-			if ( preg_match( '!^(?:https?:)?//([a-z0-9.-]+)(?::\d+)?(?:[/?#]|$)!iD', $host, $url ) ) {
+			if ( preg_match( '!^(?:https?:)?//([a-z0-9.-]+)(?::(\d+))?(?:[/?#]|$)!iD', $host, $url ) && (int) ( $url[2] ?? 0 ) <= 65535 ) {
 				$host = $url[1];
 			} elseif ( ! preg_match( '!^[a-z0-9.-]+(?::\d+)?$!iD', $host ) ) {
 				return false;
