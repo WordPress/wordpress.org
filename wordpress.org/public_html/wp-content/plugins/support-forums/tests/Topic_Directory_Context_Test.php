@@ -182,6 +182,25 @@ class Topic_Directory_Context_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page outside the forums takes its plugin or theme from the request, as it has no topic of its own.
+	 *
+	 * @param string $type      Either 'plugin' or 'theme'.
+	 * @param string $property  Property of the forums plugin holding that compat instance.
+	 * @param string $query_var Query var that selects a plugin or theme view.
+	 * @return void
+	 */
+	#[DataProvider( 'data_compat_types' )]
+	public function test_page_takes_its_directory_context_from_the_request( string $type, string $property, string $query_var ): void {
+		$page_id = self::factory()->post->create( array( 'post_type' => 'page' ) );
+		$url     = add_query_arg( $query_var, 'another-one', get_permalink( $page_id ) );
+
+		$this->go_to_with_directory_records( $url, $type, array( 'another-one' ) );
+
+		$this->assertTrue( is_page( $page_id ) );
+		$this->assertSame( 'another-one', Plugin::get_instance()->$property->slug() );
+	}
+
+	/**
 	 * A single topic takes its plugin or theme from the term it is filed under, not from the request.
 	 *
 	 * @param string $type      Either 'plugin' or 'theme'.

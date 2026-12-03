@@ -99,17 +99,26 @@ abstract class Directory_Compat {
 	}
 
 	/**
-	 * Whether the request is for a single topic, reply or forum, which is about the plugin or theme its topic is filed under.
+	 * Whether the request is for a single forum, topic or reply, which is about the plugin or theme its topic is filed under.
 	 *
 	 * @return bool
 	 */
 	protected function is_single_post_request() {
 		global $wp;
 
-		// bbPress renders feeds before the main query is set up, when only the parsed request can tell.
-		$post_type = $wp->query_vars['post_type'] ?? '';
+		$post_types = array_intersect(
+			(array) ( $wp->query_vars['post_type'] ?? array() ),
+			array( bbp_get_forum_post_type(), bbp_get_topic_post_type(), bbp_get_reply_post_type() )
+		);
 
-		return is_singular() || ( is_string( $post_type ) && ! empty( $wp->query_vars[ $post_type ] ) );
+		foreach ( $post_types as $post_type ) {
+			// bbPress renders feeds before the main query is set up, when only the parsed request can tell.
+			if ( is_singular() || ! empty( $wp->query_vars[ $post_type ] ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
