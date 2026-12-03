@@ -34,7 +34,7 @@ class Section_Shortcodes_Test extends TestCase {
 	 *
 	 * @var mixed
 	 */
-	private $previous_post;
+	private mixed $previous_post = null;
 
 	/**
 	 * Creates a plugin without screenshots, so its gallery renders as nothing.
@@ -85,7 +85,7 @@ class Section_Shortcodes_Test extends TestCase {
 	 * @param string       $tag     The shortcode's tag.
 	 * @return string
 	 */
-	public static function render_video( $atts, ?string $content, string $tag ): string {
+	public static function render_video( array|string $atts, ?string $content, string $tag ): string {
 		return "{$tag} video";
 	}
 
