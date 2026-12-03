@@ -82,6 +82,7 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 			'full URL'              => array( 'https://make.wordpress.org/core/' ),
 			'protocol relative URL' => array( '//wordpress.org/support/' ),
 			'URL with a port'       => array( 'https://wordpress.org:443/' ),
+			'URL without a path'    => array( 'https://wordpress.org?s=blocks' ),
 		);
 	}
 
@@ -112,6 +113,10 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 			'network name in userinfo'  => array( 'https://wordpress.org@evil.com/' ),
 			'relative path'             => array( '/wp-admin/' ),
 			'non-HTTP scheme'           => array( 'javascript:alert(1)' ),
+			'non-HTTP URL'              => array( 'ftp://wordpress.org/' ),
+			// Browsers take both of these to evil.com.
+			'URL without slashes'       => array( 'http:evil.com?to=make.wordpress.org' ),
+			'backslash ends the host'   => array( 'https://evil.com\.wordpress.org/' ),
 		);
 	}
 

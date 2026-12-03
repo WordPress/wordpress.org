@@ -765,7 +765,7 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 			if (
 				$user &&
 				$this->_normalize_token_host( $redirect_host ) !== $this->_normalize_token_host( $this->sso_host ) &&
-				$this->_is_valid_targeted_domain( $redirect_host ) &&
+				$this->_is_valid_targeted_domain( $redirect ) &&
 				! $this->_is_wordpress_org_host( $redirect_host )
 			) {
 				$redirect = set_url_scheme( $redirect, 'https' );
