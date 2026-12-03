@@ -181,6 +181,7 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 	 */
 	public static function data_statuses(): array {
 		return array(
+			'awaiting review'          => array( 'new', null ),
 			'in review'                => array( 'pending', null ),
 			'approved, not yet in use' => array( 'approved', 'already_submitted' ),
 			'published'                => array( 'publish', 'already_submitted' ),
