@@ -25,7 +25,7 @@ class Trac_Determine_Ticket_Test extends TestCase {
 	 * @param array|false $expect The Trac and ticket it must link to, or false for none.
 	 * @return void
 	 */
-	public function test_code_is_not_a_ticket_reference( string $body, $expect ): void {
+	public function test_code_is_not_a_ticket_reference( string $body, array|false $expect ): void {
 		$pr = (object) array(
 			'title' => 'Trac: Build the notifications box from data',
 			'body'  => $body,
