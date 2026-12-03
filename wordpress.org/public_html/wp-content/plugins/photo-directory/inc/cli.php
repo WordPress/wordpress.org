@@ -353,7 +353,8 @@ class CLI extends \WP_CLI_Command {
 			$assoc_args
 		);
 
-		$retracted = [];
+		$retracted       = [];
+		$cleanup_pending = [];
 		foreach ( $photos as $post ) {
 			// Pass the ID, and the expected contributor, so the photo is rechecked in case it changed while awaiting confirmation.
 			$result = Retraction::retract(
@@ -369,6 +370,10 @@ class CLI extends \WP_CLI_Command {
 				WP_CLI::warning( "Failed to retract {$post->ID}: " . $result->get_error_message() );
 			} else {
 				WP_CLI::log( "Retracted {$post->ID}." );
+				if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+					$cleanup_pending[] = $post->ID;
+					WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --user=<moderator>." );
+				}
 				$retracted[] = get_post( $post->ID );
 			}
 		}
@@ -396,6 +401,9 @@ class CLI extends \WP_CLI_Command {
 		if ( $failed_count ) {
 			$problems[] = sprintf( '%d failed', $failed_count );
 		}
+		if ( $cleanup_pending ) {
+			$problems[] = sprintf( 'image cleanup is incomplete for %d photo(s)', count( $cleanup_pending ) );
+		}
 		if ( $email_failed ) {
 			$problems[] = 'the contributor was not emailed';
 		}
@@ -404,6 +412,101 @@ class CLI extends \WP_CLI_Command {
 		}
 
 		WP_CLI::success( sprintf( 'Retracted %d photo(s).', count( $retracted ) ) );
+	}
+
+	/**
+	 * Retries image cleanup for rejected photos, without repeating moderation or emails.
+	 *
+	 * Requires --user=<moderator>. Only exact files in the saved attachment inventory
+	 * are retried. Photo records with incomplete cleanup cannot be permanently deleted.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [<photo-id>...]
+	 * : Rejected photo IDs to clean up. Required unless --list is used.
+	 *
+	 * [--list]
+	 * : List photos with pending cleanup without changing anything.
+	 *
+	 * [--dry-run]
+	 * : Report cleanup status without deleting files or changing records.
+	 *
+	 * [--yes]
+	 * : Skip the deletion confirmation.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp photos cleanup-media --list --user=moderator
+	 *     wp photos cleanup-media 1234 --dry-run --user=moderator
+	 *     wp photos cleanup-media 1234 --user=moderator
+	 *
+	 * @subcommand cleanup-media
+	 * @when after_wp_load
+	 * @param array $args       Photo IDs.
+	 * @param array $assoc_args Command options.
+	 */
+	public function cleanup_media( $args, $assoc_args ) {
+		if ( ! Rejection::current_user_can_delete_photos() ) {
+			WP_CLI::error( 'Use --user=<moderator> to identify a moderator authorized to delete photos.' );
+		}
+		$list    = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'list', false );
+		$dry_run = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false );
+		if ( $list && $args ) {
+			WP_CLI::error( 'Use either --list or explicit photo IDs.' );
+		}
+		if ( $list ) {
+			$args = get_posts(
+				[
+					'post_type'      => Registrations::get_post_type(),
+					'post_status'    => [ Rejection::get_post_status(), 'trash' ],
+					'posts_per_page' => -1,
+					'fields'         => 'ids',
+					'meta_key'       => Media_Cleanup::META_KEY,
+				]
+			);
+			$args = array_filter( $args, [ Media_Cleanup::class, 'is_pending' ] );
+		} elseif ( ! $args ) {
+			WP_CLI::error( 'Specify rejected photo IDs, or use --list.' );
+		}
+		$ids  = [];
+		$rows = [];
+		foreach ( $args as $arg ) {
+			if ( ! preg_match( '/^[1-9][0-9]*$/', (string) $arg ) || false === filter_var( $arg, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 1 ] ] ) ) {
+				WP_CLI::error( 'Invalid photo ID: ' . $arg );
+			}
+			$id   = (int) $arg;
+			$post = get_post( $id );
+			if ( ! $post || Registrations::get_post_type() !== $post->post_type || ! ( Rejection::is_post_rejected( $post ) || ( 'trash' === $post->post_status && Rejection::get_post_status() === get_post_meta( $id, '_wp_trash_meta_status', true ) ) ) ) {
+				WP_CLI::error( "{$id} is not a rejected photo." );
+			}
+			$record     = get_post_meta( $id, Media_Cleanup::META_KEY, true );
+			$ids[ $id ] = $id;
+			$rows[]     = [
+				'ID'      => $id,
+				'cleanup' => $record['state'] ?? 'not recorded',
+				'error'   => $record['error'] ?? '',
+			];
+		}
+		WP_CLI\Utils\format_items( 'table', $rows, [ 'ID', 'cleanup', 'error' ] );
+		if ( $list || $dry_run ) {
+			WP_CLI::success( 'No files or records were changed.' );
+			return;
+		}
+		WP_CLI::confirm( 'Retry permanent deletion of these rejected photos’ recorded image files?', $assoc_args );
+		$failed = 0;
+		foreach ( $ids as $id ) {
+			$result = Media_Cleanup::run( $id );
+			if ( is_wp_error( $result ) ) {
+				++$failed;
+				WP_CLI::warning( "Cleanup for {$id} remains incomplete: " . $result->get_error_message() );
+			} else {
+				WP_CLI::log( "Image cleanup verified for {$id}." );
+			}
+		}
+		if ( $failed ) {
+			WP_CLI::error( "Cleanup remains incomplete for {$failed} photo(s). Recovery records have been retained." );
+		}
+		WP_CLI::success( 'Image cleanup complete. No moderation actions or emails were repeated.' );
 	}
 
 }

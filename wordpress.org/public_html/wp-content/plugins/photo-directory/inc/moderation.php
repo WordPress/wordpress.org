@@ -547,6 +547,10 @@ https://wordpress.org/photos/
 			}
 		}
 
+		if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+			$rejection_message .= "\n" . __( 'Deletion of the image files is not yet complete; moderator attention is required.', 'wporg-photos' ) . "\n";
+		}
+
 		// Check for moderator's note to user.
 		$mod_note = Rejection::get_moderator_note_to_user( $post, 'reject' );
 		if ( $mod_note ) {
@@ -623,6 +627,10 @@ https://wordpress.org/photos/
 			if ( $reason_explanation ) {
 				$rejection_message .= "\n" . $reason_explanation . "\n";
 			}
+		}
+
+		if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+			$rejection_message .= "\n" . __( 'Deletion of the image files is not yet complete; moderator attention is required.', 'wporg-photos' ) . "\n";
 		}
 
 		// Check for moderator's note to user.

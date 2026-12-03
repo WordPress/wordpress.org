@@ -879,7 +879,7 @@ class Retraction {
 					self::release_retraction( $reservation );
 					$result = 'failed';
 				} else {
-					$result = 'retracted';
+					$result = Media_Cleanup::is_complete( $post_id ) ? 'retracted' : 'cleanup_pending';
 				}
 			}
 		}
@@ -908,6 +908,10 @@ class Retraction {
 				case 'retracted':
 					$type    = 'tip';
 					$message = esc_html__( 'Your submission has been retracted and the photo has been deleted.', 'wporg-photos' );
+					break;
+				case 'cleanup_pending':
+					$type    = 'warning';
+					$message = esc_html__( 'Your submission has been withdrawn from moderation, but deletion of its image files is not yet complete. Please contact the moderators if you need assistance.', 'wporg-photos' );
 					break;
 				case 'limit_reached':
 					if ( self::has_reached_retraction_limit( $user_id ) ) {
@@ -1077,7 +1081,11 @@ class Retraction {
 				get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ) ?: '(unknown)',
 				html_entity_decode( get_the_content( null, false, $post ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ?: __( '(none provided)', 'wporg-photos' ),
 				self::get_retracted_from_label( $retracted_from )
-			) . "\n\n";
+			) . "\n";
+			$photo_details .= Media_Cleanup::is_complete( $post->ID )
+				? __( 'Image file deletion: complete.', 'wporg-photos' )
+				: __( 'Image file deletion: not yet complete; moderator attention is required.', 'wporg-photos' );
+			$photo_details .= "\n\n";
 		}
 
 		$notes = '';
@@ -1112,8 +1120,8 @@ https://wordpress.org/photos/
 			),
 			$user->display_name,
 			_n(
-				'As you requested, the following photo has been removed from the WordPress Photo Directory and its image file has been deleted from our servers.',
-				'As you requested, the following photos have been removed from the WordPress Photo Directory and their image files have been deleted from our servers.',
+				'As you requested, the following photo has been removed from the WordPress Photo Directory. Its image file deletion status is listed below.',
+				'As you requested, the following photos have been removed from the WordPress Photo Directory. Their image file deletion status is listed below.',
 				count( $posts ),
 				'wporg-photos'
 			),

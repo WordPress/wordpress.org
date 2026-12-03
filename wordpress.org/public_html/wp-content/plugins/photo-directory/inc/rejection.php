@@ -1390,7 +1390,7 @@ JS;
 	 * @param WP_Post $post Post object.
 	 */
 	public static function delete_associated_photo_media( $post ) {
-		Posts::delete_attachments( $post->ID, $post );
+		Media_Cleanup::run( $post->ID, true );
 	}
 
 	/**

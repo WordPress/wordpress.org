@@ -56,6 +56,8 @@ function manually_load_plugin(): void {
 	require_once dirname( __DIR__ ) . '/inc/flagged.php';
 	require_once dirname( __DIR__ ) . '/inc/moderation.php';
 	require_once dirname( __DIR__ ) . '/inc/posts.php';
+	require_once dirname( __DIR__ ) . '/inc/media-cleanup.php';
+	require_once dirname( __DIR__ ) . '/inc/google-cloud-storage.php';
 	require_once dirname( __DIR__ ) . '/inc/rejection.php';
 	require_once dirname( __DIR__ ) . '/inc/retraction.php';
 }
