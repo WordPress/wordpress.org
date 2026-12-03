@@ -111,6 +111,7 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 			'network name in the path'  => array( 'https://evil.com/wordpress.org' ),
 			'network name in the query' => array( 'https://evil.com/?to=wordpress.org' ),
 			'network name in userinfo'  => array( 'https://wordpress.org@evil.com/' ),
+			'user part before the host' => array( 'https://user@wordpress.org/' ),
 			'relative path'             => array( '/wp-admin/' ),
 			'non-HTTP scheme'           => array( 'javascript:alert(1)' ),
 			'non-HTTP URL'              => array( 'ftp://wordpress.org/' ),
