@@ -121,6 +121,19 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 	}
 
 	/**
+	 * A local install runs the SSO on a port, and is a target for itself with it.
+	 *
+	 * @return void
+	 */
+	public function test_an_sso_host_on_a_port_is_a_valid_target(): void {
+		$sso = $this->make_sso( 'localhost:8888' );
+
+		$sso->sso_host = 'localhost:8888';
+
+		$this->assertTrue( $sso->is_valid_targeted_domain( 'localhost:8888' ) );
+	}
+
+	/**
 	 * Non-string input is refused rather than coerced.
 	 *
 	 * @return void
