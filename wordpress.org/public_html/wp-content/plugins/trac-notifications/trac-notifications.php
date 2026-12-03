@@ -66,11 +66,13 @@ class wporg_trac_notifications {
 		if ( $ticket->resolution ) {
 			$status_res .= ': ' . $ticket->resolution;
 		}
-		return sprintf( '<a href="%s" class="%s ticket" title="%s">#%s</a>',
-			$this->trac_url() . '/ticket/' . $ticket->id,
-			$ticket->status,
+		return sprintf(
+			'<a href="%s" class="%s ticket" title="%s">#%d</a>',
+			esc_url( $this->trac_url() . '/ticket/' . (int) $ticket->id ),
+			esc_attr( $ticket->status ),
 			esc_attr( sprintf( "%s: %s (%s)", $ticket->type, $ticket->summary, $status_res ) ),
-			$ticket->id );
+			(int) $ticket->id
+		);
 	}
 
 	function action_template_redirect() {
@@ -337,7 +339,7 @@ class wporg_trac_notifications {
 				</p>
 				<p class="receiving-notifications">You are receiving notifications.</p>
 			<?php if ( $reasons ) : ?>
-				<p class="receiving-notifications-because">You are receiving notifications because <?php echo wp_kses_post( current( $reasons ) ); ?>. <a href="#" class="button button-small block-notifications">Block notifications</a></p>
+				<p class="receiving-notifications-because">You are receiving notifications because <?php echo esc_html( current( $reasons ) ); ?>. <a href="#" class="button button-small block-notifications">Block notifications</a></p>
 			<?php endif ?>
 				<p class="not-receiving-notifications">You do not receive notifications because you have blocked this ticket. <a href="#" class="button button-small unblock-notifications">Unblock</a></p>
 				<span class="preferences"><span class="grid-toggle"><a href="#" class="grid dashicons dashicons-screenoptions"></a> <a href="#" class="names dashicons dashicons-exerpt-view dashicons-excerpt-view"></a></span> <a href="<?php echo esc_url( home_url( 'notifications/' ) ); ?>">Preferences</a></span>

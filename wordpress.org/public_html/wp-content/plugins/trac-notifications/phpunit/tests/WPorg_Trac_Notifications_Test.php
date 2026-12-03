@@ -61,16 +61,17 @@ class WPorg_Trac_Notifications_Test extends WPorg_Trac_Components_TestCase {
 	 * @param string $reporter     The ticket's reporter column, as Trac stores it.
 	 * @param int    $ticket_count How many tickets the reporter has, this one included.
 	 * @param bool   $comments     Whether the reporter has commented on other tickets.
+	 * @param string $status       The status column of the reporter's tickets, as Trac stores it.
 	 * @return string The rendered note, or an empty string when none is shown.
 	 */
-	protected function render_note( string $reporter, int $ticket_count = 1, bool $comments = false ): string {
+	protected function render_note( string $reporter, int $ticket_count = 1, bool $comments = false, string $status = 'new' ): string {
 		$tickets = array();
 		for ( $i = 1; $i <= $ticket_count; $i++ ) {
 			$tickets[] = array(
 				'id'         => self::TICKET - $ticket_count + $i,
 				'summary'    => 'Ticket ' . $i,
 				'type'       => 'defect',
-				'status'     => 'new',
+				'status'     => $status,
 				'resolution' => '',
 			);
 		}
@@ -156,6 +157,20 @@ class WPorg_Trac_Notifications_Test extends WPorg_Trac_Components_TestCase {
 		$this->assertStringContainsString( 'href="https://core.trac.wordpress.org/ticket/48"', $note );
 		$this->assertStringContainsString( 'href="https://core.trac.wordpress.org/ticket/49"', $note );
 		$this->assertStringNotContainsString( 'ticket/50"', $note, 'The ticket being viewed is not listed as a previous one.' );
+	}
+
+	/**
+	 * A previous ticket's status is printed as the value of its link's class, whatever it holds.
+	 */
+	public function test_repeat_ticket_note_prints_the_ticket_status_as_text(): void {
+		$note = $this->render_note( self::REPORTER, 2, false, 'new"><b>bold</b><a class="' );
+
+		$this->assert_note_text(
+			'<strong>This is only firsttimer&#8217;s second ticket!</strong><br />Previously: '
+			. '<a class="new&quot;&gt;&lt;b&gt;bold&lt;/b&gt;&lt;a class=&quot; ticket" href="https://core.trac.wordpress.org/ticket/49" '
+			. 'title="defect: Ticket 1 (new&quot;&gt;&lt;b&gt;bold&lt;/b&gt;&lt;a class=&quot;)">#49</a>.',
+			$note
+		);
 	}
 
 	/**
