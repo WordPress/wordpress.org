@@ -24,6 +24,20 @@ class Rejection {
 	protected static $rejection_reasons = [];
 
 	/**
+	 * Photo statuses read immediately before updates, keyed by post ID.
+	 *
+	 * @var string[]
+	 */
+	protected static $status_before_update = [];
+
+	/**
+	 * Updates whose requested status change was prevented, keyed by post ID.
+	 *
+	 * @var bool[]
+	 */
+	protected static $prevented_status_changes = [];
+
+	/**
 	 * Initializes component.
 	 */
 	public static function init() {
@@ -137,6 +151,10 @@ class Rejection {
 		// Prevent untrashing of post unless it was previously rejected.
 		add_filter( 'pre_untrash_post',                        [ __CLASS__, 'prevent_untrash' ], 10, 3 );
 
+		// Explain refused status changes instead of displaying an editor success message.
+		add_filter( 'redirect_post_location', [ __CLASS__, 'status_change_redirect' ], 10, 2 );
+		add_action( 'admin_notices', [ __CLASS__, 'status_change_notice' ] );
+
 		// Only allow untrashing of post to rejected status.
 		add_filter( 'wp_untrash_post_status',                  [ __CLASS__, 'untrash_post_status' ], 10, 3 );
 
@@ -144,7 +162,7 @@ class Rejection {
 		add_action( 'load-post.php',                           [ __CLASS__, 'set_post_status_on_rejection' ], 1 );
 
 		// Prevent republication once rejected or trashed.
-		add_filter( 'wp_insert_post_data',                     [ __CLASS__, 'prevent_undesired_post_status_changes' ], 10, 2 );
+		add_filter( 'wp_insert_post_data', [ __CLASS__, 'prevent_undesired_post_status_changes' ], PHP_INT_MAX, 2 );
 
 		// Add info regarding rejection (e.g. user, date) to post edit.
 		add_action( 'post_submitbox_misc_actions',             [ __CLASS__, 'show_rejection_info' ] );
@@ -666,6 +684,8 @@ class Rejection {
 	 * @return array
 	 */
 	public static function prevent_undesired_post_status_changes( $data, $postarr ) {
+		global $wpdb;
+
 		// Bail if post isn't being updated.
 		if ( empty( $postarr['ID'] ) ) {
 			return $data;
@@ -676,9 +696,25 @@ class Rejection {
 			return $data;
 		}
 
-		// Bail if post didn't have a previous status.
-		$previous_status = get_post_field( 'post_status', $postarr['ID'] );
-		if ( ! $previous_status ) {
+		// Bypass the object cache: another request may have moderated this photo since it was loaded.
+		// This narrows the race window, but does not make the check and subsequent write atomic.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$current = $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_status, post_author, post_type FROM {$wpdb->posts} WHERE ID = %d", $postarr['ID'] ) );
+		if ( ! $current ) {
+			return $data;
+		}
+
+		$previous_status = $current->post_status;
+
+		self::$status_before_update[ $postarr['ID'] ] = $previous_status;
+		unset( self::$prevented_status_changes[ $postarr['ID'] ] );
+
+		if ( ! Retraction::validate_active_retraction( $current ) ) {
+			$data['post_status'] = $previous_status;
+			$data['post_author'] = $current->post_author;
+			$data['post_type']   = $current->post_type;
+
+			self::$prevented_status_changes[ $postarr['ID'] ] = true;
 			return $data;
 		}
 
@@ -705,9 +741,57 @@ class Rejection {
 			}
 		}
 
+		if ( $data['post_status'] !== $new_status ) {
+			self::$prevented_status_changes[ $postarr['ID'] ] = true;
+		}
 		$data['post_status'] = $new_status;
 
 		return $data;
+	}
+
+	/**
+	 * Returns the status observed by the pre-write guard, falling back to WordPress's snapshot.
+	 *
+	 * @param WP_Post $post_before Post before the update.
+	 * @return string
+	 */
+	public static function get_status_before_update( $post_before ) {
+		return self::$status_before_update[ $post_before->ID ] ?? $post_before->post_status;
+	}
+
+	/**
+	 * Determines whether the latest update's requested status change was prevented.
+	 *
+	 * @param int $post_id Photo post ID.
+	 * @return bool
+	 */
+	public static function was_status_change_prevented( $post_id ) {
+		return ! empty( self::$prevented_status_changes[ $post_id ] );
+	}
+
+	/**
+	 * Replaces the success message when an editor's requested transition was refused.
+	 *
+	 * @param string $location Redirect URL.
+	 * @param int    $post_id  Updated post ID.
+	 * @return string
+	 */
+	public static function status_change_redirect( $location, $post_id ) {
+		if ( self::was_status_change_prevented( $post_id ) ) {
+			$location = add_query_arg( 'photo-status-change-prevented', 1, remove_query_arg( 'message', $location ) );
+		}
+		return $location;
+	}
+
+	/**
+	 * Explains why an editor's requested status change was refused.
+	 */
+	public static function status_change_notice() {
+		$screen = get_current_screen();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only notice after an edit.
+		if ( ! empty( $_GET['photo-status-change-prevented'] ) && $screen && 'post' === $screen->base && Registrations::get_post_type() === $screen->post_type ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'The requested status change was not applied because this photo has already been rejected or trashed. It cannot be published. Other edits may have been saved.', 'wporg-photos' ) . '</p></div>';
+		}
 	}
 
 	/**
@@ -1092,6 +1176,11 @@ JS;
 	 * @param WP_Post $post    Post object.
 	 */
 	public static function save_post_meta( $post_id, $post ) {
+		// A stale moderator form must not overwrite the reason for a concurrent rejection.
+		if ( self::was_status_change_prevented( $post_id ) ) {
+			return;
+		}
+
 		// Bail if doing an autosave.
 		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 			return;
@@ -1159,7 +1248,7 @@ JS;
 			return;
 		}
 
-		$old_status = $post_before->post_status;
+		$old_status = self::get_status_before_update( $post_before );
 		$new_status = $post_after->post_status;
 
 		// Bail if status is not changing.

@@ -545,4 +545,137 @@ class Retraction_Test extends WP_UnitTestCase {
 		$this->assertWPError( Retraction::retract( $post_id ) );
 		$this->assertSame( 1, Retraction::count_retractions( self::$contributor, 'pending' ) );
 	}
+
+	/**
+	 * A moderator's stale publication cannot undo a retraction or repeat its side effects.
+	 */
+	public function test_stale_publication_preserves_concurrent_retraction(): void {
+		$post_id = $this->create_photo();
+		$stale   = get_post( $post_id );
+		wp_set_current_user( self::$moderator );
+
+		$did_retract = false;
+		$retract     = function ( $data, $postarr ) use ( $post_id, $stale, &$did_retract ) {
+			if ( ! $did_retract && (int) ( $postarr['ID'] ?? 0 ) === $post_id ) {
+				$did_retract = true;
+				wp_set_current_user( self::$contributor );
+				$this->assertTrue( Retraction::retract( $post_id ) );
+				wp_set_current_user( self::$moderator );
+				// Simulate the moderator request retaining its own cached copy.
+				wp_cache_set( $post_id, $stale, 'posts' );
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $retract, 20, 2 );
+
+		wp_update_post(
+			[
+				'ID'          => $post_id,
+				'post_status' => 'publish',
+			]
+		);
+
+		remove_filter( 'wp_insert_post_data', $retract, 20 );
+
+		$this->assertSame( Rejection::get_post_status(), get_post_status( $post_id ) );
+		$this->assertSame( 'pending', Retraction::get_retracted_from( $post_id ) );
+		$this->assertTrue( Retraction::is_self_retraction( $post_id ) );
+		$this->assertSame( '', get_post_meta( $post_id, 'rejected_by', true ) );
+		$this->assertSame( 1, Retraction::count_retractions( self::$contributor ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+
+		$redirect = Rejection::status_change_redirect( 'https://example.org/wp-admin/post.php?message=6', $post_id );
+		$this->assertStringContainsString( 'photo-status-change-prevented=1', $redirect );
+		$this->assertStringNotContainsString( 'message=', $redirect );
+
+		// The stale form must not clear the reason already recorded by the retraction.
+		$_POST['photo-rejection-nonce'] = wp_create_nonce( 'photo-rejection-post-save-' . $post_id );
+		Rejection::save_post_meta( $post_id, get_post( $post_id ) );
+		unset( $_POST['photo-rejection-nonce'] );
+		$this->assertSame( Retraction::REJECTION_REASON, Rejection::get_rejection_reason( $post_id ) );
+	}
+
+	/**
+	 * A late flagging or publication prevents self-retraction without deleting media or sending mail.
+	 */
+	public function test_self_retraction_rechecks_status_immediately_before_write(): void {
+		global $wpdb;
+
+		foreach ( [ Flagged::get_post_status(), 'publish' ] as $status ) {
+			$post_id       = Helpers::create_photo( [ 'post_author' => self::$contributor ], term_defaults: true );
+			$attachment_id = self::factory()->post->create(
+				[
+					'post_type'   => 'attachment',
+					'post_status' => 'inherit',
+					'post_parent' => $post_id,
+				]
+			);
+			wp_set_current_user( self::$contributor );
+			reset_phpmailer_instance();
+
+			$change_status = function ( $data, $postarr ) use ( $wpdb, $post_id, $status ) {
+				if ( (int) ( $postarr['ID'] ?? 0 ) === $post_id ) {
+					// Deliberately leave the cached photo unchanged, as in a concurrent request.
+					$wpdb->update( $wpdb->posts, [ 'post_status' => $status ], [ 'ID' => $post_id ] );
+					if ( Flagged::get_post_status() === $status ) {
+						update_post_meta( $post_id, Flagged::META_KEY_FLAGGER, self::$moderator );
+					}
+				}
+				return $data;
+			};
+			add_filter( 'wp_insert_post_data', $change_status, 20, 2 );
+			$result = Retraction::retract(
+				$post_id,
+				[
+					'author'   => self::$contributor,
+					'statuses' => [ 'pending' ],
+				]
+			);
+			remove_filter( 'wp_insert_post_data', $change_status, 20 );
+
+			$this->assertWPError( $result );
+			$this->assertSame( $status, get_post_status( $post_id ) );
+			if ( Flagged::get_post_status() === $status ) {
+				$this->assertSame( self::$moderator, (int) get_post_meta( $post_id, Flagged::META_KEY_FLAGGER, true ) );
+			}
+			$this->assertNotNull( get_post( $attachment_id ) );
+			$this->assertFalse( metadata_exists( 'post', $post_id, 'rejected_reason' ) );
+			$this->assertSame( 0, Retraction::count_retractions( self::$contributor ) );
+			$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+		}
+	}
+
+	/**
+	 * A late ownership change must not be overwritten by self-retraction.
+	 */
+	public function test_self_retraction_rechecks_author_immediately_before_write(): void {
+		global $wpdb;
+		$post_id = $this->create_photo();
+		wp_set_current_user( self::$contributor );
+
+		$change_author = function ( $data, $postarr ) use ( $wpdb, $post_id ) {
+			if ( (int) ( $postarr['ID'] ?? 0 ) === $post_id ) {
+				$wpdb->update( $wpdb->posts, [ 'post_author' => self::$other_user ], [ 'ID' => $post_id ] );
+			}
+			return $data;
+		};
+		add_filter( 'wp_insert_post_data', $change_author, 20, 2 );
+		$result = Retraction::retract(
+			$post_id,
+			[
+				'author'   => self::$contributor,
+				'statuses' => [ 'pending' ],
+			]
+		);
+		remove_filter( 'wp_insert_post_data', $change_author, 20 );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'pending', get_post_status( $post_id ) );
+		$this->assertSame( self::$other_user, (int) get_post_field( 'post_author', $post_id ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor ) );
+
+		// The constraints must not leak into a subsequent moderator operation in the same request.
+		wp_set_current_user( self::$moderator );
+		$this->assertTrue( Retraction::retract( $post_id ) );
+	}
 }

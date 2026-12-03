@@ -127,6 +127,13 @@ class Retraction {
 	protected static $retracted_post_ids = [];
 
 	/**
+	 * Constraints for retractions currently being written, keyed by post ID.
+	 *
+	 * @var array[]
+	 */
+	protected static $active_retractions = [];
+
+	/**
 	 * Initializes component.
 	 */
 	public static function init() {
@@ -489,6 +496,25 @@ class Retraction {
 	}
 
 	/**
+	 * Revalidates an active retraction against the database state immediately before writing.
+	 *
+	 * @param object $post Current photo ID, status, author, and type from the database.
+	 * @return bool Whether the update may proceed as a retraction.
+	 */
+	public static function validate_active_retraction( $post ) {
+		$args = self::$active_retractions[ $post->ID ] ?? null;
+		if ( null === $args ) {
+			return true;
+		}
+
+		$statuses = array_merge( Photo::get_pending_post_statuses(), [ 'publish' ] );
+		return Registrations::get_post_type() === $post->post_type
+			&& in_array( $post->post_status, $statuses, true )
+			&& ( ! $args['author'] || (int) $post->post_author === (int) $args['author'] )
+			&& ( ! $args['statuses'] || in_array( $post->post_status, (array) $args['statuses'], true ) );
+	}
+
+	/**
 	 * Retracts a photo.
 	 *
 	 * Does not check whether the current user is permitted to do so.
@@ -553,17 +579,21 @@ class Retraction {
 		self::$suppress_email = ! $args['send_email'];
 		unset( self::$retracted_post_ids[ $post->ID ] );
 
-		$result = wp_update_post(
-			[
-				'ID'          => $post->ID,
-				'post_status' => Rejection::get_post_status(),
-				// Preserve the submission date, which would otherwise be reset for pending posts.
-				'edit_date'   => true,
-			],
-			true
-		);
-
-		self::$suppress_email = false;
+		self::$active_retractions[ $post->ID ] = $args;
+		try {
+			$result = wp_update_post(
+				[
+					'ID'          => $post->ID,
+					'post_status' => Rejection::get_post_status(),
+					// Preserve the submission date, which would otherwise be reset for pending posts.
+					'edit_date'   => true,
+				],
+				true
+			);
+		} finally {
+			unset( self::$active_retractions[ $post->ID ] );
+			self::$suppress_email = false;
+		}
 
 		// The photo may have been rejected without the transition being handled as a retraction,
 		// e.g. if it was concurrently rejected for another reason.
@@ -594,7 +624,7 @@ class Retraction {
 	 */
 	public static function record_status_before_update( $post_id, $post_after, $post_before ) {
 		if ( Registrations::get_post_type() === $post_before->post_type ) {
-			self::$status_before_update[ $post_id ] = $post_before->post_status;
+			self::$status_before_update[ $post_id ] = Rejection::get_status_before_update( $post_before );
 		}
 	}
 
