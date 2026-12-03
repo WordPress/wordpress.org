@@ -56,7 +56,7 @@ abstract class Callback_Controller extends \WP_REST_Controller {
 					'package' => array(
 						'description'       => __( 'The slug of the scanned plugin or theme.', 'wporg' ),
 						'type'              => 'string',
-						'validate_callback' => function ( $value ): bool {
+						'validate_callback' => function ( mixed $value ): bool {
 							return is_string( $value ) && '' !== $value && null !== $this->get_package( $value );
 						},
 					),
