@@ -142,6 +142,6 @@ if ( 'invitee.created' === $event ) {
 	die();
 }
 
-// Names, answers and reasons are shown as typed, not read as Slack markup.
+// &, < and > in typed names, answers and reasons are shown, not read as Slack markup.
 $send->set_text( htmlspecialchars( $text, ENT_NOQUOTES | ENT_SUBSTITUTE ) );
 $send->send( COMMUNITY_DEPUTIES_SLACK_CHANNEL_ID );
