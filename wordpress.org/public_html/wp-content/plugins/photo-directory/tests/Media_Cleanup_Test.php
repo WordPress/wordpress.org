@@ -1,0 +1,316 @@
+<?php
+/**
+ * Tests recoverable media cleanup.
+ *
+ * @package WordPressdotorg\Photo_Directory
+ */
+
+declare( strict_types = 1 );
+
+use PHPUnit\Framework\Attributes\Group;
+use WordPressdotorg\Photo_Directory\Tests\Helpers;
+use WordPressdotorg\Photo_Directory\Media_Cleanup;
+use WordPressdotorg\Photo_Directory\GoogleCloudStorage;
+use WordPressdotorg\Photo_Directory\Registrations;
+use WordPressdotorg\Photo_Directory\Rejection;
+use WordPressdotorg\Photo_Directory\Retraction;
+
+/**
+ * Exercises deletion with actual files and recoverable failures.
+ */
+#[Group( 'photo-directory' )]
+class Media_Cleanup_Test extends WP_UnitTestCase {
+	/**
+	 * Local files created by a test.
+	 *
+	 * @var string[]
+	 */
+	private $files = [];
+
+	/**
+	 * Removes any files deliberately retained by a failure test.
+	 */
+	public function tear_down(): void {
+		foreach ( $this->files as $file ) {
+			if ( file_exists( $file ) || is_link( $file ) ) {
+				wp_delete_file( $file );
+			}
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Creates a pending photo with an original, generated size, and backup.
+	 *
+	 * @return array Photo ID, attachment ID, paths, and owner ID.
+	 */
+	private function photo_with_media(): array {
+		$owner  = self::factory()->user->create();
+		$id     = Helpers::create_photo( [ 'post_author' => $owner ] );
+		$upload = wp_upload_bits( wp_unique_id( 'cleanup-' ) . '.jpg', null, 'image fixture' );
+		$this->assertFalse( $upload['error'] );
+		$file   = $upload['file'];
+		$size   = substr( $file, 0, -4 ) . '-small.jpg';
+		$backup = substr( $file, 0, -4 ) . '-original.jpg';
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Local test fixture.
+		file_put_contents( $size, 'small fixture' );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Local test fixture.
+		file_put_contents( $backup, 'backup fixture' );
+		$this->files   = array_merge( $this->files, [ $file, $size, $backup ] );
+		$attachment_id = wp_insert_attachment(
+			[
+				'post_mime_type' => 'image/jpeg',
+				'post_title'     => 'Cleanup fixture',
+			],
+			$file,
+			$id
+		);
+		wp_update_attachment_metadata(
+			$attachment_id,
+			[
+				'file'  => get_post_meta( $attachment_id, '_wp_attached_file', true ),
+				'sizes' => [ 'small' => [ 'file' => basename( $size ) ] ],
+			]
+		);
+		update_post_meta( $attachment_id, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $backup ) ] ] );
+		wp_set_current_user( $owner );
+		reset_phpmailer_instance();
+		return [ $id, $attachment_id, [ $file, $size, $backup ], $owner ];
+	}
+
+	/**
+	 * Successful retraction verifies all image variants and keeps the photo audit record.
+	 */
+	public function test_cleanup_verifies_original_sizes_and_backups(): void {
+		[ $id, $attachment_id, $files, $owner ] = $this->photo_with_media();
+		$this->assertTrue( Retraction::retract( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertNull( get_post( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileDoesNotExist( $file );
+		}
+		$this->assertSame( Rejection::get_post_status(), get_post_status( $id ) );
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+		$this->assertTrue( Media_Cleanup::run( $id ), 'A completed cleanup is idempotent.' );
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+	}
+
+	/**
+	 * A refused attachment deletion preserves state and can be retried without new moderation.
+	 */
+	public function test_refused_attachment_deletion_can_be_retried(): void {
+		[ $id, $attachment_id, $files, $owner ] = $this->photo_with_media();
+		add_filter( 'pre_delete_attachment', '__return_false' );
+		$this->assertTrue( Retraction::retract( $id ) );
+		remove_filter( 'pre_delete_attachment', '__return_false' );
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		$this->assertFileExists( $files[0] );
+		$this->assertFalse( wp_delete_post( $id, true ), 'Keep the recovery record until cleanup finishes.' );
+		$this->assertSame( Retraction::REJECTION_REASON, Rejection::get_rejection_reason( $id ) );
+
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * A file can survive core's successful attachment deletion and still be recovered.
+	 */
+	public function test_orphaned_file_retry_uses_saved_inventory(): void {
+		[ $id, $attachment_id, $files, $owner ] = $this->photo_with_media();
+		$skip                                   = static function ( $file ) use ( $files ) {
+			return $file === $files[1] ? '' : $file;
+		};
+		add_filter( 'wp_delete_file', $skip );
+		$this->assertTrue( Retraction::retract( $id ) );
+		remove_filter( 'wp_delete_file', $skip );
+		$this->assertNull( get_post( $attachment_id ) );
+		$this->assertFileExists( $files[1] );
+		$this->assertFileDoesNotExist( $files[0] );
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$record = get_post_meta( $id, Media_Cleanup::META_KEY, true );
+		$this->assertSame( [ $files[1] ], $record['attachments'][ $attachment_id ], 'Only unverified files remain in the retry inventory.' );
+
+		$this->assertTrue( Retraction::send_email( get_user_by( 'id', $owner ), [ get_post( $id ) ] ) );
+		$mail = tests_retrieve_phpmailer_instance()->get_sent();
+		$this->assertStringContainsString( 'not yet complete', $mail->body );
+		$this->assertStringNotContainsString( 'has been deleted from our servers', $mail->body );
+		reset_phpmailer_instance();
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertFileDoesNotExist( $files[1] );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * A failed recovery-record write prevents destructive cleanup.
+	 */
+	public function test_inventory_must_be_saved_before_deletion(): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$refuse                         = static function ( $check, $object_id, $key ) {
+			return Media_Cleanup::META_KEY === $key ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $refuse, 10, 3 );
+		$this->assertTrue( Retraction::retract( $id ) );
+		remove_filter( 'update_post_metadata', $refuse, 10 );
+		$this->assertFalse( Media_Cleanup::is_complete( $id ) );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		$this->assertFileExists( $files[0] );
+	}
+
+	/**
+	 * Cleanup never deletes a pending photo's media or a reparented attachment.
+	 */
+	public function test_cleanup_refuses_live_photos_and_changed_attachments(): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$this->assertWPError( Media_Cleanup::run( $id ) );
+		add_filter( 'pre_delete_attachment', '__return_false' );
+		Retraction::retract( $id );
+		remove_filter( 'pre_delete_attachment', '__return_false' );
+		$other = Helpers::create_photo();
+		wp_update_post(
+			[
+				'ID'          => $attachment_id,
+				'post_parent' => $other,
+			]
+		);
+		$this->assertWPError( Media_Cleanup::run( $id ) );
+		$this->assertFileExists( $files[0] );
+		$this->assertNotNull( get_post( $attachment_id ) );
+	}
+
+	/**
+	 * Unsafe metadata cannot direct core or a retry outside the upload directory.
+	 */
+	public function test_cleanup_refuses_traversal_and_symlinks(): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$meta                           = wp_get_attachment_metadata( $attachment_id );
+		$meta['sizes']['small']['file'] = '../outside.jpg';
+		wp_update_attachment_metadata( $attachment_id, $meta );
+		$this->assertTrue( Retraction::retract( $id ) );
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$this->assertFileExists( $files[0] );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		$this->assertWPError( Media_Cleanup::validate_file( dirname( $files[0] ) . '/../outside.jpg' ) );
+		$this->assertWPError( Media_Cleanup::validate_file( '/tmp/outside.jpg' ) );
+		$this->assertWPError( Media_Cleanup::validate_file( dirname( $files[0] ) . '/' ) );
+		$link = $files[0] . '.link';
+		symlink( $files[0], $link );
+		$this->files[] = $link;
+		$this->assertWPError( Media_Cleanup::validate_file( $link ) );
+	}
+
+	/**
+	 * Ordinary rejection uses the same recoverable cleanup path.
+	 */
+	public function test_ordinary_rejection_tracks_cleanup(): void {
+		[ $id, $attachment_id ] = $this->photo_with_media();
+		update_post_meta( $id, 'rejected_reason', 'faces' );
+		add_filter( 'pre_delete_attachment', '__return_false' );
+		wp_update_post(
+			[
+				'ID'          => $id,
+				'post_status' => Rejection::get_post_status(),
+			]
+		);
+		remove_filter( 'pre_delete_attachment', '__return_false' );
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertNull( get_post( $attachment_id ) );
+		$this->assertSame( 'faces', Rejection::get_rejection_reason( $id ) );
+	}
+
+	/**
+	 * Shared legacy thumbnails and files claimed by another attachment require manual review.
+	 */
+	public function test_shared_files_are_never_deleted_by_cleanup(): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$other                          = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], $files[0] );
+		$this->assertTrue( Retraction::retract( $id ) );
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$this->assertFileExists( $files[0] );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		$this->assertNotNull( get_post( $other ) );
+	}
+
+	/**
+	 * A newly claimed orphan path cannot be deleted by a retry.
+	 */
+	public function test_retry_refuses_a_file_claimed_by_another_attachment(): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$skip                           = static function ( $file ) use ( $files ) {
+			return $file === $files[1] ? '' : $file;
+		};
+		add_filter( 'wp_delete_file', $skip );
+		Retraction::retract( $id );
+		remove_filter( 'wp_delete_file', $skip );
+		$this->assertNull( get_post( $attachment_id ) );
+		$other = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], $files[1] );
+		$this->assertWPError( Media_Cleanup::run( $id ) );
+		$this->assertFileExists( $files[1] );
+		$this->assertNotNull( get_post( $other ) );
+	}
+
+	/**
+	 * The recovery record remains usable if moderators trash the rejected photo.
+	 */
+	public function test_pending_cleanup_survives_trash(): void {
+		[ $id, $attachment_id ] = $this->photo_with_media();
+		add_filter( 'pre_delete_attachment', '__return_false' );
+		Retraction::retract( $id );
+		remove_filter( 'pre_delete_attachment', '__return_false' );
+		wp_trash_post( $id );
+		$this->assertSame( 'trash', get_post_status( $id ) );
+		$this->assertFalse( wp_delete_post( $id, true ) );
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertNull( get_post( $attachment_id ) );
+		$this->assertNotNull( wp_delete_post( $id, true ) );
+	}
+
+	/**
+	 * Lost historical inventories cannot be reconstructed from an empty attachment list.
+	 */
+	public function test_historical_cleanup_without_inventory_cannot_claim_success(): void {
+		$id = Helpers::create_photo( [ 'post_status' => Rejection::get_post_status() ] );
+		$this->assertWPError( Media_Cleanup::run( $id ) );
+		$this->assertFalse( Media_Cleanup::is_complete( $id ) );
+	}
+
+	/**
+	 * Cloud errors cannot masquerade as successful deletion; an explicit missing object can.
+	 */
+	public function test_cloud_verification_distinguishes_failure_from_absence(): void {
+		$client_property = new ReflectionProperty( GoogleCloudStorage::class, 'gs_client' );
+		$bucket_property = new ReflectionProperty( GoogleCloudStorage::class, 'cloud_bucket_name' );
+		$previous_client = $client_property->getValue();
+		$previous_bucket = $bucket_property->getValue();
+		try {
+			$client = $this->createMock( Google\Cloud\Storage\StorageClient::class );
+			$bucket = $this->createMock( Google\Cloud\Storage\Bucket::class );
+			$object = $this->createMock( Google\Cloud\Storage\StorageObject::class );
+			$client->method( 'bucket' )->with( 'cleanup-test' )->willReturn( $bucket );
+			$bucket->method( 'object' )->with( 'photo.jpg' )->willReturn( $object );
+			$client_property->setValue( null, $client );
+			$bucket_property->setValue( null, 'cleanup-test' );
+			$object->expects( $this->once() )->method( 'delete' );
+			$calls = 0;
+			$object->method( 'exists' )->willReturnCallback(
+				static function () use ( &$calls ) {
+					if ( 0 === $calls++ ) {
+						throw new RuntimeException( 'Storage access denied' );
+					}
+					return false;
+				}
+			);
+			$this->assertWPError( GoogleCloudStorage::cleanup_file( 'gs://cleanup-test/photo.jpg' ) );
+			$this->assertWPError( GoogleCloudStorage::cleanup_file( 'gs://other-bucket/photo.jpg', true ) );
+			$this->assertTrue( GoogleCloudStorage::cleanup_file( 'gs://cleanup-test/photo.jpg', true ) );
+		} finally {
+			$client_property->setValue( null, $previous_client );
+			$bucket_property->setValue( null, $previous_bucket );
+		}
+	}
+}

@@ -453,6 +453,11 @@ class Flagged {
 	 * @param int|WP_Post $post Post object.
 	 */
 	public static function record_unflagging( $post ) {
+		// Core may report a transition using a stale snapshot even though the guard preserved the current status.
+		if ( Rejection::was_status_change_prevented( $post->ID ) ) {
+			return;
+		}
+
 		if ( Registrations::get_post_type() === get_post_type( $post ) ) {
 			update_post_meta( $post->ID, self::META_KEY_UNFLAGGER, get_current_user_id() );
 		}
@@ -493,6 +498,11 @@ class Flagged {
 	 * @param int|WP_Post $post Post object.
 	 */
 	public static function record_flagging( $post ) {
+		// Core may report a transition using a stale snapshot even though the guard preserved the current status.
+		if ( Rejection::was_status_change_prevented( $post->ID ) ) {
+			return;
+		}
+
 		if ( Registrations::get_post_type() === get_post_type( $post ) ) {
 			update_post_meta( $post->ID, self::META_KEY_FLAGGER, get_current_user_id() );
 		}
