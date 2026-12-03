@@ -450,10 +450,10 @@ function determine_trac_ticket( $pr ) {
  */
 function strip_markdown_code( $text ) {
 	// A fence that is never closed runs to the end of the text, as GitHub renders it.
-	$text = preg_replace( '/^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1|\z)/ms', '', (string) $text );
+	$text = preg_replace( '/^[ \t]*(([`~])\2{2,}).*?(?:^[ \t]*\1\2*[ \t]*\r?$|\z)/ms', '', (string) $text );
 
 	// A code span ends within its paragraph, so a stray backtick can't swallow the text after it.
-	return preg_replace( '/(`+)(?!`)(?:(?!\R[ \t]*\R).)+?(?<!`)\1(?!`)/s', '', $text );
+	return preg_replace( '/(?<!`)(`+)(?!`)(?:(?!\R[ \t]*\R).)+?(?<!`)\1(?!`)/s', '', $text );
 }
 
 /**

@@ -52,6 +52,7 @@ class Trac_Determine_Ticket_Test extends TestCase {
 			'only in a code span'            => array( 'Links look like `https://core.trac.wordpress.org/ticket/48`.', false ),
 			'in a fenced block and outside'  => array( "Fixes https://meta.trac.wordpress.org/ticket/8123\r\n\r\n" . $example, array( 'meta', '8123' ) ),
 			'after a backtick left unpaired' => array( "Use a ` here.\n\nFixes https://meta.trac.wordpress.org/ticket/8123 and `this`.", array( 'meta', '8123' ) ),
+			'after a longer closing fence'   => array( "```\ncode\n````\nFixes https://meta.trac.wordpress.org/ticket/8123 and `this`.", array( 'meta', '8123' ) ),
 		);
 	}
 }
