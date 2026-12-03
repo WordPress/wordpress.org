@@ -449,10 +449,7 @@ function determine_trac_ticket( $pr ) {
  * @return string The text without code.
  */
 function strip_markdown_code( $text ) {
-	/*
-	 * A fence that is never closed runs to the end of the text, as GitHub renders it.
-	 * A backtick later on its line makes it a code span instead, like ```code```.
-	 */
+	// An unclosed fence runs to the end of the text, as on GitHub; ```code``` on one line is a span, not a fence.
 	$text = preg_replace( '/^[ \t]*(([`~])\2{2,})(?!(?<=`)[^\n]*`).*?(?:^[ \t]*\1\2*[ \t]*\r?$|\z)/ms', '', (string) $text );
 
 	// A code span ends within its paragraph, so a stray backtick can't swallow the text after it.
