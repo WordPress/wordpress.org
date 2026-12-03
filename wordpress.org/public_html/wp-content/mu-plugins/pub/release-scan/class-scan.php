@@ -9,11 +9,6 @@ declare( strict_types = 1 );
 
 namespace WordPressdotorg\Release_Scan;
 
-use WP_Error;
-use WP_Http;
-use WP_Post;
-use WP_REST_Request;
-
 /**
  * Sends releases to the scanner, consumes its callbacks, and alerts reviewers in Slack.
  *
@@ -66,10 +61,10 @@ abstract class Scan {
 	/**
 	 * Act on a completed scan: hold the release if it calls for that, and notify whoever needs to know.
 	 *
-	 * @param WP_Post $post   The scanned release's post.
-	 * @param array   $record The completed scan record; its `action` is `advisory` until the release is held.
+	 * @param \WP_Post $post   The scanned release's post.
+	 * @param array    $record The completed scan record; its `action` is `advisory` until the release is held.
 	 */
-	abstract protected static function act_on_verdict( WP_Post $post, array $record ): void;
+	abstract protected static function act_on_verdict( \WP_Post $post, array $record ): void;
 
 	/**
 	 * Return the Slack channels a completed scan is announced in.
@@ -82,21 +77,21 @@ abstract class Scan {
 	/**
 	 * Return the Slack-formatted links shown under a scan alert.
 	 *
-	 * @param WP_Post $post The scanned release's post.
+	 * @param \WP_Post $post The scanned release's post.
 	 * @return string The links, in Slack mrkdwn.
 	 */
-	abstract protected static function slack_links( WP_Post $post ): string;
+	abstract protected static function slack_links( \WP_Post $post ): string;
 
 	/**
 	 * Return a Slack link to a finding's file in the directory's source browser.
 	 *
-	 * @param WP_Post $post        The scanned release's post.
-	 * @param string  $release_ref The scanned release ref.
-	 * @param string  $file_path   The file path, relative to the release root.
-	 * @param int     $line        The line number, or 0 for none.
+	 * @param \WP_Post $post        The scanned release's post.
+	 * @param string   $release_ref The scanned release ref.
+	 * @param string   $file_path   The file path, relative to the release root.
+	 * @param int      $line        The line number, or 0 for none.
 	 * @return string The Slack-formatted link.
 	 */
-	abstract protected static function file_link( WP_Post $post, string $release_ref, string $file_path, int $line ): string;
+	abstract protected static function file_link( \WP_Post $post, string $release_ref, string $file_path, int $line ): string;
 
 	/**
 	 * Return the secret shared with the scanner.
@@ -110,10 +105,10 @@ abstract class Scan {
 	/**
 	 * Return the title of a scan alert in Slack.
 	 *
-	 * @param WP_Post $post The scanned release's post.
+	 * @param \WP_Post $post The scanned release's post.
 	 * @return string The title, as plain text.
 	 */
-	protected static function slack_title( WP_Post $post ): string {
+	protected static function slack_title( \WP_Post $post ): string {
 		// Post titles are stored entity-encoded; the header block is plain text, so only decode.
 		return html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	}
@@ -121,11 +116,11 @@ abstract class Scan {
 	/**
 	 * POST a queued scan request to the scanner.
 	 *
-	 * @param WP_Post $post         The scanned release's post.
-	 * @param array   $request_data The scan request data.
+	 * @param \WP_Post $post         The scanned release's post.
+	 * @param array    $request_data The scan request data.
 	 * @return bool Whether the request was accepted.
 	 */
-	public static function dispatch( WP_Post $post, array $request_data ): bool {
+	public static function dispatch( \WP_Post $post, array $request_data ): bool {
 		$secret = static::shared_secret();
 		if ( ! $secret ) {
 			return false;
@@ -181,14 +176,14 @@ abstract class Scan {
 	/**
 	 * Handle a completed or failed scan callback.
 	 *
-	 * @param WP_Post $post The scanned release's post.
-	 * @param array   $data The security scan callback data, validated by the route.
-	 * @return true|WP_Error True on success, or an error when the callback is invalid.
+	 * @param \WP_Post $post The scanned release's post.
+	 * @param array    $data The security scan callback data, validated by the route.
+	 * @return true|\WP_Error True on success, or an error when the callback is invalid.
 	 */
-	public static function handle_callback( WP_Post $post, array $data ): true|WP_Error {
+	public static function handle_callback( \WP_Post $post, array $data ): true|\WP_Error {
 		// Serialize per post: callbacks read-modify-write shared per-post meta.
 		if ( ! wp_cache_add( static::LOCK_KEY_PREFIX . $post->ID, 1, static::LOCK_GROUP, 5 * MINUTE_IN_SECONDS ) ) {
-			return new WP_Error( 'security_scan_locked', sprintf( 'A security scan callback for this %s is already being processed.', static::SUBJECT_TYPE ), [ 'status' => WP_Http::CONFLICT ] );
+			return new \WP_Error( 'security_scan_locked', sprintf( 'A security scan callback for this %s is already being processed.', static::SUBJECT_TYPE ), [ 'status' => \WP_Http::CONFLICT ] );
 		}
 
 		try {
@@ -203,11 +198,11 @@ abstract class Scan {
 	 *
 	 * Runs under the per-post lock taken by handle_callback().
 	 *
-	 * @param WP_Post $post The scanned release's post.
-	 * @param array   $data The validated security scan callback data.
-	 * @return true|WP_Error True on success, or an error when the callback is invalid.
+	 * @param \WP_Post $post The scanned release's post.
+	 * @param array    $data The validated security scan callback data.
+	 * @return true|\WP_Error True on success, or an error when the callback is invalid.
 	 */
-	protected static function consume_callback( WP_Post $post, array $data ): true|WP_Error {
+	protected static function consume_callback( \WP_Post $post, array $data ): true|\WP_Error {
 		$scan_id  = (string) ( $data['scan_id'] ?? '' );
 		$digest   = static::callback_digest( $data );
 		$consumed = get_post_meta( $post->ID, static::CONSUMED_META_KEY, true ) ?: [];
@@ -225,7 +220,7 @@ abstract class Scan {
 
 			// Only a completed verdict may supersede a consumed failure report for the same scan.
 			if ( 'completed' !== $data['status'] || 'failed' !== ( $consumed[ $scan_id ]['status'] ?? '' ) ) {
-				$error = new WP_Error( 'security_scan_conflict', 'A different security scan callback was already consumed for this scan.', [ 'status' => WP_Http::CONFLICT ] );
+				$error = new \WP_Error( 'security_scan_conflict', 'A different security scan callback was already consumed for this scan.', [ 'status' => \WP_Http::CONFLICT ] );
 				static::record_invalid_callback( $post, $error, $scan_id );
 				return $error;
 			}
@@ -234,7 +229,7 @@ abstract class Scan {
 		$pending = get_post_meta( $post->ID, static::PENDING_META_KEY, true ) ?: [];
 
 		if ( empty( $pending[ $scan_id ] ) ) {
-			$error = new WP_Error( 'unknown_' . static::ERROR_SLUG, 'Unknown security scan.', [ 'status' => WP_Http::BAD_REQUEST ] );
+			$error = new \WP_Error( 'unknown_' . static::ERROR_SLUG, 'Unknown security scan.', [ 'status' => \WP_Http::BAD_REQUEST ] );
 			static::record_invalid_callback( $post, $error, $scan_id );
 			return $error;
 		}
@@ -242,7 +237,7 @@ abstract class Scan {
 		$pending_record = $pending[ $scan_id ];
 
 		if ( $data['version'] !== $pending_record['version'] || $data['release_ref'] !== $pending_record['release_ref'] ) {
-			$error = new WP_Error( 'invalid_' . static::ERROR_SLUG, 'Security scan callback does not match the pending scan.', [ 'status' => WP_Http::BAD_REQUEST ] );
+			$error = new \WP_Error( 'invalid_' . static::ERROR_SLUG, 'Security scan callback does not match the pending scan.', [ 'status' => \WP_Http::BAD_REQUEST ] );
 			static::record_invalid_callback( $post, $error, $scan_id );
 			return $error;
 		}
@@ -316,24 +311,24 @@ abstract class Scan {
 	/**
 	 * Record a valid-secret callback that failed validation.
 	 *
-	 * @param WP_Post  $post    The scanned release's post.
-	 * @param WP_Error $error   The validation error.
-	 * @param string   $scan_id Optional scan ID.
+	 * @param \WP_Post  $post    The scanned release's post.
+	 * @param \WP_Error $error   The validation error.
+	 * @param string    $scan_id Optional scan ID.
 	 */
-	public static function record_invalid_callback( WP_Post $post, WP_Error $error, string $scan_id = '' ): void {
+	public static function record_invalid_callback( \WP_Post $post, \WP_Error $error, string $scan_id = '' ): void {
 		static::record_last_error( $post, $error->get_error_code(), $error->get_error_message(), $scan_id );
 	}
 
 	/**
 	 * Record and report a failed dispatch.
 	 *
-	 * @param WP_Post $post         The scanned release's post.
-	 * @param array   $request_data The scan request data.
-	 * @param string  $message      The failure message.
-	 * @param string  $kind         The failure kind.
+	 * @param \WP_Post $post         The scanned release's post.
+	 * @param array    $request_data The scan request data.
+	 * @param string   $message      The failure message.
+	 * @param string   $kind         The failure kind.
 	 * @return false Always false.
 	 */
-	protected static function dispatch_failed( WP_Post $post, array $request_data, string $message, string $kind ): false {
+	protected static function dispatch_failed( \WP_Post $post, array $request_data, string $message, string $kind ): false {
 		$scan_id = sanitize_text_field( $request_data['scan_id'] );
 
 		static::record_last_error( $post, $kind, $message, $scan_id );
@@ -350,10 +345,10 @@ abstract class Scan {
 	/**
 	 * Notify Slack about a scan with findings.
 	 *
-	 * @param WP_Post $post   The scanned release's post.
-	 * @param array   $record The completed scan record.
+	 * @param \WP_Post $post   The scanned release's post.
+	 * @param array    $record The completed scan record.
 	 */
-	protected static function notify_slack( WP_Post $post, array $record ): void {
+	protected static function notify_slack( \WP_Post $post, array $record ): void {
 		if ( empty( $record['verdict_hash'] ) ) {
 			return;
 		}
@@ -573,12 +568,12 @@ abstract class Scan {
 	/**
 	 * Store the last scan integration error on the post.
 	 *
-	 * @param WP_Post $post    The scanned release's post.
-	 * @param string  $kind    The error kind.
-	 * @param string  $message The error message.
-	 * @param string  $scan_id Optional scan ID.
+	 * @param \WP_Post $post    The scanned release's post.
+	 * @param string   $kind    The error kind.
+	 * @param string   $message The error message.
+	 * @param string   $scan_id Optional scan ID.
 	 */
-	protected static function record_last_error( WP_Post $post, string $kind, string $message, string $scan_id = '' ): void {
+	protected static function record_last_error( \WP_Post $post, string $kind, string $message, string $scan_id = '' ): void {
 		update_post_meta(
 			$post->ID,
 			static::LAST_ERROR_META_KEY,
@@ -748,12 +743,12 @@ abstract class Scan {
 	 * being unconditional. Enforcing it here keeps the whole body schema in
 	 * the route, so the callback runs only on a payload it can read directly.
 	 *
-	 * @param mixed           $value   The status value.
-	 * @param WP_REST_Request $request The request.
-	 * @param string          $param   The parameter name.
-	 * @return true|WP_Error True when the body matches its status.
+	 * @param mixed            $value   The status value.
+	 * @param \WP_REST_Request $request The request.
+	 * @param string           $param   The parameter name.
+	 * @return true|\WP_Error True when the body matches its status.
 	 */
-	public static function validate_callback_status( mixed $value, WP_REST_Request $request, string $param ): true|WP_Error {
+	public static function validate_callback_status( mixed $value, \WP_REST_Request $request, string $param ): true|\WP_Error {
 		$valid = rest_validate_request_arg( $value, $request, $param );
 		if ( is_wp_error( $valid ) ) {
 			return $valid;
@@ -765,11 +760,11 @@ abstract class Scan {
 
 		foreach ( $required as $field ) {
 			if ( null === $request->get_param( $field ) ) {
-				return new WP_Error(
+				return new \WP_Error(
 					'rest_missing_callback_param',
 					/* translators: 1: Field name, 2: Callback status. */
 					sprintf( __( '%1$s is required for a %2$s security scan callback.', 'wporg' ), $field, $value ),
-					[ 'status' => WP_Http::BAD_REQUEST ]
+					[ 'status' => \WP_Http::BAD_REQUEST ]
 				);
 			}
 		}
