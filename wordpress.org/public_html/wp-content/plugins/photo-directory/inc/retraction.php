@@ -781,10 +781,16 @@ class Retraction {
 			return '&mdash;<span class="screen-reader-text">' . esc_html__( 'Not available', 'wporg-photos' ) . '</span>';
 		}
 
+		$filename = get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ) ?: __( '(unknown)', 'wporg-photos' );
+
 		return sprintf(
-			'<a href="%s">%s</a>',
+			'<a href="%1$s">%2$s</a>',
 			esc_url( add_query_arg( self::QUERY_VAR_CONFIRM, $post->ID, self::get_submit_page_url() ) . '#' . self::NOTICE_ID ),
-			esc_html__( 'Retract', 'wporg-photos' )
+			sprintf(
+				/* translators: %s: Original filename of the photo. */
+				esc_html__( 'Retract %s', 'wporg-photos' ),
+				'<span class="screen-reader-text">' . esc_html( $filename ) . '</span>'
+			)
 		);
 	}
 

@@ -506,6 +506,33 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The retract link names the photo so repeated links can be told apart.
+	 *
+	 * The filename is visually hidden; sighted users still see "Retract".
+	 *
+	 * @return void
+	 */
+	public function test_retract_link_names_the_file_for_screen_readers(): void {
+		$post_id = $this->create_photo();
+		wp_set_current_user( self::$contributor );
+		$post = get_post( $post_id );
+
+		$link = Retraction::get_retract_link( $post, self::$contributor );
+
+		$this->assertMatchesRegularExpression(
+			'/^<a href="[^"]+">Retract <span class="screen-reader-text">photo-' . $post_id . '\.jpg<\/span><\/a>$/',
+			$link
+		);
+
+		delete_post_meta( $post_id, Registrations::get_meta_key( 'original_filename' ) );
+
+		$this->assertStringContainsString(
+			'Retract <span class="screen-reader-text">(unknown)</span>',
+			Retraction::get_retract_link( $post, self::$contributor )
+		);
+	}
+
+	/**
 	 * Photos that are already rejected can't be retracted.
 	 *
 	 * @return void
