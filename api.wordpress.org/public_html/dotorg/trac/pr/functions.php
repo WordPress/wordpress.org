@@ -348,6 +348,10 @@ function get_app_install_token() {
 function determine_trac_ticket( $pr ) {
 	$ticket = false;
 
+	// Links and numbers in code, such as an example API response, aren't references to a ticket.
+	$title = strip_markdown_code( $pr->title );
+	$body  = strip_markdown_code( $pr->body );
+
 	// For now, we assume everything is destined for the Core Trac.
 	$trac = 'core';
 	switch ( $pr->base->repo->full_name ) {
@@ -371,7 +375,7 @@ function determine_trac_ticket( $pr ) {
 
 			// If a specific trac is mentioned within the PR body (and only that trac)
 			elseif (
-				preg_match_all( '!/(?P<trac>[a-z]+).trac.wordpress.org/!i', $pr->body, $m ) &&
+				preg_match_all( '!/(?P<trac>[a-z]+).trac.wordpress.org/!i', $body, $m ) &&
 				1 === count( array_unique( $m[0] ) )
 			) {
 				$trac = $m['trac'][0];
@@ -417,8 +421,8 @@ function determine_trac_ticket( $pr ) {
 	// Simple, the Trac ticket is mentioned in the title, or body.
 	foreach ( $regexes as $regex ) {
 		foreach ( [
-			$pr->title,
-			$pr->body,
+			$title,
+			$body,
 			$pr->head->label,
 			$pr->head->ref
 		] as $field ) {
@@ -436,6 +440,20 @@ function determine_trac_ticket( $pr ) {
 	}
 
 	return false;
+}
+
+/**
+ * Removes Markdown code blocks and code spans from a text.
+ *
+ * @param string|null $text The Markdown text.
+ * @return string The text without code.
+ */
+function strip_markdown_code( $text ) {
+	// A fence that is never closed runs to the end of the text, as GitHub renders it.
+	$text = preg_replace( '/^[ \t]*(`{3,}|~{3,}).*?(?:^[ \t]*\1|\z)/ms', '', (string) $text );
+
+	// A code span ends within its paragraph, so a stray backtick can't swallow the text after it.
+	return preg_replace( '/(`+)(?!`)(?:(?!\R[ \t]*\R).)+?(?<!`)\1(?!`)/s', '', $text );
 }
 
 /**
