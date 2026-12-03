@@ -189,13 +189,9 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 		 * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
 		 */
 		public function authenticate_block_check( $user, $user_login ) {
+			$support_users = defined( 'WPORG_SUPPORT_FORUMS_BLOGID' ) ? $this->get_accounts_for_login_entry( $user_login ) : array();
 
-			$support_user = get_user_by( 'login', $user_login );
-			if ( ! $support_user ) {
-				$support_user = get_user_by( 'email', $user_login );
-			}
-
-			if ( $support_user && defined( 'WPORG_SUPPORT_FORUMS_BLOGID' ) ) {
+			foreach ( $support_users as $support_user ) {
 				$support_user->for_site( WPORG_SUPPORT_FORUMS_BLOGID );
 
 				if (
@@ -235,13 +231,9 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 				return $user;
 			}
 
-			// The form takes a login in any letter case or an email address, so the accounts it can mean are looked up.
 			$logins = array( $user_login );
-			foreach ( array( 'login', 'email' ) as $field ) {
-				$account = get_user_by( $field, $user_login );
-				if ( $account ) {
-					$logins[] = $account->user_login;
-				}
+			foreach ( $this->get_accounts_for_login_entry( $user_login ) as $account ) {
+				$logins[] = $account->user_login;
 			}
 
 			if ( array_intersect( array_map( 'strtolower', $logins ), array_map( 'strtolower', $nologin_accounts ) ) ) {
@@ -252,6 +244,23 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 			}
 
 			return $user;
+		}
+
+		/**
+		 * Finds the accounts that an entry in the login form's username field can stand for.
+		 *
+		 * WordPress tries the entry as a login in any letter case, and an email address also as an email, so both are looked up.
+		 *
+		 * @param string $user_login What was entered as the username.
+		 * @return WP_User[] The accounts found, if any.
+		 */
+		private function get_accounts_for_login_entry( $user_login ) {
+			$accounts = array( get_user_by( 'login', $user_login ) );
+			if ( is_email( $user_login ) ) {
+				$accounts[] = get_user_by( 'email', $user_login );
+			}
+
+			return array_filter( $accounts );
 		}
 
 		/**

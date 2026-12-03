@@ -131,9 +131,11 @@ class WPOrg_SSO_Authentication_Test extends WPOrg_SSO_TestCase {
 	/**
 	 * The block is found by email address as well as by login name.
 	 *
+	 * @param string $other_login Login of a second account, which is not blocked.
 	 * @return void
 	 */
-	public function test_forum_blocked_account_is_found_by_email(): void {
+	#[DataProvider( 'get_logins_of_another_account' )]
+	public function test_forum_blocked_account_is_found_by_email( string $other_login ): void {
 		$user = new WP_User(
 			$this->factory->user->create(
 				array(
@@ -144,7 +146,21 @@ class WPOrg_SSO_Authentication_Test extends WPOrg_SSO_TestCase {
 		);
 		$user->add_cap( 'bbp_blocked' );
 
+		$this->factory->user->create( array( 'user_login' => $other_login ) );
+
 		$this->assert_wp_error( $this->sso->authenticate_block_check( null, 'blocked@example.org' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	public static function get_logins_of_another_account(): array {
+		return array(
+			'an ordinary login'                 => array( 'sso-somebody-else' ),
+			'the blocked account’s own address' => array( 'blocked@example.org' ),
+		);
 	}
 
 	/**
