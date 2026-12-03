@@ -131,19 +131,17 @@ $send->set_icon( ':calendar:' );
 $send->set_username( 'Community Calendar' );
 
 if ( 'invitee.created' === $event ) {
-	$send->set_text(
-		"*{$event_with_loc} is scheduled!*\n" .
-		"Assigned to {$assigned_to}. Starts at {$localized_time}."
-	);
+	$text = "*{$event_with_loc} is scheduled!*\n" .
+		"Assigned to {$assigned_to}. Starts at {$localized_time}.";
 } elseif ( 'invitee.canceled' === $event ) {
 	$reason_given = $request_body_parsed->payload->cancellation->reason ?: 'No reason provided';
-	$send->set_text(
-		"*{$event_with_loc} has been canceled.*\n" .
-		"Canceled by {$request_body_parsed->payload->cancellation->canceled_by}: {$reason_given}, was scheduled for {$localized_time}."
-	);
+	$text         = "*{$event_with_loc} has been canceled.*\n" .
+		"Canceled by {$request_body_parsed->payload->cancellation->canceled_by}: {$reason_given}, was scheduled for {$localized_time}.";
 } else {
 	// Unhandled event type.
 	die();
 }
 
+// Names, answers and reasons are shown as typed, not read as Slack markup.
+$send->set_text( \Dotorg\Slack\Trac\Trac::escape_for_slack( $text ) );
 $send->send( COMMUNITY_DEPUTIES_SLACK_CHANNEL_ID );
