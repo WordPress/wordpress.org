@@ -181,10 +181,14 @@ class Consistency extends GP_Route {
 
 		if ( ! empty( $args['project'] ) ) {
 			$project = GP::$project->get( (int) $args['project'] );
-			if ( $project && ! empty( $project->path ) ) {
-				$project_where  = 'AND p.path LIKE %s';
-				$query_params[] = $wpdb->esc_like( $project->path ) . '/%';
+			if ( ! $project || empty( $project->path ) ) {
+				return [];
 			}
+
+			// Some projects, like patterns/core, hold their strings themselves rather than in sub-projects.
+			$project_where  = 'AND ( p.path = %s OR p.path LIKE %s )';
+			$query_params[] = $project->path;
+			$query_params[] = $wpdb->esc_like( $project->path ) . '/%';
 		}
 
 		$query = "
