@@ -272,6 +272,8 @@ abstract class Scan {
 
 		// A failed report keeps the pending entry for a completed verdict that may still arrive.
 		if ( 'completed' === $data['status'] ) {
+			// Read again: a scan dispatched while this callback ran must keep its pending entry.
+			$pending = static::meta_array( $post, static::PENDING_META_KEY );
 			unset( $pending[ $scan_id ] );
 			update_post_meta( $post->ID, static::PENDING_META_KEY, $pending );
 		}
