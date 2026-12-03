@@ -351,6 +351,17 @@ class Gandalf_Scan_Endpoint_Test extends TestCase {
 	}
 
 	/**
+	 * A null in a typed contract field is rejected, not read as zero or an empty value.
+	 */
+	public function test_null_field_is_rejected(): void {
+		$response = $this->dispatch( $this->payload( array( 'completed_at' => null ) ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
+		$this->assertPendingScanUntouched();
+	}
+
+	/**
 	 * A missing required contract field is rejected by the route schema.
 	 */
 	public function test_missing_required_field_is_rejected(): void {
