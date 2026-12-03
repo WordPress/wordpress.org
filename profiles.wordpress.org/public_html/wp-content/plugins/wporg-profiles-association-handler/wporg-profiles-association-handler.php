@@ -248,8 +248,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Association_Handler' ) ) {
 
 			// Validate all users.
 			foreach ( $users as $i => $user ) {
-				// Only whole numbers are IDs; "123e0" is numeric too, but is a login.
-				if ( ( is_int( $user ) && $user > 0 ) || ( is_string( $user ) && ctype_digit( $user ) ) ) {
+				// Only whole numbers that fit an integer are IDs; "123e0" is numeric too, but is a login.
+				if ( ( is_int( $user ) && $user > 0 ) || ( is_string( $user ) && ctype_digit( $user ) && strlen( $user ) < strlen( (string) PHP_INT_MAX ) ) ) {
 					$_user = get_user_by( 'id', $user );
 				} else {
 					$_user = get_user_by( 'login', $user );
