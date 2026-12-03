@@ -231,7 +231,20 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 		public function authenticate_block_nologin_accounts( $user, $user_login ) {
 			global $nologin_accounts; // [ 'user1', 'user2' ]
 
-			if ( ! empty( $nologin_accounts ) && in_array( $user_login, $nologin_accounts, true ) ) {
+			if ( empty( $nologin_accounts ) ) {
+				return $user;
+			}
+
+			// The form takes a login in any letter case or an email address, so the accounts it can mean are looked up.
+			$logins = array( $user_login );
+			foreach ( array( 'login', 'email' ) as $field ) {
+				$account = get_user_by( $field, $user_login );
+				if ( $account ) {
+					$logins[] = $account->user_login;
+				}
+			}
+
+			if ( array_intersect( array_map( 'strtolower', $logins ), array_map( 'strtolower', $nologin_accounts ) ) ) {
 				// Returning a WP_Error from an authenticate filter doesn't block auth, as a later hooked item can return truthful.
 				remove_all_actions( 'authenticate' );
 
