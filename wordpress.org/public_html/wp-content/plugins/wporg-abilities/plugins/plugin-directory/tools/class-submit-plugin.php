@@ -554,7 +554,7 @@ TEXT
 			'reserved_name'              => 'This slug is reserved. Choose a different plugin name. See wporg://plugins/plugin-directory/reserved-slugs for the full list.',
 			'trademarked_name'           => 'Your plugin name contains a trademarked term. Change the Plugin Name to avoid it. If you own the trademark, email plugins@wordpress.org.',
 			'already_exists'             => 'A plugin with this name or slug already exists by another author. Change your Plugin Name header to something unique.',
-			'already_submitted'          => 'You already submitted this plugin. While it is in review, upload a new version by providing the plugin_slug parameter. Once it is approved or published, update it via SVN instead. Use wporg://plugins/plugin-directory/get-plugin-status to check.',
+			'already_submitted'          => 'You already submitted this plugin. While it is in review, upload a new version by providing the plugin_slug parameter. Once it is no longer in review, this tool does not take new versions of it: update an approved or published plugin via SVN, and email plugins@wordpress.org about a closed one. Use wporg://plugins/plugin-directory/get-plugin-status to check.',
 			'already_exists_in_the_wild' => 'This plugin name is already in use outside WordPress.org with significant installs. Choose a different name to avoid conflicts.',
 			'no_description'             => 'Add a "Description:" header to your main plugin file. See wporg://plugins/plugin-directory/plugin-headers.',
 			'no_version'                 => 'Add a "Version:" header to your main plugin file. See wporg://plugins/plugin-directory/plugin-headers.',
