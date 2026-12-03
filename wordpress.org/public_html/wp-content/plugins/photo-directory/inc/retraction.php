@@ -461,6 +461,34 @@ class Retraction {
 	}
 
 	/**
+	 * Determines if the current user can retract photos on behalf of a contributor.
+	 *
+	 * Retractions on a contributor's behalf must be attributable to a moderator
+	 * other than the contributor, else they would be recorded as unattributed or
+	 * as self-retractions.
+	 *
+	 * @param int $contributor_id The ID of the contributor whose photos are to be retracted.
+	 * @return true|\WP_Error True if the current user can retract the photos, else an error.
+	 */
+	public static function can_current_user_retract_for( $contributor_id ) {
+		$user_id = get_current_user_id();
+
+		if ( ! $user_id ) {
+			return new \WP_Error( 'no_user', __( 'Retractions on behalf of a contributor must be performed by a moderator.', 'wporg-photos' ) );
+		}
+
+		if ( (int) $contributor_id === $user_id ) {
+			return new \WP_Error( 'is_contributor', __( 'The moderator cannot be the contributor whose photos are being retracted.', 'wporg-photos' ) );
+		}
+
+		if ( ! Rejection::current_user_can_delete_photos() ) {
+			return new \WP_Error( 'not_moderator', __( 'Only moderators can retract photos on behalf of a contributor.', 'wporg-photos' ) );
+		}
+
+		return true;
+	}
+
+	/**
 	 * Retracts a photo.
 	 *
 	 * Does not check whether the current user is permitted to do so.

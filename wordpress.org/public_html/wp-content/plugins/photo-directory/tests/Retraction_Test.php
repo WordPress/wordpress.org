@@ -350,6 +350,23 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Retractions on behalf of a contributor require a moderator other than the contributor.
+	 *
+	 * @return void
+	 */
+	public function test_can_current_user_retract_for(): void {
+		$this->assertSame( 'no_user', Retraction::can_current_user_retract_for( self::$contributor )->get_error_code() );
+
+		wp_set_current_user( self::$other_user );
+		$this->assertSame( 'not_moderator', Retraction::can_current_user_retract_for( self::$contributor )->get_error_code() );
+
+		( new WP_User( self::$moderator ) )->add_cap( 'delete_photos' );
+		wp_set_current_user( self::$moderator );
+		$this->assertTrue( Retraction::can_current_user_retract_for( self::$contributor ) );
+		$this->assertSame( 'is_contributor', Retraction::can_current_user_retract_for( self::$moderator )->get_error_code() );
+	}
+
+	/**
 	 * Retractions by moderators count towards the limit without being blocked by it.
 	 *
 	 * @return void
