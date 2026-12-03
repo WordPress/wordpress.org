@@ -907,6 +907,9 @@ add_filter( 'render_block_core/site-title', __NAMESPACE__ . '\modify_site_title_
 
 /**
  * Inject a script to trigger Prism (syntax highlighter) after o2 content is rendered.
+ *
+ * Runs again on `pd-script-load`, which o2 fires each time it re-renders a post, for example after Follow.
+ * Each code element is highlighted once, so blocks o2 left alone keep their DOM.
  */
 add_action(
 	'wp_footer',
@@ -914,9 +917,14 @@ add_action(
 		wp_add_inline_script(
 			'mkaz-code-syntax-prism-js',
 			'jQuery( document ).on(
-				"ready.o2",
+				"ready.o2 pd-script-load",
 				function () {
-					setTimeout( () => Prism.highlightAll(), 10 );
+					setTimeout( () => {
+						document.querySelectorAll( "code[class*=language-]:not([data-o2-prism]), [class*=language-] code:not([data-o2-prism]), code[class*=lang-]:not([data-o2-prism]), [class*=lang-] code:not([data-o2-prism])" ).forEach( ( el ) => {
+							el.dataset.o2Prism = "1";
+							Prism.highlightElement( el );
+						} );
+					}, 10 );
 				}
 			);',
 			'after'
@@ -946,3 +954,50 @@ function jetpack_sharing_o2_compat() {
 	);
 }
 add_action( 'wp_footer', __NAMESPACE__ . '\jetpack_sharing_o2_compat' );
+
+/**
+ * Attaches Gravatar hovercards to avatars that o2 renders.
+ *
+ * Jetpack attaches hovercards once, on page load, but o2 then replaces the page content
+ * with its own rendering and keeps adding comments, so those avatars never got a card.
+ *
+ * @see https://meta.trac.wordpress.org/ticket/7956
+ */
+function gravatar_hovercards_o2_compat() {
+	wp_add_inline_script(
+		'wpgroho',
+		<<<'JS'
+		( function() {
+			function attachHovercards() {
+				document.querySelectorAll( 'img[src*="gravatar.com/avatar/"]:not(.grav-hashed):not([data-o2-hovercard])' ).forEach( function( avatar ) {
+					if ( avatar.closest( '#wpadminbar, .gravatar-hovercard' ) ) {
+						return;
+					}
+
+					// Gravatar.init() takes a selector, so flag the avatar to attach to it alone.
+					avatar.setAttribute( 'data-o2-hovercard', 'pending' );
+					Gravatar.init( 'img[data-o2-hovercard="pending"]' );
+					avatar.setAttribute( 'data-o2-hovercard', '' );
+				} );
+			}
+
+			function init() {
+				if ( 'undefined' === typeof Gravatar ) {
+					return;
+				}
+
+				attachHovercards();
+				new MutationObserver( attachHovercards ).observe( document.body, { childList: true, subtree: true } );
+			}
+
+			if ( 'loading' === document.readyState ) {
+				document.addEventListener( 'DOMContentLoaded', init );
+			} else {
+				init();
+			}
+		} )();
+		JS,
+		'after'
+	);
+}
+add_action( 'wp_footer', __NAMESPACE__ . '\gravatar_hovercards_o2_compat' );

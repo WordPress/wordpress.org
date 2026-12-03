@@ -68,6 +68,12 @@ final class MessageTest extends TestCase {
 
 		// Exim: the HELO is inside the parentheses.
 		$this->assertSame( '93.184.216.34', Message::sender_ip( "Received: from [93.184.216.34] (helo=[8.8.8.8]) by mx.wordpress.org\r\n" ) );
+
+		// An envelope sender's address naming LMTP doesn't make the newest hop local delivery.
+		$headers = "Received: from sender.example (sender.example [203.0.113.50]) by smtp1.dca.wordpress.org (Postfix) with ESMTPS id 1 (envelope-from <\"a with LMTP\"@sender.example>)\r\n"
+			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by sender.example\r\n";
+
+		$this->assertSame( '203.0.113.50', Message::sender_ip( $headers ) );
 	}
 
 	/**
@@ -80,18 +86,59 @@ final class MessageTest extends TestCase {
 			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by mx.wordpress.org\r\n";
 
 		$this->assertNull( Message::sender_ip( $headers ) );
+
+		// A HELO that claims LMTP below the topmost hop doesn't make it local delivery.
+		$headers = "Received: from x by y with LMTP (sender.example [203.0.113.5]) by smtp1.dca.wordpress.org (Postfix) with ESMTPS id 1\r\n"
+			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by evil.example.org\r\n";
+
+		$this->assertNull( Message::sender_ip( "Received: from imap.wordpress.org by imap.wordpress.org with LMTP\r\n" . $headers ) );
 	}
 
 	/**
-	 * Local delivery names no sending server, and is skipped.
+	 * Local delivery hands the email from a server to itself, and is skipped.
 	 *
+	 * @dataProvider data_local_delivery
+	 *
+	 * @param string $headers Raw email headers.
+	 * @param string $ip      The sender's IP address.
 	 * @return void
 	 */
-	public function test_local_delivery_is_skipped(): void {
-		$headers = "Received: by imap.wordpress.org with LMTP id 1; Wed, 1 Oct 2026 10:00:01 +0000\r\n"
-			. "Received: from example.org (example.org [93.184.216.34]) by mx.wordpress.org\r\n";
+	public function test_local_delivery_is_skipped( string $headers, string $ip ): void {
+		$this->assertSame( $ip, Message::sender_ip( $headers ) );
+	}
 
-		$this->assertSame( '93.184.216.34', Message::sender_ip( $headers ) );
+	/**
+	 * Local delivery with and without a "from" part.
+	 *
+	 * @return array
+	 */
+	public static function data_local_delivery(): array {
+		return array(
+			'without a sending server'       => array(
+				"Received: by imap.wordpress.org with LMTP id 1; Wed, 1 Oct 2026 10:00:01 +0000\r\n"
+					. "Received: from example.org (example.org [93.184.216.34]) by mx.wordpress.org\r\n",
+				'93.184.216.34',
+			),
+			// Production's headers: Dovecot names the host itself, without an address.
+			'naming itself, as Dovecot does' => array(
+				"Delivered-To: dpo-at-wordpress-dot-org@freescout.wordpress.org\r\n"
+					. "Received: from freescout.dca.wordpress.org\r\n"
+					. "\tby freescout.dca.wordpress.org with LMTP\r\n"
+					. "\tid DFSwNH3tDmsO+C0A8PBmkw\r\n"
+					. "\t(envelope-from <bounce@email-forward.wordpress.org>)\r\n"
+					. "\tfor <dpo-at-wordpress-dot-org@freescout.wordpress.org>; Tue, 01 Dec 2026 15:53:33 +0000\r\n"
+					. "Received: from smtp1.dca.wordpress.org (smtp1.dca.wordpress.org [66.6.42.146])\r\n"
+					. "\tby freescout.dca.wordpress.org (Postfix) with ESMTP id D20E25808FF\r\n"
+					. "\tfor <dpo-at-wordpress-dot-org@freescout.wordpress.org>; Tue, 01 Dec 2026 15:53:33 +0000 (UTC)\r\n"
+					. "Received: from sender-145.psu3.zcsend.net (sender-145.psu3.zcsend.net [135.84.81.145])\r\n"
+					. "\t(using TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits)\r\n"
+					. "\t key-exchange x25519 server-signature RSA-PSS (2048 bits) server-digest SHA256)\r\n"
+					. "\t(No client certificate requested)\r\n"
+					. "\tby smtp1.dca.wordpress.org (Postfix) with ESMTPS id 4jf55j1jp9z5wY8\r\n"
+					. "\tfor <dpo@wordpress.org>; Tue, 01 Dec 2026 15:53:33 +0000\r\n",
+				'135.84.81.145',
+			),
+		);
 	}
 
 	/**

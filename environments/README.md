@@ -462,6 +462,8 @@ npm run freescout:test
 
 **Other FreeScout versions:** `FREESCOUT_REF` takes any FreeScout branch or release tag, e.g. `FREESCOUT_REF=master npm run freescout:start`. Each gets its own database and storage; pass the same `FREESCOUT_REF` to stop or destroy it. **Artisan:** `npm run freescout:artisan -- <command>`. **Stop / destroy:** `npm run freescout:stop`, `npm run freescout:destroy`.
 
+**Second environment (e.g. from a worktree):** start it with its own `COMPOSE_PROJECT_NAME` and free `FREESCOUT_PORT`, `MAILPIT_PORT` and `MOCK_IDP_PORT`, and pass the same `COMPOSE_PROJECT_NAME` to every later `freescout:*` command, and the same ports to every later `freescout:start`. Each project gets its own database, storage and image. A command without it reaches the default `wporg-freescout` environment, so `freescout:destroy` would delete that one's data.
+
 ## Common Commands
 
 ```bash

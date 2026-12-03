@@ -83,11 +83,22 @@ final class Akismet {
 						'timeout'         => 5,
 						'connect_timeout' => 3,
 						'allow_redirects' => false,
-						'headers'         => array( 'User-Agent' => 'FreeScout/' . config( 'app.version' ) . ' | WPOrgAkismet/1.0.0' ),
+						'headers'         => array( 'User-Agent' => 'FreeScout/' . config( 'app.version' ) . ' | WPOrgAkismet/' . self::version() ),
 					)
 				)
 			)
 		);
+	}
+
+	/**
+	 * The module's version, from its module.json, for the User-Agent.
+	 *
+	 * @return string
+	 */
+	public static function version(): string {
+		$module = \Module::findByAlias( 'wporgakismet' );
+
+		return $module ? (string) $module->get( 'version' ) : '';
 	}
 
 	/**

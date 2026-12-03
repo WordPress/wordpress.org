@@ -104,7 +104,7 @@ class WPOrg_Cli_Markdown_Import_Test extends TestCase {
 	 * @param string $markdown_source Source to store.
 	 */
 	private function store_legacy_source( int $post_id, string $markdown_source ): void {
-		$filter   = 'sanitize_post_meta_wporg_cli_markdown_source_for_handbook';
+		$filter   = 'sanitize_post_meta_wporg_cli_markdown_source';
 		$callback = array( Markdown_Import::class, 'validate_markdown_source' );
 
 		/*
@@ -426,6 +426,28 @@ class WPOrg_Cli_Markdown_Import_Test extends TestCase {
 		update_post_meta( $post_id, 'wporg_cli_markdown_source', $url );
 
 		$this->assertSame( $url, get_post_meta( $post_id, 'wporg_cli_markdown_source', true ) );
+	}
+
+	/**
+	 * A source written to another post type is checked as well.
+	 *
+	 * Themes read the key from whichever post is being viewed, not only from
+	 * handbook pages.
+	 */
+	public function test_meta_write_on_another_post_type_is_checked(): void {
+		$post_id = (int) wp_insert_post(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'publish',
+				'post_title'  => 'Regular post',
+			)
+		);
+
+		$this->posts[] = $post_id;
+
+		update_post_meta( $post_id, 'wporg_cli_markdown_source', 'https://example.org/README.md' );
+
+		$this->assertSame( '', get_post_meta( $post_id, 'wporg_cli_markdown_source', true ) );
 	}
 
 	/**

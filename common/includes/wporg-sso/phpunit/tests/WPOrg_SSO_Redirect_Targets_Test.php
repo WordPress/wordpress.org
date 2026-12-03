@@ -82,6 +82,8 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 			'full URL'              => array( 'https://make.wordpress.org/core/' ),
 			'protocol relative URL' => array( '//wordpress.org/support/' ),
 			'URL with a port'       => array( 'https://wordpress.org:443/' ),
+			'URL with empty port'   => array( 'https://make.wordpress.org:/core/' ),
+			'URL without a path'    => array( 'https://wordpress.org?s=blocks' ),
 		);
 	}
 
@@ -110,8 +112,41 @@ class WPOrg_SSO_Redirect_Targets_Test extends WPOrg_SSO_TestCase {
 			'network name in the path'  => array( 'https://evil.com/wordpress.org' ),
 			'network name in the query' => array( 'https://evil.com/?to=wordpress.org' ),
 			'network name in userinfo'  => array( 'https://wordpress.org@evil.com/' ),
+			'user part before the host' => array( 'https://user@wordpress.org/' ),
 			'relative path'             => array( '/wp-admin/' ),
 			'non-HTTP scheme'           => array( 'javascript:alert(1)' ),
+			'non-HTTP URL'              => array( 'ftp://wordpress.org/' ),
+			'port out of range'         => array( 'https://wordpress.org:99999/' ),
+			// Browsers take both of these to evil.com.
+			'URL without slashes'       => array( 'http:evil.com?to=make.wordpress.org' ),
+			'backslash ends the host'   => array( 'https://evil.com\.wordpress.org/' ),
+		);
+	}
+
+	/**
+	 * A local install is a target for itself, whatever its host looks like.
+	 *
+	 * @param string $sso_host The host, and port, the SSO runs on.
+	 * @return void
+	 */
+	#[DataProvider( 'get_local_sso_hosts' )]
+	public function test_a_local_sso_host_is_a_valid_target( string $sso_host ): void {
+		$sso = $this->make_sso( $sso_host );
+
+		$sso->sso_host = $sso_host;
+
+		$this->assertTrue( $sso->is_valid_targeted_domain( $sso_host ) );
+	}
+
+	/**
+	 * Hosts a local install runs the SSO on.
+	 *
+	 * @return array[]
+	 */
+	public static function get_local_sso_hosts(): array {
+		return array(
+			'hostname on a port'     => array( 'localhost:8888' ),
+			'IPv6 address on a port' => array( '[::1]:8888' ),
 		);
 	}
 

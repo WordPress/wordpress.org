@@ -366,6 +366,7 @@ let wpTrac,
 			wpTrac.addContributorAvatars();
 			wpTrac.requestReporterFeedback();
 			wpTrac.addNewTicketGuidance();
+			wpTrac.defaultEscalatedPriority();
 			wpTrac.requireContributionLicense();
 			wpTrac.markUgcLinks();
 
@@ -699,6 +700,13 @@ let wpTrac,
 			// Add custom buttons to the formatting toolbar.
 			wpTrac.wikiToolbar();
 
+			// Trac's positive tabindex values on toolbar buttons and WikiFormatting links put them ahead of the whole page.
+			$( '[tabindex]' )
+				.filter( function () {
+					return this.tabIndex > 0;
+				} )
+				.removeAttr( 'tabindex' );
+
 			wpTrac.linkPastedUrls();
 
 			// Force 'Attachments' and 'Modify Ticket' to be shown.
@@ -878,10 +886,17 @@ let wpTrac,
 					const firstLine = $comment.find( '.message > p' ).html().trim().replace( /<br>$/, '' );
 					$commit.append( firstLine + '&hellip;' );
 
-					const author = $el.find( '.username' ).data( 'username' );
-					$commit.append(
-						' by&nbsp;<a href="https://profiles.wordpress.org/' + author + '/">@' + author + '</a>'
-					);
+					const $username = $el.find( '.username' ),
+						author = $username.attr( 'data-username' );
+					if ( author ) {
+						const nicename = encodeURIComponent( $username.attr( 'data-nicename' ) || author );
+						$commit.append(
+							' by&nbsp;',
+							$( '<a/>', { href: `https://profiles.wordpress.org/${ nicename }/` } ).text(
+								`@${ author }`
+							)
+						);
+					}
 
 					const date = $el.find( '.time-ago' ).html();
 					$commit.append( ' ' + date );
@@ -1007,6 +1022,14 @@ let wpTrac,
 			$( '#metanav form#logout' ).replaceWith(
 				`<a href="https://login.wordpress.org/logout?redirect_to=${ currentUrl }">Logout</a>`
 			);
+
+			// For signed-in users, Trac routes feed links through /login?referer=…, which drops the feed.
+			$( '#altlinks a[href^="/login?"], link[rel="alternate"][href^="/login?"]' ).each( function () {
+				const referer = new URLSearchParams( this.getAttribute( 'href' ).split( '?' )[ 1 ] ).get( 'referer' );
+				if ( referer && referer.startsWith( '/' ) && ! referer.startsWith( '//' ) ) {
+					this.setAttribute( 'href', referer );
+				}
+			} );
 		},
 
 		/**
@@ -1145,6 +1168,25 @@ let wpTrac,
 		},
 
 		/**
+		 * Defaults the priority of a new ticket from an escalated reporter to the highest.
+		 *
+		 * @see https://wordpress.slack.com/archives/C02QB8GMM/p1795226330135979
+		 */
+		defaultEscalatedPriority() {
+			// Keep in sync with svn.wordpress.org/bin/slack-trac-hook.php.
+			const escalatedReporters = [ 'barry' ];
+
+			// A preview keeps whatever priority the reporter picked.
+			if ( ! wpTrac.isNewTicket() || $( '#ticketbox.ticketdraft' ).length ) {
+				return;
+			}
+
+			if ( escalatedReporters.includes( wpTrac.currentUser ) ) {
+				$( '#field-priority option[value="highest omg bbq"]' ).prop( 'selected', true );
+			}
+		},
+
+		/**
 		 * Requires attachments to be contributed under the GPL.
 		 */
 		requireContributionLicense() {
@@ -1246,7 +1288,6 @@ let wpTrac,
 					href: '#',
 					id,
 					title,
-					tabIndex: 400,
 				} );
 				$button.on( 'click', function () {
 					if ( false === $textarea.prop( 'disabled' ) && false === $textarea.prop( 'readonly' ) ) {
@@ -1535,7 +1576,7 @@ let wpTrac,
 					toggle.hide();
 
 					const selectedComponent = component.val();
-					if ( ! ( selectedComponent in bugTrackerLocations ) ) {
+					if ( ! Object.prototype.hasOwnProperty.call( bugTrackerLocations, selectedComponent ) ) {
 						toggle.show();
 						return;
 					}
@@ -1549,7 +1590,7 @@ let wpTrac,
 
 					$( 'div.buttons' ).before(
 						`<div class="wp-notice component">
-						<p><strong>Tickets related to ${ tracker.bug_text || selectedComponent }</strong> should be filed on the
+						<p><strong>Tickets related to ${ tracker.bug_text || escapeHtml( selectedComponent ) }</strong> should be filed on the
 						<a href="${ tracker.tracker }">${ tracker.tracker_text || tracker.tracker }</a></p>
 						<p>Would you mind creating this ticket over there instead if appropriate?
 						${
@@ -1560,7 +1601,7 @@ let wpTrac,
 						${
 							wpTrac.isNewTicket() && tracker.allow_bypass
 								? `<p>If this isn't related to ${
-										tracker.bug_text || selectedComponent
+										tracker.bug_text || escapeHtml( selectedComponent )
 								  }, please continue to open this ticket here.</p>`
 								: ''
 						}
@@ -1599,6 +1640,12 @@ let wpTrac,
 							callbacks: {
 								filter: this.filterTicketParticipants,
 								remoteFilter: this.filterNonTicketParticipants,
+								// List items are parsed as HTML; text inserted into the comment is not.
+								tplEval( tpl, item ) {
+									const escape = tpl === this.getOpt( 'displayTpl' ) ? escapeHtml : String;
+
+									return tpl.replace( /\$\{([^}]*)\}/g, ( tag, key ) => escape( item[ key ] ) );
+								},
 							},
 						} )
 						.atwho( {
@@ -1627,10 +1674,10 @@ let wpTrac,
 					}
 
 					const results = [],
-						regex = new RegExp( '^' + query, 'ig' ); // start of string
+						prefix = query.toLowerCase();
 
 					$.each( nonTicketParticipants, function ( key, value ) {
-						if ( value.toLowerCase().match( regex ) ) {
+						if ( value.toLowerCase().startsWith( prefix ) ) {
 							results.push( { name: value } );
 						}
 					} );
@@ -1645,10 +1692,10 @@ let wpTrac,
 					}
 
 					const results = [],
-						regex = new RegExp( '^' + query, 'ig' ); // start of string
+						prefix = query.toLowerCase();
 
 					$.each( ticketParticipants, function ( key, value ) {
-						if ( value.toLowerCase().match( regex ) ) {
+						if ( value.toLowerCase().startsWith( prefix ) ) {
 							results.push( value );
 						}
 					} );
@@ -1665,15 +1712,17 @@ let wpTrac,
 
 					// Most recent should show up first.
 					$( $( '.change .username' ).get().reverse() ).each( function () {
-						let username = $( this ).data( 'username' );
+						// Read as attributes: .data() turns a name like "12345" into a number.
+						let username = $( this ).attr( 'data-username' );
+						const nicename = $( this ).attr( 'data-nicename' );
 
 						// Override the username with the nicename if it differs by more than just case (ie. spaces, etc)
 						if (
-							$( this ).data( 'nicename' ) &&
-							username.toLowerCase() !== $( this ).data( 'nicename' ).toLowerCase() &&
+							nicename &&
+							username.toLowerCase() !== nicename.toLowerCase() &&
 							wpTrac.currentUser !== username
 						) {
-							username = $( this ).data( 'nicename' );
+							username = nicename;
 						}
 
 						if ( typeof username !== 'undefined' && ! excludeSet.has( username ) ) {
@@ -1683,7 +1732,7 @@ let wpTrac,
 
 					// Add ticket reporter.
 					let ticketReporter = $( '#ticket td[headers="h_reporter"]' ).text().trim();
-					const ticketReporterNicename = $( '#ticket td[headers="h_reporter"] a' ).data( 'nicename' );
+					const ticketReporterNicename = $( '#ticket td[headers="h_reporter"] a' ).attr( 'data-nicename' );
 					// Override the username with the nicename if it differs by more than just case (ie. spaces, etc)
 					if (
 						ticketReporter &&
@@ -1942,7 +1991,7 @@ let wpTrac,
 					if ( 1 !== keywords.length || keywords[ 0 ] !== '' ) {
 						keywords.forEach( function ( v ) {
 							const span = keywordSpan( v );
-							if ( v in coreKeywordList ) {
+							if ( Object.prototype.hasOwnProperty.call( coreKeywordList, v ) ) {
 								span.title = coreKeywordList[ v ];
 							}
 							elements.bin.append( span );
@@ -1988,7 +2037,7 @@ let wpTrac,
 					keywords.push( keyword );
 
 					// Update the dropdown. Core keywords also get a title attribute with their description.
-					if ( keyword in coreKeywordList ) {
+					if ( Object.prototype.hasOwnProperty.call( coreKeywordList, keyword ) ) {
 						elements.add
 							.find( 'option[value=' + keyword + ']' )
 							.prop( 'disabled', true )
@@ -2027,7 +2076,7 @@ let wpTrac,
 					keywords = keywords.filter( ( v ) => v !== keyword );
 
 					// Update the core keyword dropdown.
-					if ( keyword in coreKeywordList ) {
+					if ( Object.prototype.hasOwnProperty.call( coreKeywordList, keyword ) ) {
 						elements.add
 							.find( 'option[value=' + keyword + ']' )
 							.prop( 'disabled', false )
@@ -2819,7 +2868,8 @@ let wpTrac,
 						e.preventDefault();
 						const component = $( this ).text();
 
-						$( `#field-component option[value="${ component }"]` )
+						$( '#field-component option' )
+							.filter( ( index, option ) => option.value === component )
 							.prop( 'selected', 'selected' )
 							.trigger( 'change' );
 					} );
@@ -2840,7 +2890,9 @@ let wpTrac,
 					const ulList = $( '<ul/>' );
 
 					matchingComponents.forEach( ( component ) => {
-						ulList.append( $( `<li><a href="#" class="component">${ component }</a></li>` ) );
+						ulList.append(
+							$( '<li/>' ).append( $( '<a href="#" class="component"/>' ).text( component ) )
+						);
 					} );
 					template.append( ulList );
 				}
