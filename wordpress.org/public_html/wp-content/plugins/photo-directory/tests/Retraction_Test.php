@@ -8,6 +8,7 @@
 declare( strict_types = 1 );
 
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\DataProvider;
 use WordPressdotorg\Photo_Directory\Tests\Helpers;
 use WordPressdotorg\Photo_Directory\Flagged;
 use WordPressdotorg\Photo_Directory\Photo;
@@ -66,6 +67,114 @@ class Retraction_Test extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		reset_phpmailer_instance();
+	}
+
+	/**
+	 * Saving an editable private note must preserve disabled, omitted fields.
+	 *
+	 * @param string $initial_status Original photo status.
+	 * @param string $action Retraction, ordinary rejection, or no transition.
+	 */
+	#[DataProvider( 'private_note_save_scenarios' )]
+	public function test_private_note_save_preserves_omitted_fields( string $initial_status, string $action ): void {
+		get_user_by( 'id', self::$moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( self::$moderator );
+		$post_id = $this->create_photo( $initial_status );
+		if ( 'retract' === $action ) {
+			$this->assertTrue( Retraction::retract( $post_id, [ 'send_email' => false ] ) );
+		} elseif ( 'reject' === $action ) {
+			update_post_meta( $post_id, 'rejected_reason', 'faces' );
+			$this->assertNotWPError(
+				wp_update_post(
+					[
+						'ID'          => $post_id,
+						'post_status' => 'reject',
+					],
+					true
+				)
+			);
+		}
+		update_post_meta( $post_id, 'moderator_note_to_user', 'Original rejection note' );
+		update_post_meta( $post_id, 'moderator_note_to_user_on_publish', 'Original approval note' );
+		update_post_meta( $post_id, 'moderator_private_note', 'Earlier private note' );
+		$reason         = Rejection::get_rejection_reason( $post_id );
+		$retracted_from = Retraction::get_retracted_from( $post_id );
+		$before         = get_post_meta( $post_id );
+		unset( $before['moderator_private_note'] );
+		reset_phpmailer_instance();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Preserve the test request; the handler verifies its nonce.
+		$original_post = $_POST;
+		try {
+			foreach ( [ 'Updated private note', '' ] as $private_note ) {
+				$_POST = [
+					'photo-rejection-nonce'  => wp_create_nonce( 'photo-rejection-post-save-' . $post_id ),
+					'moderator_private_note' => $private_note,
+				];
+				$this->assertNotWPError(
+					wp_update_post(
+						[
+							'ID'           => $post_id,
+							'post_content' => 'Updated caption',
+						],
+						true
+					)
+				);
+				$this->assertSame( $private_note, get_post_meta( $post_id, 'moderator_private_note', true ) );
+				$this->assertSame( $reason, Rejection::get_rejection_reason( $post_id ) );
+				$this->assertSame( $retracted_from, Retraction::get_retracted_from( $post_id ) );
+				$after = get_post_meta( $post_id );
+				unset( $after['moderator_private_note'] );
+				$this->assertEquals( $before, $after );
+				$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+			}
+		} finally {
+			$_POST = $original_post;
+		}
+	}
+
+	/**
+	 * Provides retracted, rejected, and published photos with disabled fields.
+	 *
+	 * @return array
+	 */
+	public static function private_note_save_scenarios(): array {
+		return [
+			'retracted pending photo'   => [ 'pending', 'retract' ],
+			'retracted published photo' => [ 'publish', 'retract' ],
+			'ordinary rejection'        => [ 'pending', 'reject' ],
+			'published photo'           => [ 'publish', 'none' ],
+		];
+	}
+
+	/** Explicitly empty submitted fields still clear previously saved values. */
+	public function test_explicit_empty_rejection_fields_are_cleared(): void {
+		get_user_by( 'id', self::$moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( self::$moderator );
+		$post_id = $this->create_photo();
+		$keys    = [ 'rejected_reason', 'moderator_note_to_user', 'moderator_note_to_user_on_publish', 'moderator_private_note' ];
+		foreach ( $keys as $key ) {
+			update_post_meta( $post_id, $key, 'Previous value' );
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Preserve the test request; the handler verifies its nonce.
+		$original_post = $_POST;
+		try {
+			$_POST                          = array_fill_keys( $keys, '' );
+			$_POST['photo-rejection-nonce'] = wp_create_nonce( 'photo-rejection-post-save-' . $post_id );
+			$this->assertNotWPError(
+				wp_update_post(
+					[
+						'ID'           => $post_id,
+						'post_content' => 'Updated caption',
+					],
+					true
+				)
+			);
+			foreach ( $keys as $key ) {
+				$this->assertFalse( metadata_exists( 'post', $post_id, $key ) );
+			}
+		} finally {
+			$_POST = $original_post;
+		}
 	}
 
 	/**

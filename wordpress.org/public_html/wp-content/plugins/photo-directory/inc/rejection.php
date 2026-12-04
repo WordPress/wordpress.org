@@ -1224,6 +1224,10 @@ JS;
 				continue;
 			}
 
+			// Disabled fields are omitted by the editor. Preserve them; only submitted values may change.
+			if ( ! array_key_exists( $meta_key, $_POST ) ) {
+				continue;
+			}
 			$value = $_POST[ $meta_key ] ?? '';
 
 			if ( $value ) {
