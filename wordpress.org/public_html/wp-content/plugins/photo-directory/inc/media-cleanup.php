@@ -259,6 +259,8 @@ class Media_Cleanup {
 	 * @return true|\WP_Error
 	 */
 	public static function run( $post_id, $initial_cleanup = false ) {
+		global $wpdb;
+
 		clean_post_cache( $post_id );
 		$post = get_post( $post_id );
 		if ( ! $post || Registrations::get_post_type() !== $post->post_type
@@ -281,12 +283,18 @@ class Media_Cleanup {
 			if ( ! self::save_record( $post_id, $record ) ) {
 				return new \WP_Error( 'cleanup_record_failed', 'Could not save the cleanup recovery record. No media was deleted.' );
 			}
-			foreach ( get_attached_media( '', $post ) as $attachment ) {
-				$files = self::attachment_files( $attachment->ID );
+			// Read all child attachments directly so a query failure cannot look like an empty inventory.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+			$attachment_ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'attachment' ORDER BY ID", $post_id ) );
+			if ( $wpdb->last_error ) {
+				return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_query_failed', 'Could not read the attachment inventory. No media was deleted.' ) );
+			}
+			foreach ( $attachment_ids as $attachment_id ) {
+				$files = self::attachment_files( $attachment_id );
 				if ( is_wp_error( $files ) ) {
 					return self::record_error( $post_id, $record, $files );
 				}
-				$record['attachments'][ $attachment->ID ] = $files;
+				$record['attachments'][ $attachment_id ] = $files;
 			}
 			$record['prepared'] = true;
 			if ( ! self::save_record( $post_id, $record ) ) {

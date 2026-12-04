@@ -162,6 +162,62 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 		$this->assertFileExists( $files[0] );
 	}
 
+	/** A failed attachment read must preserve media and remain retryable. */
+	public function test_failed_attachment_query_does_not_complete_cleanup(): void {
+		global $wpdb;
+		[ $id, $attachment_id, $files, $owner ] = $this->photo_with_media();
+		$failed_queries                         = 0;
+		$fail_query                             = static function ( $query ) use ( $wpdb, $id, &$failed_queries ) {
+			if ( str_starts_with( ltrim( $query ), 'SELECT' )
+				&& str_contains( $query, $wpdb->posts )
+				&& str_contains( $query, "'attachment'" )
+				&& preg_match( '/post_parent\s*=\s*' . $id . '\b/', $query ) ) {
+				++$failed_queries;
+				return "SELECT photo_cleanup_missing_column FROM {$wpdb->posts}";
+			}
+			return $query;
+		};
+		$previous_suppression                   = $wpdb->suppress_errors();
+		add_filter( 'query', $fail_query );
+		try {
+			$this->assertTrue( Retraction::retract( $id ) );
+			$this->assertGreaterThan( 0, $failed_queries );
+			$this->assertFalse( Media_Cleanup::is_complete( $id ) );
+			$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+			$record = get_post_meta( $id, Media_Cleanup::META_KEY, true );
+			$this->assertFalse( $record['prepared'] );
+			$result = Media_Cleanup::run( $id );
+			$this->assertWPError( $result );
+			$this->assertSame( 'cleanup_attachment_query_failed', $result->get_error_code() );
+			$this->assertNotNull( get_post( $attachment_id ) );
+			foreach ( $files as $file ) {
+				$this->assertFileExists( $file );
+			}
+		} finally {
+			remove_filter( 'query', $fail_query );
+			$wpdb->suppress_errors( $previous_suppression );
+		}
+
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertNull( get_post( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileDoesNotExist( $file );
+		}
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/** A successful empty inventory read can complete cleanup. */
+	public function test_successful_empty_attachment_query_completes_cleanup(): void {
+		$owner = self::factory()->user->create();
+		$id    = Helpers::create_photo( [ 'post_author' => $owner ] );
+		wp_set_current_user( $owner );
+		$this->assertTrue( Retraction::retract( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+	}
+
 	/**
 	 * Cleanup never deletes a pending photo's media or a reparented attachment.
 	 */
