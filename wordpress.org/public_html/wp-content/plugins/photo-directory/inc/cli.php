@@ -462,13 +462,13 @@ class CLI extends \WP_CLI_Command {
 			WP_CLI::error( 'Use either --list or explicit photo IDs.' );
 		}
 		if ( $list ) {
+			// Include photos whose initial recovery-record write failed.
 			$args = get_posts(
 				[
 					'post_type'      => Registrations::get_post_type(),
 					'post_status'    => [ Rejection::get_post_status(), 'trash' ],
 					'posts_per_page' => -1,
 					'fields'         => 'ids',
-					'meta_key'       => Media_Cleanup::META_KEY,
 				]
 			);
 			$args = array_filter( $args, [ Media_Cleanup::class, 'is_pending' ] );
@@ -490,8 +490,8 @@ class CLI extends \WP_CLI_Command {
 			$ids[ $id ] = $id;
 			$rows[]     = [
 				'ID'      => $id,
-				'cleanup' => $record['state'] ?? 'not recorded',
-				'error'   => $record['error'] ?? '',
+				'cleanup' => $record['state'] ?? 'manual review required',
+				'error'   => $record ? ( $record['error'] ?? '' ) : 'No recovery inventory exists.',
 			];
 		}
 		WP_CLI\Utils\format_items( 'table', $rows, [ 'ID', 'cleanup', 'error' ] );

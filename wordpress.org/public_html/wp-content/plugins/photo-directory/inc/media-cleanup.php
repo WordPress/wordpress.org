@@ -63,7 +63,10 @@ class Media_Cleanup {
 	public static function is_pending( $post_id ) {
 		$record = get_post_meta( $post_id, self::META_KEY, true );
 		return ( is_array( $record ) && 'pending' === ( $record['state'] ?? '' ) )
-			|| ( ! $record && Rejection::is_post_rejected( $post_id ) && get_attached_media( '', $post_id ) );
+			|| ( ! $record
+				&& ( Rejection::is_post_rejected( $post_id )
+					|| ( 'trash' === get_post_status( $post_id ) && Rejection::get_post_status() === get_post_meta( $post_id, '_wp_trash_meta_status', true ) ) )
+				&& get_attached_media( '', $post_id ) );
 	}
 
 	/**

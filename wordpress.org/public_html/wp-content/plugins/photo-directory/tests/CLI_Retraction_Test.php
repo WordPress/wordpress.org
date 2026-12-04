@@ -28,6 +28,93 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Cleanup discovery includes missing inventories without changing any media or records.
+	 *
+	 * @param bool $trashed Whether rejected photos have been moved to Trash.
+	 */
+	#[DataProvider( 'cleanup_list_statuses' )]
+	public function test_cleanup_list_includes_missing_inventory( bool $trashed ): void {
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$missing_id   = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$saved_id     = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$complete_id  = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$empty_id     = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$pending_id   = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$unrelated_id = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$upload       = wp_upload_bits( "cli-list-{$missing_id}.jpg", null, 'Test image' );
+		$this->assertFalse( $upload['error'] );
+		$attachment_id = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], $upload['file'], $missing_id, true );
+		$this->assertNotWPError( $attachment_id );
+		// Missing file metadata leaves a saved but unprepared cleanup record.
+		self::factory()->post->create(
+			[
+				'post_type'   => 'attachment',
+				'post_parent' => $saved_id,
+			]
+		);
+		self::factory()->post->create(
+			[
+				'post_type'   => 'attachment',
+				'post_parent' => $unrelated_id,
+			]
+		);
+		$refuse_record = static function ( $check, $object_id, $key ) use ( $missing_id ) {
+			return $missing_id === $object_id && Media_Cleanup::META_KEY === $key ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $refuse_record, 10, 3 );
+		try {
+			foreach ( [ $missing_id, $saved_id, $complete_id, $empty_id ] as $id ) {
+				$this->assertTrue( Retraction::retract( $id, [ 'send_email' => false ] ) );
+				if ( $trashed ) {
+					$this->assertNotFalse( wp_trash_post( $id ) );
+				}
+			}
+			remove_filter( 'update_post_metadata', $refuse_record, 10 );
+			delete_post_meta( $empty_id, Media_Cleanup::META_KEY );
+			$this->assertNotFalse( wp_trash_post( $unrelated_id ) );
+			$ids    = [ $missing_id, $saved_id, $complete_id, $empty_id, $pending_id, $unrelated_id, $attachment_id ];
+			$before = array_map( 'get_post_meta', $ids );
+			reset_phpmailer_instance();
+			WP_CLI::$on_confirm = function () {
+				$this->fail( 'Listing cleanup must not request deletion confirmation.' );
+			};
+
+			( new CLI() )->cleanup_media( [], [ 'list' => true ] );
+
+			$rows = array_column( WP_CLI::$preview, null, 'ID' );
+			$this->assertCount( 2, $rows );
+			$this->assertArrayHasKey( $missing_id, $rows );
+			$this->assertSame( 'manual review required', $rows[ $missing_id ]['cleanup'] );
+			$this->assertSame( 'No recovery inventory exists.', $rows[ $missing_id ]['error'] );
+			$this->assertArrayHasKey( $saved_id, $rows );
+			$this->assertSame( 'pending', $rows[ $saved_id ]['cleanup'] );
+			$this->assertSame( $before, array_map( 'get_post_meta', $ids ) );
+			$this->assertNotNull( get_post( $attachment_id ) );
+			$this->assertFileExists( $upload['file'] );
+			$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+			$this->assertSame( [ 'No files or records were changed.' ], WP_CLI::$successes );
+		} finally {
+			remove_filter( 'update_post_metadata', $refuse_record, 10 );
+			wp_delete_file( $upload['file'] );
+		}
+	}
+
+	/**
+	 * Provides retained and trashed rejected photos.
+	 *
+	 * @return array
+	 */
+	public static function cleanup_list_statuses(): array {
+		return [
+			'rejected' => [ false ],
+			'trashed'  => [ true ],
+		];
+	}
+
+	/**
 	 * Recovery advice must distinguish a missing inventory from saved retry information.
 	 *
 	 * @param bool $save_record Whether the initial recovery record can be saved.
