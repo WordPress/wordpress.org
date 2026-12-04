@@ -117,6 +117,128 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Retracts a photo while forcing attachment row deletion to fail after metadata removal.
+	 *
+	 * @param int $post_id Photo ID.
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function retract_with_failed_attachment_delete( int $post_id, int $attachment_id ): void {
+		global $wpdb;
+		$failed               = false;
+		$fail_delete          = static function ( $query ) use ( $wpdb, $attachment_id, &$failed ) {
+			if ( str_starts_with( $query, "DELETE FROM `{$wpdb->posts}`" )
+				&& preg_match( '/`ID`\s*=\s*' . $attachment_id . '\b/', $query ) ) {
+				$failed = true;
+				return "SELECT photo_cleanup_missing_column FROM {$wpdb->posts}";
+			}
+			return $query;
+		};
+		$previous_suppression = $wpdb->suppress_errors();
+		add_filter( 'query', $fail_delete );
+		try {
+			$this->assertTrue( Retraction::retract( $post_id ) );
+			$this->assertTrue( $failed );
+		} finally {
+			remove_filter( 'query', $fail_delete );
+			$wpdb->suppress_errors( $previous_suppression );
+		}
+		$this->assertNotNull( get_post( $attachment_id ) );
+		$this->assertSame( [], get_post_meta( $attachment_id ) );
+		$this->assertTrue( Media_Cleanup::is_pending( $post_id ) );
+	}
+
+	/** A checkpoint permits retry when core removed metadata but not the attachment row. */
+	public function test_retry_after_attachment_row_deletion_failure(): void {
+		[ $id, $attachment_id, $files, $owner ] = $this->photo_with_media();
+		$this->retract_with_failed_attachment_delete( $id, $attachment_id );
+		foreach ( $files as $file ) {
+			$this->assertFileExists( $file );
+		}
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertNull( get_post( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileDoesNotExist( $file );
+		}
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * A deletion checkpoint must not authorize changed attachments or undocumented partial deletions.
+	 *
+	 * @param string $change Change made before retry.
+	 */
+	#[DataProvider( 'partial_deletion_changes' )]
+	public function test_partial_deletion_retry_refuses_changed_attachment( string $change ): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$this->retract_with_failed_attachment_delete( $id, $attachment_id );
+		if ( 'parent' === $change ) {
+			wp_update_post(
+				[
+					'ID'          => $attachment_id,
+					'post_parent' => Helpers::create_photo(),
+				]
+			);
+		} elseif ( 'checkpoint' === $change ) {
+			$record = get_post_meta( $id, Media_Cleanup::META_KEY, true );
+			unset( $record['deleting'] );
+			update_post_meta( $id, Media_Cleanup::META_KEY, $record );
+		} elseif ( 'partial_metadata' === $change ) {
+			// Surviving backups without the main metadata can make core derive incorrect paths.
+			update_post_meta( $attachment_id, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $files[2] ) ] ] );
+		} else {
+			update_post_meta( $attachment_id, $change, 'changed file metadata' );
+		}
+		$result = Media_Cleanup::run( $id );
+		$this->assertWPError( $result );
+		$this->assertSame( 'cleanup_attachment_changed', $result->get_error_code() );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileExists( $file );
+		}
+	}
+
+	/**
+	 * Provides ownership and inventory changes that must still block recovery.
+	 *
+	 * @return array
+	 */
+	public static function partial_deletion_changes(): array {
+		return [
+			'partial metadata'  => [ 'partial_metadata' ],
+			'new parent'        => [ 'parent' ],
+			'no checkpoint'     => [ 'checkpoint' ],
+			'new main file'     => [ '_wp_attached_file' ],
+			'new size metadata' => [ '_wp_attachment_metadata' ],
+			'new backups'       => [ '_wp_attachment_backup_sizes' ],
+		];
+	}
+
+	/** No destructive operation may begin unless its deletion checkpoint is durable. */
+	public function test_deletion_checkpoint_must_be_saved(): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$metadata                       = get_post_meta( $attachment_id );
+		$refuse                         = static function ( $check, $object_id, $key, $value ) use ( $id ) {
+			return $id === $object_id && Media_Cleanup::META_KEY === $key && ! empty( $value['deleting'] ) ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $refuse, 10, 4 );
+		try {
+			$this->assertTrue( Retraction::retract( $id ) );
+		} finally {
+			remove_filter( 'update_post_metadata', $refuse, 10 );
+		}
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		$this->assertSame( $metadata, get_post_meta( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileExists( $file );
+		}
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+	}
+
+	/**
 	 * A file can survive core's successful attachment deletion and still be recovered.
 	 */
 	public function test_orphaned_file_retry_uses_saved_inventory(): void {

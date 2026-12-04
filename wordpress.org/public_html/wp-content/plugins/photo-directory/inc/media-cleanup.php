@@ -311,19 +311,37 @@ class Media_Cleanup {
 				if ( is_wp_error( $ownership ) ) {
 					return self::record_error( $post_id, $record, $ownership );
 				}
-				$attachment = get_post( $attachment_id );
+				$attachment        = get_post( $attachment_id );
+				$deletion_meta     = $record['deleting'][ $attachment_id ] ?? null;
+				$resuming_deletion = is_array( $deletion_meta );
 				if ( $attachment ) {
-					$current_files = self::attachment_files( $attachment_id );
-					if ( 'attachment' !== $attachment->post_type || (int) $attachment->post_parent !== (int) $post_id || $current_files !== $files ) {
+					$file_meta = array_intersect_key(
+						get_post_meta( $attachment_id ),
+						array_flip( [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ] )
+					);
+					if ( $resuming_deletion ) {
+						// Core removes all metadata before deleting the row. Recover that state or
+						// an untouched attachment, but never pass inconsistent partial metadata to core.
+						$inventory_matches = ! $file_meta || $file_meta === $deletion_meta;
+					} else {
+						$inventory_matches = self::attachment_files( $attachment_id ) === $files;
+					}
+					if ( 'attachment' !== $attachment->post_type || (int) $attachment->post_parent !== (int) $post_id || ! $inventory_matches ) {
 						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_changed', 'Attachment ownership or file inventory has changed; manual review is required.' ) );
+					}
+					if ( ! $resuming_deletion ) {
+						$record['deleting'][ $attachment_id ] = $file_meta;
+						if ( ! self::save_record( $post_id, $record ) ) {
+							return new \WP_Error( 'cleanup_record_failed', 'Could not checkpoint attachment deletion. This attachment was not deleted.' );
+						}
 					}
 					if ( ! wp_delete_attachment( $attachment_id, true ) || get_post( $attachment_id ) ) {
 						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_failed', 'WordPress could not delete the attachment.' ) );
 					}
 				}
 				foreach ( $files as $index => $file ) {
-					// Core already attempted deletion if the attachment existed. Only retries delete orphaned files.
-					$result = self::clean_file( $file, ! $attachment );
+					// A resumed deletion may lack the metadata core needs to delete files itself.
+					$result = self::clean_file( $file, ! $attachment || $resuming_deletion );
 					if ( is_wp_error( $result ) ) {
 						$error = $result;
 					} else {
@@ -333,6 +351,7 @@ class Media_Cleanup {
 				$record['attachments'][ $attachment_id ] = array_values( $record['attachments'][ $attachment_id ] );
 				if ( ! $record['attachments'][ $attachment_id ] ) {
 					unset( $record['attachments'][ $attachment_id ] );
+					unset( $record['deleting'][ $attachment_id ] );
 				}
 				// Do not revisit verified files during a later retry, when their names could have been reused.
 				if ( ! self::save_record( $post_id, $record ) ) {
