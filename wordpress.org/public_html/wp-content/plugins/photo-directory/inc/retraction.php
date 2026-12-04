@@ -688,17 +688,25 @@ class Retraction {
 	/**
 	 * Returns the state of a photo when it was retracted.
 	 *
+	 * Retains this information after a rejected photo is moved to Trash, including
+	 * when retrying a retraction email that could not previously be sent.
+	 *
 	 * @param int|WP_Post $post The post or post ID.
 	 * @return string Either 'pending' or 'publish', or an empty string if the photo was not retracted.
 	 */
 	public static function get_retracted_from( $post ) {
 		$post = get_post( $post );
 
-		if ( ! $post || ! Rejection::is_post_rejected( $post ) ) {
+		if ( ! $post || ( ! Rejection::is_post_rejected( $post ) && ! (
+			'trash' === $post->post_status
+			&& Rejection::get_post_status() === get_post_meta( $post->ID, '_wp_trash_meta_status', true )
+		) ) ) {
 			return '';
 		}
 
-		return (string) get_post_meta( $post->ID, self::META_KEY_RETRACTED_FROM, true );
+		$retracted_from = get_post_meta( $post->ID, self::META_KEY_RETRACTED_FROM, true );
+
+		return in_array( $retracted_from, [ 'pending', 'publish' ], true ) ? $retracted_from : '';
 	}
 
 	/**

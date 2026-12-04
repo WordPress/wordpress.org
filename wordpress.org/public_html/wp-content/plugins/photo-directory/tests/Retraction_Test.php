@@ -170,6 +170,57 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Failed summary emails can be retried after trashing without losing the original photo status.
+	 */
+	public function test_retraction_email_retry_after_trashing(): void {
+		foreach ( [ 'pending', 'publish' ] as $status ) {
+			$post_id = $this->create_photo( $status );
+			wp_set_current_user( self::$moderator );
+			reset_phpmailer_instance();
+			add_filter( 'pre_wp_mail', '__return_false' );
+			$this->assertTrue( Retraction::retract( $post_id ) );
+			remove_filter( 'pre_wp_mail', '__return_false' );
+
+			$this->assertNotFalse( wp_trash_post( $post_id ) );
+			$this->assertSame( 'trash', get_post_status( $post_id ) );
+			$this->assertSame( Rejection::get_post_status(), get_post_meta( $post_id, '_wp_trash_meta_status', true ) );
+			// This helper also determines eligibility for the CLI's --email-only option.
+			$this->assertSame( $status, Retraction::get_retracted_from( $post_id ) );
+			$this->assertTrue( Retraction::send_email( get_user_by( 'id', self::$contributor ), [ get_post( $post_id ) ] ) );
+			$email = tests_retrieve_phpmailer_instance()->get_sent();
+			$this->assertStringContainsString( 'Status when removed: ' . Retraction::get_retracted_from_label( $status ), $email->body );
+			if ( 'publish' === $status ) {
+				$this->assertStringContainsString( 'CC0', $email->body );
+				$this->assertStringNotContainsString( 'may be submitted again', $email->body );
+			} else {
+				$this->assertStringContainsString( 'may be submitted again', $email->body );
+				$this->assertStringNotContainsString( 'CC0', $email->body );
+			}
+			$this->assertSame( 'trash', get_post_status( $post_id ) );
+			$this->assertSame( 1, Retraction::count_retractions( self::$contributor, $status ) );
+		}
+	}
+
+	/**
+	 * Trash alone, an unrelated prior status, or invalid metadata cannot establish a retraction.
+	 */
+	public function test_trashed_photo_requires_rejected_prior_status_and_retraction_metadata(): void {
+		$post_id = $this->create_photo();
+		update_post_meta( $post_id, Retraction::META_KEY_RETRACTED_FROM, 'publish' );
+		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
+		wp_trash_post( $post_id );
+		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
+
+		delete_post_meta( $post_id, '_wp_trash_meta_status' );
+		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
+		update_post_meta( $post_id, '_wp_trash_meta_status', Rejection::get_post_status() );
+		delete_post_meta( $post_id, Retraction::META_KEY_RETRACTED_FROM );
+		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
+		update_post_meta( $post_id, Retraction::META_KEY_RETRACTED_FROM, 'draft' );
+		$this->assertSame( '', Retraction::get_retracted_from( $post_id ) );
+	}
+
+	/**
 	 * Each retraction is logged as a separate meta entry, and duplicates are ignored.
 	 *
 	 * @return void
