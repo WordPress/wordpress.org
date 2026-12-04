@@ -373,7 +373,11 @@ class CLI extends \WP_CLI_Command {
 				WP_CLI::log( "Retracted {$post->ID}." );
 				if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
 					$cleanup_pending[] = $post->ID;
-					WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --user=<moderator>." );
+					if ( get_post_meta( $post->ID, Media_Cleanup::META_KEY, true ) ) {
+						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --user=<moderator>." );
+					} else {
+						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. No recovery inventory was saved; manual review is required." );
+					}
 				}
 				$retracted[] = get_post( $post->ID );
 			}
@@ -505,7 +509,7 @@ class CLI extends \WP_CLI_Command {
 			}
 		}
 		if ( $failed ) {
-			WP_CLI::error( "Cleanup remains incomplete for {$failed} photo(s). Recovery records have been retained." );
+			WP_CLI::error( "Cleanup remains incomplete for {$failed} photo(s). Any saved recovery records have been retained." );
 		}
 		WP_CLI::success( 'Image cleanup complete. No moderation actions or emails were repeated.' );
 	}

@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\PreserveGlobalState;
 use PHPUnit\Framework\Attributes\RunTestsInSeparateProcesses;
 use WordPressdotorg\Photo_Directory\CLI;
+use WordPressdotorg\Photo_Directory\Media_Cleanup;
 use WordPressdotorg\Photo_Directory\Retraction;
 use WordPressdotorg\Photo_Directory\Tests\Helpers;
 
@@ -24,6 +25,89 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 		parent::set_up();
 		require_once __DIR__ . '/includes/cli-stubs.php';
 		require_once dirname( __DIR__ ) . '/inc/cli.php';
+	}
+
+	/**
+	 * Recovery advice must distinguish a missing inventory from saved retry information.
+	 *
+	 * @param bool $save_record Whether the initial recovery record can be saved.
+	 */
+	#[DataProvider( 'cleanup_record_states' )]
+	public function test_cleanup_failure_reports_available_recovery( bool $save_record ): void {
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$post_id = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$upload  = wp_upload_bits( "cli-cleanup-{$post_id}.jpg", null, 'Test image' );
+		$this->assertFalse( $upload['error'] );
+		$attachment_id = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], $upload['file'], $post_id, true );
+		$this->assertNotWPError( $attachment_id );
+		reset_phpmailer_instance();
+
+		$refuse_record = static function ( $check, $object_id, $key ) use ( $save_record, $post_id ) {
+			return ! $save_record && $post_id === $object_id && Media_Cleanup::META_KEY === $key ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $refuse_record, 10, 3 );
+		add_filter( 'pre_delete_attachment', '__return_false' );
+		WP_CLI::$on_confirm = static function () {};
+
+		try {
+			$error = null;
+			try {
+				( new CLI() )->retract( [ (string) $contributor, (string) $post_id ], [ 'skip-email' => true ] );
+			} catch ( RuntimeException $exception ) {
+				$error = $exception->getMessage();
+			}
+			$this->assertSame( 'Retracted 1 photo(s), but image cleanup is incomplete for 1 photo(s).', $error );
+			$this->assertSame( 'reject', get_post_status( $post_id ) );
+			$this->assertSame( $save_record, is_array( get_post_meta( $post_id, Media_Cleanup::META_KEY, true ) ) );
+			$this->assertNotNull( get_post( $attachment_id ) );
+			$this->assertFileExists( $upload['file'] );
+			$this->assertCount( 1, WP_CLI::$warnings );
+			if ( $save_record ) {
+				$this->assertStringContainsString( "wp photos cleanup-media {$post_id}", WP_CLI::$warnings[0] );
+			} else {
+				$this->assertStringContainsString( 'manual review is required', WP_CLI::$warnings[0] );
+				$this->assertStringNotContainsString( 'wp photos cleanup-media', WP_CLI::$warnings[0] );
+			}
+
+			// Writes recover, but a retry must still report the missing inventory honestly.
+			remove_filter( 'update_post_metadata', $refuse_record, 10 );
+			WP_CLI::$warnings = [];
+			$error            = null;
+			try {
+				( new CLI() )->cleanup_media( [ (string) $post_id ], [] );
+			} catch ( RuntimeException $exception ) {
+				$error = $exception->getMessage();
+			}
+			$this->assertSame( 'Cleanup remains incomplete for 1 photo(s). Any saved recovery records have been retained.', $error );
+			$this->assertCount( 1, WP_CLI::$warnings );
+			if ( ! $save_record ) {
+				$this->assertStringContainsString( 'No recovery inventory exists.', WP_CLI::$warnings[0] );
+				$this->assertStringContainsString( 'manual review is required', WP_CLI::$warnings[0] );
+			}
+			$this->assertSame( $save_record, is_array( get_post_meta( $post_id, Media_Cleanup::META_KEY, true ) ) );
+			$this->assertNotNull( get_post( $attachment_id ) );
+			$this->assertFileExists( $upload['file'] );
+			$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+		} finally {
+			remove_filter( 'update_post_metadata', $refuse_record, 10 );
+			remove_filter( 'pre_delete_attachment', '__return_false' );
+			wp_delete_file( $upload['file'] );
+		}
+	}
+
+	/**
+	 * Provides initial cleanup record outcomes.
+	 *
+	 * @return array
+	 */
+	public static function cleanup_record_states(): array {
+		return [
+			'initial record write fails' => [ false ],
+			'saved inventory remains'    => [ true ],
+		];
 	}
 
 	/**
