@@ -356,11 +356,12 @@ class CLI extends \WP_CLI_Command {
 		$retracted       = [];
 		$cleanup_pending = [];
 		foreach ( $photos as $post ) {
-			// Pass the ID, and the expected contributor, so the photo is rechecked in case it changed while awaiting confirmation.
+			// Recheck the expected contributor and previewed status in case the photo changed while awaiting confirmation.
 			$result = Retraction::retract(
 				$post->ID,
 				[
 					'author'     => $user->ID,
+					'statuses'   => [ $post->post_status ],
 					'note'       => $note,
 					'send_email' => false,
 				]
