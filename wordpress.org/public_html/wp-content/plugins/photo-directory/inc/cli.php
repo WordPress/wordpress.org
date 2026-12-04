@@ -259,7 +259,7 @@ class CLI extends \WP_CLI_Command {
 			$invalid_ids = array_filter(
 				$args,
 				function ( $arg ) {
-					return ! preg_match( '/^[1-9][0-9]*$/', $arg );
+					return ! preg_match( '/^[1-9][0-9]*$/', $arg ) || false === filter_var( $arg, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 1 ] ] );
 				}
 			);
 			if ( $invalid_ids ) {
