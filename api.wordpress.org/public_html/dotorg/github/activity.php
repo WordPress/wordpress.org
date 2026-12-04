@@ -71,6 +71,37 @@ function github_user_to_user_id( $user ) {
 	return $user_id ? intval( $user_id ) : false;
 }
 
+/**
+ * Profiles badges for code contributors, keyed by repository.
+ */
+const REPO_BADGES = array(
+	'WordPress/wordcamp.org' => 'events-code-contributor',
+);
+
+/**
+ * Give the author of a merged pull request the repository's contributor badge, if it has one.
+ *
+ * @param object $payload The pull_request webhook payload.
+ */
+function maybe_assign_contributor_badge( $payload ) {
+	$badge = REPO_BADGES[ $payload->repository->full_name ] ?? false;
+
+	if ( ! $badge || empty( $payload->pull_request->merged ) || 'User' !== $payload->pull_request->user->type ) {
+		return;
+	}
+
+	$user_id = github_user_to_user_id( $payload->pull_request->user->login );
+	if ( ! $user_id ) {
+		return;
+	}
+
+	if ( ! function_exists( 'WordPressdotorg\Profiles\assign_badge' ) ) {
+		require_once WPORGPATH . 'wp-content/mu-plugins/pub/profile-helpers.php';
+	}
+
+	\WordPressdotorg\Profiles\assign_badge( $badge, $user_id );
+}
+
 $event   = $_SERVER['HTTP_X_GITHUB_EVENT'];
 $payload = get_signed_payload_or_die();
 
@@ -285,6 +316,8 @@ switch ( $event ) {
 				);
 			}
 		}
+
+		maybe_assign_contributor_badge( $payload );
 
 		break;
 	default:
