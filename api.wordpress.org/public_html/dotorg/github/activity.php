@@ -71,6 +71,89 @@ function github_user_to_user_id( $user ) {
 	return $user_id ? intval( $user_id ) : false;
 }
 
+/**
+ * Profiles badges for code contributors, keyed by repository.
+ *
+ * A merged pull request earns the badge when it changes a file under one of `paths`. If GitHub
+ * can't list the files, a title starting with `title` counts instead.
+ */
+const REPO_BADGES = array(
+	'WordPress/wordcamp.org' => array(
+		'badge' => 'events-code-contributor',
+		'paths' => array(
+			'public_html/wp-content/mu-plugins/gatherpress-recurring-events/',
+			'public_html/wp-content/mu-plugins/groups/',
+			'public_html/wp-content/mu-plugins/tests/test-groups-',
+			'public_html/wp-content/mu-plugins/wporg-groups-frontend/',
+			'public_html/wp-content/themes/groups-site/',
+		),
+		'title' => 'Groups',
+	),
+);
+
+/**
+ * Give the author of a merged pull request the repository's contributor badge, if it has one.
+ *
+ * @param object $payload The pull_request webhook payload.
+ */
+function maybe_assign_contributor_badge( $payload ) {
+	$repo = REPO_BADGES[ $payload->repository->full_name ] ?? false;
+
+	if ( ! $repo || empty( $payload->pull_request->merged ) || 'User' !== $payload->pull_request->user->type ) {
+		return;
+	}
+
+	$user_id = github_user_to_user_id( $payload->pull_request->user->login );
+	if ( ! $user_id || ! pull_request_changes_paths( $payload->pull_request, $repo['paths'], $repo['title'] ) ) {
+		return;
+	}
+
+	if ( ! function_exists( 'WordPressdotorg\Profiles\assign_badge' ) ) {
+		require_once WPORGPATH . 'wp-content/mu-plugins/pub/profile-helpers.php';
+	}
+
+	\WordPressdotorg\Profiles\assign_badge( $repo['badge'], $user_id );
+}
+
+/**
+ * Whether a pull request changes a file under any of the given paths.
+ *
+ * @param object $pull_request The pull request from the webhook payload.
+ * @param array  $paths        Path prefixes, relative to the repository root.
+ * @param string $title        Title prefix to fall back to if GitHub can't list the files.
+ * @return bool
+ */
+function pull_request_changes_paths( $pull_request, $paths, $title ) {
+	for ( $page = 1; ; $page++ ) {
+		$response = wp_safe_remote_get(
+			// This call is currently unauthenticated, 60 req/hour/IP.
+			"{$pull_request->url}/files?per_page=100&page={$page}",
+			array(
+				'user-agent' => 'WordPress.org Profiles GitHub Activity Notifier',
+			)
+		);
+
+		if ( 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			return str_starts_with( $pull_request->title, $title );
+		}
+
+		$files = (array) json_decode( wp_remote_retrieve_body( $response ) );
+
+		foreach ( $files as $file ) {
+			foreach ( $paths as $path ) {
+				if ( str_starts_with( $file->filename, $path ) ) {
+					return true;
+				}
+			}
+		}
+
+		// The last page.
+		if ( count( $files ) < 100 ) {
+			return false;
+		}
+	}
+}
+
 $event   = $_SERVER['HTTP_X_GITHUB_EVENT'];
 $payload = get_signed_payload_or_die();
 
@@ -285,6 +368,8 @@ switch ( $event ) {
 				);
 			}
 		}
+
+		maybe_assign_contributor_badge( $payload );
 
 		break;
 	default:
