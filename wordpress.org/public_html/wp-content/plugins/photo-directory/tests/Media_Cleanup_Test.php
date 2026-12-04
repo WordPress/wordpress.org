@@ -8,6 +8,7 @@
 declare( strict_types = 1 );
 
 use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\DataProvider;
 use WordPressdotorg\Photo_Directory\Tests\Helpers;
 use WordPressdotorg\Photo_Directory\Media_Cleanup;
 use WordPressdotorg\Photo_Directory\GoogleCloudStorage;
@@ -252,6 +253,80 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 		$this->assertWPError( Media_Cleanup::run( $id ) );
 		$this->assertFileExists( $files[1] );
 		$this->assertNotNull( get_post( $other ) );
+	}
+
+	/**
+	 * Other attachments' generated sizes and backups protect inventory files from deletion.
+	 *
+	 * @param string $stage When the other attachment claims the file.
+	 * @param string $metadata_key Metadata store containing the other attachment's claim.
+	 */
+	#[DataProvider( 'shared_variant_scenarios' )]
+	public function test_cleanup_refuses_variants_claimed_by_other_attachments( string $stage, string $metadata_key ): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		if ( 'retry_with_attachment' === $stage ) {
+			add_filter( 'pre_delete_attachment', '__return_false' );
+			try {
+				$this->assertTrue( Retraction::retract( $id ) );
+			} finally {
+				remove_filter( 'pre_delete_attachment', '__return_false' );
+			}
+		} elseif ( 'retry_orphan' === $stage ) {
+			$skip = static fn( $file ) => $files[1] === $file ? '' : $file;
+			add_filter( 'wp_delete_file', $skip );
+			try {
+				$this->assertTrue( Retraction::retract( $id ) );
+			} finally {
+				remove_filter( 'wp_delete_file', $skip );
+			}
+			$this->assertNull( get_post( $attachment_id ) );
+		}
+
+		$other_file = dirname( $files[1] ) . '/other-original.jpg';
+		$other      = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], $other_file );
+		$variant    = [ 'file' => basename( $files[1] ) ];
+		$metadata   = '_wp_attachment_metadata' === $metadata_key
+			? [
+				'file'  => get_post_meta( $other, '_wp_attached_file', true ),
+				'sizes' => [ 'small' => $variant ],
+			]
+			: [ 'full-orig' => $variant ];
+		update_post_meta( $other, $metadata_key, $metadata );
+		$other_before = get_post_meta( $other );
+
+		if ( 'initial' === $stage ) {
+			$this->assertTrue( Retraction::retract( $id ) );
+		}
+		$record = get_post_meta( $id, Media_Cleanup::META_KEY, true );
+		$result = Media_Cleanup::run( $id );
+		$this->assertWPError( $result );
+		$this->assertSame( 'cleanup_file_ownership', $result->get_error_code() );
+		$this->assertTrue( Media_Cleanup::is_pending( $id ) );
+		$this->assertFileExists( $files[1] );
+		$this->assertNotNull( get_post( $other ) );
+		$this->assertSame( $other_before, get_post_meta( $other ) );
+		$this->assertSame( $record['attachments'], get_post_meta( $id, Media_Cleanup::META_KEY, true )['attachments'] );
+		if ( 'retry_orphan' !== $stage ) {
+			$this->assertNotNull( get_post( $attachment_id ) );
+			foreach ( $files as $file ) {
+				$this->assertFileExists( $file );
+			}
+		}
+	}
+
+	/**
+	 * Provides both metadata stores at initial deletion and retry stages.
+	 *
+	 * @return array
+	 */
+	public static function shared_variant_scenarios(): array {
+		$cases = [];
+		foreach ( [ 'initial', 'retry_with_attachment', 'retry_orphan' ] as $stage ) {
+			foreach ( [ '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ] as $key ) {
+				$cases[ $stage . ' ' . $key ] = [ $stage, $key ];
+			}
+		}
+		return $cases;
 	}
 
 	/**

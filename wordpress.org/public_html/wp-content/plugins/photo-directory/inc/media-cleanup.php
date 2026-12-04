@@ -184,7 +184,7 @@ class Media_Cleanup {
 	}
 
 	/**
-	 * Refuses recorded files that another attachment now claims as its original.
+	 * Refuses recorded files claimed by another attachment as an original, size, or backup.
 	 *
 	 * @param int      $attachment_id Original attachment ID.
 	 * @param string[] $files         Recorded file paths.
@@ -207,6 +207,19 @@ class Media_Cleanup {
 		$placeholders = implode( ', ', array_fill( 0, count( $paths ), '%s' ) );
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Only generated placeholders are interpolated.
 		$other = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key = '_wp_attached_file' AND post_id <> %d AND meta_value IN ($placeholders) LIMIT 1", array_merge( [ $attachment_id ], $paths ) ) );
+		if ( $wpdb->last_error || $other ) {
+			return new \WP_Error( 'cleanup_file_ownership', 'Could not confirm exclusive attachment ownership of the recorded files.' );
+		}
+
+		// Sizes, original-image references, and editor backups store basenames in serialized metadata.
+		// Conservatively require manual review for matching names, even across upload directories.
+		$filenames = [];
+		foreach ( $files as $file ) {
+			$filenames[] = '%' . $wpdb->esc_like( '"' . basename( $file ) . '"' ) . '%';
+		}
+		$conditions = implode( ' OR ', array_fill( 0, count( $filenames ), 'meta_value LIKE %s' ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Only generated conditions with placeholders are interpolated.
+		$other = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ('_wp_attachment_metadata', '_wp_attachment_backup_sizes') AND post_id <> %d AND ($conditions) LIMIT 1", array_merge( [ $attachment_id ], $filenames ) ) );
 		if ( $wpdb->last_error || $other ) {
 			return new \WP_Error( 'cleanup_file_ownership', 'Could not confirm exclusive attachment ownership of the recorded files.' );
 		}
