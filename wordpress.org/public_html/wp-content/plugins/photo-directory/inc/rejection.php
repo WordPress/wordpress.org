@@ -698,6 +698,10 @@ class Rejection {
 
 		// Bypass the object cache: another request may have moderated this photo since it was loaded.
 		// This narrows the race window, but does not make the check and subsequent write atomic.
+		// We accept that a concurrent retraction after this check can still be overwritten by
+		// core's publish update, potentially republishing a photo whose media was deleted.
+		// Eliminating that window would require conditional writes or serialization of competing
+		// updates; we deliberately retain core's write behavior rather than add that complexity.
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$current = $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_status, post_author, post_type FROM {$wpdb->posts} WHERE ID = %d", $postarr['ID'] ) );
 		if ( ! $current ) {
