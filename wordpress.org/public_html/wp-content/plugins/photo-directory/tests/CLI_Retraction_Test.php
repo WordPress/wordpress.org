@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests the CLI retraction confirmation boundary.
+ * Tests CLI retraction input validation and the confirmation boundary.
  *
  * @package WordPressdotorg\Photo_Directory
  */
@@ -24,6 +24,88 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 		parent::set_up();
 		require_once __DIR__ . '/includes/cli-stubs.php';
 		require_once dirname( __DIR__ ) . '/inc/cli.php';
+	}
+
+	/**
+	 * Invalid IDs abort the whole command before even valid photos are processed.
+	 *
+	 * @param string $invalid_id Invalid photo ID argument.
+	 */
+	#[DataProvider( 'invalid_photo_ids' )]
+	public function test_invalid_photo_ids_abort_before_retraction( string $invalid_id ): void {
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$post_id  = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$metadata = get_post_meta( $post_id );
+		reset_phpmailer_instance();
+
+		WP_CLI::$on_confirm = function () {
+			$this->fail( 'Invalid IDs must be rejected before confirmation.' );
+		};
+
+		$error = null;
+		try {
+			( new CLI() )->retract(
+				[ (string) $contributor, (string) $post_id, $invalid_id ],
+				[ 'skip-email' => true ]
+			);
+		} catch ( RuntimeException $exception ) {
+			$error = $exception->getMessage();
+		}
+
+		$this->assertSame( 'Invalid photo ID(s): ' . $invalid_id, $error );
+		$this->assertSame( [], WP_CLI::$preview );
+		$this->assertSame( [], WP_CLI::$warnings );
+		$this->assertSame( [], WP_CLI::$successes );
+		$this->assertSame( 'pending', get_post_status( $post_id ) );
+		$this->assertSame( $metadata, get_post_meta( $post_id ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/**
+	 * Provides malformed IDs and decimal integers beyond the platform limit.
+	 *
+	 * @return array
+	 */
+	public static function invalid_photo_ids(): array {
+		return [
+			// PHP_INT_MAX ends in 7 on both 32-bit and 64-bit platforms; avoid float conversion.
+			'one above maximum'   => [ substr( (string) PHP_INT_MAX, 0, -1 ) . '8' ],
+			'very large integer'  => [ str_repeat( '9', 100 ) ],
+			'zero'                => [ '0' ],
+			'negative'            => [ '-1' ],
+			'explicit plus'       => [ '+1' ],
+			'leading zero'        => [ '01' ],
+			'fraction'            => [ '1.5' ],
+			'scientific notation' => [ '1e3' ],
+			'leading whitespace'  => [ ' 1' ],
+			'trailing whitespace' => [ '1 ' ],
+			'alphanumeric'        => [ '123abc' ],
+			'empty'               => [ '' ],
+		];
+	}
+
+	/** Valid decimal IDs, including PHP_INT_MAX, pass input validation. */
+	public function test_valid_photo_ids_reach_preview(): void {
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$post_id = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$this->assertNull( get_post( PHP_INT_MAX ) );
+
+		( new CLI() )->retract(
+			[ (string) $contributor, (string) $post_id, (string) PHP_INT_MAX ],
+			[ 'dry-run' => true ]
+		);
+
+		$this->assertSame( [ $post_id ], array_column( WP_CLI::$preview, 'ID' ) );
+		// An in-range but nonexistent ID is skipped, rather than rejected as invalid input.
+		$this->assertSame( [ 'Skipping ' . PHP_INT_MAX . ': not a photo.' ], WP_CLI::$warnings );
+		$this->assertSame( [ 'Dry run: no photos were retracted.' ], WP_CLI::$successes );
+		$this->assertSame( 'pending', get_post_status( $post_id ) );
 	}
 
 	/**
