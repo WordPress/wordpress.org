@@ -45,6 +45,13 @@ namespace {
 		public static $successes = [];
 
 		/**
+		 * Informational messages.
+		 *
+		 * @var string[]
+		 */
+		public static $logs = [];
+
+		/**
 		 * Registers no commands in the unit test process.
 		 *
 		 * @param string $name Command name.
@@ -53,11 +60,13 @@ namespace {
 		public static function add_command( $name, $command_class ) {}
 
 		/**
-		 * Suppresses informational terminal output.
+		 * Captures informational terminal output.
 		 *
 		 * @param string $message Message.
 		 */
-		public static function log( $message ) {}
+		public static function log( $message ) {
+			self::$logs[] = $message;
+		}
 
 		/**
 		 * Simulates confirmation after any concurrent edit.

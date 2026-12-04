@@ -355,6 +355,7 @@ class CLI extends \WP_CLI_Command {
 
 		$retracted       = [];
 		$cleanup_pending = [];
+		$site_url        = escapeshellarg( home_url( '/' ) );
 		foreach ( $photos as $post ) {
 			// Recheck the expected contributor and previewed status in case the photo changed while awaiting confirmation.
 			$result = Retraction::retract(
@@ -374,7 +375,7 @@ class CLI extends \WP_CLI_Command {
 				if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
 					$cleanup_pending[] = $post->ID;
 					if ( get_post_meta( $post->ID, Media_Cleanup::META_KEY, true ) ) {
-						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --user=<moderator>." );
+						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --url={$site_url} --user=<moderator>." );
 					} else {
 						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. No recovery inventory was saved; manual review is required." );
 					}
@@ -392,9 +393,10 @@ class CLI extends \WP_CLI_Command {
 				WP_CLI::warning( "Failed to email {$user->user_email}. To retry sending the email, run:" );
 				WP_CLI::log(
 					sprintf(
-						'    wp photos retract %d %s --email-only%s',
+						'    wp photos retract %d %s --email-only --url=%s%s',
 						$user->ID,
 						implode( ' ', wp_list_pluck( $retracted, 'ID' ) ),
+						$site_url,
 						$note ? ' --note=' . escapeshellarg( $note ) : ''
 					)
 				);

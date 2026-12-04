@@ -34,6 +34,8 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 	 */
 	#[DataProvider( 'cleanup_record_states' )]
 	public function test_cleanup_failure_reports_available_recovery( bool $save_record ): void {
+		// wp-env fixes WP_HOME, so simulate the selected site's URL through its filter.
+		add_filter( 'home_url', static fn() => 'https://example.org/photos/' );
 		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
 		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
 		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
@@ -67,6 +69,8 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 			$this->assertCount( 1, WP_CLI::$warnings );
 			if ( $save_record ) {
 				$this->assertStringContainsString( "wp photos cleanup-media {$post_id}", WP_CLI::$warnings[0] );
+				$this->assertStringContainsString( "--url='https://example.org/photos/'", WP_CLI::$warnings[0] );
+				$this->assertStringContainsString( '--user=<moderator>', WP_CLI::$warnings[0] );
 			} else {
 				$this->assertStringContainsString( 'manual review is required', WP_CLI::$warnings[0] );
 				$this->assertStringNotContainsString( 'wp photos cleanup-media', WP_CLI::$warnings[0] );
@@ -107,6 +111,55 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 		return [
 			'initial record write fails' => [ false ],
 			'saved inventory remains'    => [ true ],
+		];
+	}
+
+	/**
+	 * Email retry commands retain the site, selected photos, and shell-quoted note.
+	 *
+	 * @param string $note Moderator note.
+	 */
+	#[DataProvider( 'email_retry_notes' )]
+	public function test_email_retry_command_preserves_site_and_arguments( string $note ): void {
+		// wp-env fixes WP_HOME, so simulate the selected site's URL through its filter.
+		add_filter( 'home_url', static fn() => 'https://example.org/photos/' );
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$first_id           = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$second_id          = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		WP_CLI::$on_confirm = static function () {};
+		add_filter( 'pre_wp_mail', '__return_false' );
+		$error = null;
+		try {
+			( new CLI() )->retract( [ (string) $contributor, (string) $first_id, (string) $second_id ], [ 'note' => $note ] );
+		} catch ( RuntimeException $exception ) {
+			$error = $exception->getMessage();
+		} finally {
+			remove_filter( 'pre_wp_mail', '__return_false' );
+		}
+
+		$this->assertSame( 'Retracted 2 photo(s), but the contributor was not emailed.', $error );
+		$this->assertSame( 'reject', get_post_status( $first_id ) );
+		$this->assertSame( 'reject', get_post_status( $second_id ) );
+		$commands = array_values( array_filter( WP_CLI::$logs, static fn( $message ) => str_contains( $message, 'wp photos retract ' ) ) );
+		$this->assertCount( 1, $commands );
+		$this->assertSame(
+			"    wp photos retract {$contributor} {$first_id} {$second_id} --email-only --url='https://example.org/photos/'" . ( $note ? ' --note=' . escapeshellarg( $note ) : '' ),
+			$commands[0]
+		);
+	}
+
+	/**
+	 * Provides absent notes and notes containing shell metacharacters.
+	 *
+	 * @return array
+	 */
+	public static function email_retry_notes(): array {
+		return [
+			'no note'     => [ '' ],
+			'quoted note' => [ "Contributor's request; keep \"quotes\" & \$variables literal." ],
 		];
 	}
 
