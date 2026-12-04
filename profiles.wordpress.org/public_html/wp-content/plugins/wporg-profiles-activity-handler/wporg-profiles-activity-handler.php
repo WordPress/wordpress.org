@@ -318,7 +318,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				return new WP_Error( 'activity_failed', 'Unable to save activity', [ 'status' => 500 ] );
 			}
 
-			// Organizers add event speakers, so a groups activity says nothing about when the speaker was last active.
+			// Organizers add event speakers and hosts, so a groups activity says nothing about when the user was last active.
 			if ( 'groups' !== $source ) {
 				$this->maybe_update_last_activity( $data );
 			}
@@ -828,20 +828,28 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * One activity is kept per user, role, event and group. `add` creates it, or refreshes
 		 * and restores an existing one. `remove` marks it as spam, so a later `add` can restore it.
 		 *
-		 * Speakers are sent once the event has ended, so the activity is dated after the talk.
+		 * Speakers and hosts are sent once the event has ended, so the activity is dated after it.
 		 * A restored activity is dated when it's restored, the same as a new one. A recurring
-		 * series sends its speakers once, after its first date.
+		 * series sends its speakers and hosts once, after its first date.
 		 *
 		 * Recognized roles:
 		 *  - speaker
+		 *  - host
 		 *
 		 * @param array $data The request data.
 		 * @return int|bool|WP_Error The activity ID or true on success.
 		 */
 		private function handle_groups_activity( array $data ) {
-			// Hosts and volunteers are reserved for later.
+			// Volunteers are reserved for later.
 			$types = array(
 				'speaker' => 'group_speaker_add',
+				'host'    => 'group_host_add',
+			);
+
+			// Names the role, not an action, so it doesn't claim the event happened.
+			$labels = array(
+				'speaker' => array( 'Speaker at', 'Speaker at the recurring event' ),
+				'host'    => array( 'Host of', 'Host of the recurring event' ),
 			);
 
 			foreach ( array( 'user', 'command', 'role', 'event_id', 'group_id', 'event_title', 'group_name', 'url', 'group_url', 'recurring' ) as $key ) {
@@ -916,10 +924,9 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				}
 			}
 
-			// Names the role, not an action, so it doesn't claim the talk happened.
 			$action = sprintf(
 				'%s <a href="%s">%s</a> with <a href="%s">%s</a>',
-				empty( $data['recurring'] ) ? 'Speaker at' : 'Speaker at the recurring event',
+				$labels[ $role ][ empty( $data['recurring'] ) ? 0 : 1 ],
 				esc_url( $url ),
 				esc_html( $data['event_title'] ),
 				esc_url( $group_url ),
