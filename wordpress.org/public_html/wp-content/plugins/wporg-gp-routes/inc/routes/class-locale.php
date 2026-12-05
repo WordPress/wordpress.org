@@ -1001,9 +1001,12 @@ class Locale extends GP_Route {
 				// Fall through to include both Themes and Plugins
 			case 'wp-themes':
 				// Theme favorites are stored as theme slugs, these map 1:1 to GlotPress projects.
-				$theme_favorites = array_map( function( $slug ) {
-					return "wp-themes/$slug";
-				}, array_filter( (array) get_user_meta( $user_id, 'theme_favorites', true ) ) );
+				$theme_favorites = array_map(
+					function ( $slug ) {
+						return "wp-themes/$slug";
+					},
+					array_filter( (array) get_user_meta( $user_id, 'theme_favorites', true ) )
+				);
 
 				if ( 'wp-themes' === $project_slug ) {
 					return $theme_favorites;
@@ -1011,9 +1014,12 @@ class Locale extends GP_Route {
 
 			case 'wp-plugins':
 				// Plugin favorites are stored as plugin slugs, these map 1:1 to GlotPress projects.
-				$plugin_favorites = array_map( function( $slug ) {
-					return "wp-plugins/$slug";
-				}, array_filter( (array) get_user_meta( $user_id, 'plugin_favorites', true ) ) );
+				$plugin_favorites = array_map(
+					function ( $slug ) {
+						return "wp-plugins/$slug";
+					},
+					array_filter( (array) get_user_meta( $user_id, 'plugin_favorites', true ) )
+				);
 
 				if ( 'wp-plugins' === $project_slug ) {
 					return $plugin_favorites;
