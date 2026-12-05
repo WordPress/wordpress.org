@@ -33,6 +33,7 @@ function register_callbacks() : void {
 	add_action( 'gp_translation_created', __NAMESPACE__ . '\add_single_translation_activity' );
 	add_action( 'gp_translation_saved', __NAMESPACE__ . '\add_single_translation_activity', 10, 2 );
 	add_action( 'gp_translation_set_bulk_action_post', __NAMESPACE__ . '\add_bulk_translation_activity', 10, 4 );
+	add_action( 'gp_translations_imported', __NAMESPACE__ . '\add_import_activity', 10, 3 );
 }
 
 /**
@@ -134,8 +135,7 @@ function should_notify( $user_id ) : bool {
 	$bulk_request   = gp_post( 'bulk', null );
 	$import_request = isset( $_FILES['import-file'] );
 
-	// Bulk actions are handled by `add_bulk_translation_activity()`. Importing is blocked by
-	// https://github.com/GlotPress/GlotPress/issues/1467.
+	// Bulk actions are handled by `add_bulk_translation_activity()`, and imports by `add_import_activity()`.
 	if ( $bulk_request || $import_request ) {
 		$notify = false;
 	}
@@ -185,6 +185,101 @@ function add_bulk_translation_activity( GP_Project $project, GP_Locale $locale, 
 	);
 
 	Profiles_API\queue( $request_body );
+}
+
+/**
+ * Add activity when a translation file is imported.
+ *
+ * Imports skip the activity for each string (see `should_notify()`), so they're counted here, in one request.
+ *
+ * GlotPress passes the created translations since 4.1.0, and the waiting translations an import approves since
+ * 4.2.0. With older versions there's nothing to count, as before.
+ *
+ * @param int   $translation_set_id       The ID of the translation set the file was imported into.
+ * @param int[] $created_translation_ids  The IDs of the translations the import created.
+ * @param int[] $approved_translation_ids The IDs of the waiting translations the import approved.
+ */
+function add_import_activity( $translation_set_id, $created_translation_ids = array(), $approved_translation_ids = array() ): void {
+	// Only count files that someone uploaded, not translations imported by scripts during the request.
+	// The import route has already checked the nonce, and the file isn't read here.
+	if ( ! isset( $_FILES['import-file'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		return;
+	}
+
+	$translation_ids = array_filter( array_map( 'intval', array_merge( (array) $created_translation_ids, (array) $approved_translation_ids ) ) );
+
+	if ( empty( $translation_ids ) ) {
+		return;
+	}
+
+	$translations = GP::$translation->find_many(
+		sprintf( 'id IN ( %s )', implode( ',', array_unique( $translation_ids ) ) )
+	);
+
+	$activities = get_import_activities( $translations, get_current_user_id() );
+
+	if ( empty( $activities ) ) {
+		return;
+	}
+
+	$request_body = array(
+		'action'     => 'wporg_handle_activity',
+		'component'  => 'glotpress',
+		'activities' => add_project_details( $activities, GP::$translation_set->get( $translation_set_id ) ),
+	);
+
+	Profiles_API\queue( $request_body );
+}
+
+/**
+ * Generate the activities payload for an import.
+ *
+ * Counted the same way as the editor counts each string:
+ *  - The importer's current translations are translated (approved) strings, like a validator saving them one by one.
+ *  - The importer's waiting translations are suggestions.
+ *  - Someone else's waiting translation that the import approved is translated for them, and reviewed for the importer.
+ *
+ * Fuzzy translations, like those with errors, aren't counted, as the editor doesn't count them either.
+ *
+ * @param GP_Translation[] $translations The translations the import created or approved.
+ * @param int              $importer_id  The user who imported the file.
+ * @return array[] The activities.
+ */
+function get_import_activities( array $translations, int $importer_id ): array {
+	$counts = array();
+
+	foreach ( $translations as $translation ) {
+		$user_id = (int) $translation->user_id;
+
+		if ( ! get_userdata( $user_id ) ) {
+			continue;
+		}
+
+		if ( 'current' === $translation->status ) {
+			$counts[ $user_id ]['glotpress_translation_approved'] = ( $counts[ $user_id ]['glotpress_translation_approved'] ?? 0 ) + 1;
+
+			if ( $user_id !== $importer_id ) {
+				$counts[ $importer_id ]['glotpress_translation_reviewed'] = ( $counts[ $importer_id ]['glotpress_translation_reviewed'] ?? 0 ) + 1;
+			}
+		} elseif ( 'waiting' === $translation->status && $user_id === $importer_id ) {
+			$counts[ $user_id ]['glotpress_translation_suggested'] = ( $counts[ $user_id ]['glotpress_translation_suggested'] ?? 0 ) + 1;
+		}
+	}
+
+	$activities = array();
+
+	foreach ( $counts as $user_id => $types ) {
+		foreach ( $types as $type => $count ) {
+			$activities[] = array(
+				'component' => 'glotpress',
+				'type'      => $type,
+				'user_id'   => $user_id,
+				'bump'      => $count,
+			);
+		}
+	}
+
+	return $activities;
 }
 
 /**
