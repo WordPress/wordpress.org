@@ -490,6 +490,17 @@ final class SpamCheckTest extends TestCase {
 	}
 
 	/**
+	 * Requests name the module's version from its module.json.
+	 *
+	 * @return void
+	 */
+	public function test_version_comes_from_module_json(): void {
+		$module = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/module.json' ), true );
+
+		$this->assertSame( $module['version'], Akismet::version() );
+	}
+
+	/**
 	 * Runs the conversation through the filter core applies before saving a new conversation from a sender.
 	 *
 	 * @return Conversation

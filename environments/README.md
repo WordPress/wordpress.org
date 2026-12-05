@@ -219,11 +219,13 @@ npm run translate:refresh
 npm run translate:env -- run cli -- wp <command>
 ```
 
-**Run tests** (the Translation Events plugin's PHPUnit suite, in a dedicated test environment):
+**Run tests** (the PHPUnit suites of the Translation Events and Profiles Activity Notifier plugins, in a dedicated test environment):
 
 ```bash
 npm run translate:test
 ```
+
+To run one plugin's suite against the started test environment, use `npm run translate:test:events` or `npm run translate:test:profiles`.
 
 **Local overrides:** create `translate/.wp-env.override.json` (git-ignored) to override config values like `WP_HOME` / `WP_SITEURL` for testing behind a custom hostname.
 
@@ -461,6 +463,8 @@ npm run freescout:test
 ```
 
 **Other FreeScout versions:** `FREESCOUT_REF` takes any FreeScout branch or release tag, e.g. `FREESCOUT_REF=master npm run freescout:start`. Each gets its own database and storage; pass the same `FREESCOUT_REF` to stop or destroy it. **Artisan:** `npm run freescout:artisan -- <command>`. **Stop / destroy:** `npm run freescout:stop`, `npm run freescout:destroy`.
+
+**Second environment (e.g. from a worktree):** start it with its own `COMPOSE_PROJECT_NAME` and free `FREESCOUT_PORT`, `MAILPIT_PORT` and `MOCK_IDP_PORT`, and pass the same `COMPOSE_PROJECT_NAME` to every later `freescout:*` command, and the same ports to every later `freescout:start`. Each project gets its own database, storage and image. A command without it reaches the default `wporg-freescout` environment, so `freescout:destroy` would delete that one's data.
 
 ## Common Commands
 

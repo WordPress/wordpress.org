@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests that Filesystem::list() never hands a symlink to its callers.
+ * Tests that Filesystem never hands a symlink to its callers.
  *
  * @package WordPressdotorg\Plugin_Directory\Tests
  */
@@ -122,5 +122,48 @@ class Filesystem_Symlink_Test extends TestCase {
 
 		sort( $all );
 		$this->assertSame( array( 'real-dir', 'real.txt' ), $all );
+	}
+
+	/**
+	 * An extracted archive holds only its files and directories, with their permissions reset.
+	 *
+	 * @return void
+	 */
+	public function test_unzip_keeps_only_files_and_directories(): void {
+		$zip_file = $this->outside . '/plugin.zip';
+
+		$zip = new ZipArchive();
+		$this->assertTrue( $zip->open( $zip_file, ZipArchive::CREATE ) );
+		$zip->addFromString( 'plugin/plugin.php', '<?php' );
+		$zip->addFromString( 'plugin/readme.txt', $this->outside . '/secret.txt' );
+		$zip->setExternalAttributesName( 'plugin/readme.txt', ZipArchive::OPSYS_UNIX, 0120777 << 16 );
+		$zip->addEmptyDir( 'plugin/read-only' );
+		$zip->setExternalAttributesName( 'plugin/read-only/', ZipArchive::OPSYS_UNIX, 040555 << 16 );
+		$zip->addFromString( 'plugin/read-only/real.txt', 'real' );
+		$zip->addFromString( 'plugin/read-only/linked-dir', $this->outside );
+		$zip->setExternalAttributesName( 'plugin/read-only/linked-dir', ZipArchive::OPSYS_UNIX, 0120777 << 16 );
+		$this->assertTrue( $zip->close() );
+
+		$extracted = Filesystem::unzip( $zip_file, $this->dir . '/extracted' );
+
+		$modes    = array();
+		$iterator = new RecursiveIteratorIterator(
+			new RecursiveDirectoryIterator( $extracted, FilesystemIterator::SKIP_DOTS ),
+			RecursiveIteratorIterator::SELF_FIRST
+		);
+		foreach ( $iterator as $path => $file ) {
+			$modes[ substr( $path, strlen( $extracted ) + 1 ) ] = decoct( lstat( $path )['mode'] );
+		}
+		ksort( $modes );
+
+		$this->assertSame(
+			array(
+				'plugin'                    => '40755',
+				'plugin/plugin.php'         => '100644',
+				'plugin/read-only'          => '40755',
+				'plugin/read-only/real.txt' => '100644',
+			),
+			$modes
+		);
 	}
 }

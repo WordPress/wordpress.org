@@ -50,7 +50,12 @@ class Plugin {
 		$site_suggestions = array();
 
 		$current_site = get_blog_details();
-	
+
+		// Content from private sites must never be cross-posted.
+		if ( (int) $current_site->public < 0 ) {
+			return $site_suggestions;
+		}
+
 		$sites = get_sites( [
 			'network_id' => $current_site->site_id,
 			'public'     => $current_site->public,

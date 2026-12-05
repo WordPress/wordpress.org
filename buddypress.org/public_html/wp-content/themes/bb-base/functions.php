@@ -54,7 +54,7 @@ if ( bb_base_is_codex() ) {
 function bb_base_register_stylesheets() {
 
 	// Version of CSS
-	$version = '202508050001';
+	$version = '202611200055';
 
 	// Base theme styling
 	wp_enqueue_style( 'bb-base',   get_template_directory_uri()   . '/style.css', false,                         $version, 'screen' );
@@ -71,6 +71,11 @@ function bb_base_register_stylesheets() {
 	wp_enqueue_style( 'bb-child',  get_stylesheet_directory_uri() . '/style.css', array( 'bb-base', 'bb-root' ), $version, 'screen' );
 }
 add_action( 'wp_enqueue_scripts', 'bb_base_register_stylesheets' );
+
+function bb_base_register_scripts() {
+	wp_enqueue_script( 'bb-base-mobile-menu', get_template_directory_uri() . '/js/mobile-menu.js', array(), '202611180001', true );
+}
+add_action( 'wp_enqueue_scripts', 'bb_base_register_scripts' );
 
 function bb_base_topic_search_form() {
 ?>
@@ -373,36 +378,36 @@ function bb_base_get_plugin_rating_html( $rating = false, $num_ratings = 0 ) {
 	$rating_html = '
 	<span class="star-holder" title="' . esc_attr( sprintf( _n( '(based on %s rating)', '(based on %s ratings)', $num_ratings ), number_format_i18n( $num_ratings ) ) ) . '">';
 
-	$star1 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('1 stars') . '" />';
-	$star2 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('2 stars') . '" />';
-	$star3 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('3 stars') . '" />';
-	$star4 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('4 stars') . '" />';
-	$star5 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('5 stars') . '" />';
+	$star1 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '1 stars' ) . '" />';
+	$star2 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '2 stars' ) . '" />';
+	$star3 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '3 stars' ) . '" />';
+	$star4 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '4 stars' ) . '" />';
+	$star5 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '5 stars' ) . '" />';
 
 	if ( $rating <= 7 )
-		$star1 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('1 stars') . '" />';
+		$star1 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '1 stars' ) . '" />';
 	else if ( $rating >= 20 )
-		$star1 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('1 stars') . '" />';
+		$star1 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '1 stars' ) . '" />';
 
 	if ( $rating > 20 && $rating <= 27 )
-		$star2 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('2 stars') . '" />';
+		$star2 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '2 stars' ) . '" />';
 	else if ( $rating >= 40 )
-		$star2 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('2 stars') . '" />';
+		$star2 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '2 stars' ) . '" />';
 
 	if ( $rating > 40 && $rating <= 47 )
-		$star3 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('3 stars') . '" />';
+		$star3 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '3 stars' ) . '" />';
 	else if ( $rating >= 60 )
-		$star3 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('3 stars') . '" />';
+		$star3 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '3 stars' ) . '" />';
 
 	if ( $rating > 60 && $rating <= 67 )
-		$star4 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('4 stars') . '" />';
+		$star4 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '4 stars' ) . '" />';
 	else if ( $rating >= 80 )
-		$star4 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('4 stars') . '" />';
+		$star4 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '4 stars' ) . '" />';
 
 	if ( $rating > 80 && $rating <= 87 )
-		$star5 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('5 stars') . '" />';
+		$star5 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '5 stars' ) . '" />';
 	else if ( $rating >= 93 )
-		$star5 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('5 stars') . '" />';
+		$star5 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '5 stars' ) . '" />';
 
 	$rating_html .= '<span class="star star1">' . $star1 . '</span>';
 	$rating_html .= '<span class="star star2">' . $star2 . '</span>';
@@ -441,8 +446,8 @@ function bb_base_get_homepage_topics( $args = false ) {
 	$expiration    = MINUTE_IN_SECONDS * 5;
 	$transient_key = 'bb_base_homepage_topics';
 
-	// Logged-in viewers get per-user topic lists, so only anonymous renders are shared.
-	$cacheable = ! is_user_logged_in();
+	// Logged-in viewers and requests with parameters get their own topic lists, so only plain anonymous renders are shared.
+	$cacheable = ! is_user_logged_in() && ! $_GET && ! $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- Only checks whether the request carries any input.
 	$output    = $cacheable ? get_transient( $transient_key ) : false;
 
 	// No transient found, so query for topics again
@@ -514,8 +519,8 @@ function bb_base_get_support_topics() {
 	$expiration    = MINUTE_IN_SECONDS * 5;
 	$transient_key = 'bb_base_support_topics';
 
-	// Logged-in viewers get per-user topic lists, so only anonymous renders are shared.
-	$cacheable = ! is_user_logged_in();
+	// Logged-in viewers and requests with parameters get their own topic lists, so only plain anonymous renders are shared.
+	$cacheable = ! is_user_logged_in() && ! $_GET && ! $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- Only checks whether the request carries any input.
 	$output    = $cacheable ? get_transient( $transient_key ) : false;
 
 	// No transient found, so query for topics again

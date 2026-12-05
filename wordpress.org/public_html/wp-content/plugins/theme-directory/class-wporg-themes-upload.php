@@ -454,9 +454,6 @@ class WPORG_Themes_Upload {
 			$this->author = get_user_by( 'login', $author );
 		}
 
-		// The version should be set live as it's from SVN.
-		$this->version_status = 'live';
-
 		if ( 'themedropbox' !== $author && function_exists( 'bump_stats_extra' ) ) {
 			bump_stats_extra( 'themes', 'upload_by_svn' );
 		}
@@ -697,7 +694,7 @@ class WPORG_Themes_Upload {
 			);
 
 			$style_errors->add( 'no_name', $error );
-		} elseif ( ! $this->theme_slug ) {
+		} elseif ( ! preg_match( '/^[a-z0-9_-]+$/', $this->theme_slug ) ) {
 			$style_errors->add(
 				'unsupported_name',
 				sprintf(
@@ -1806,8 +1803,8 @@ TICKET;
 		/*
 		 * If the previous version is still on an open ticket — either awaiting review
 		 * (`new`) or approved and waiting out the release delay (`approved`) — update that
-		 * same ticket rather than opening a new one. Re-uploading resets the ticket's
-		 * changetime, so an approved update's release delay restarts from this upload and
+		 * same ticket rather than opening a new one. The release delay is measured from
+		 * the latest upload, so an approved update's delay restarts from this upload and
 		 * the superseded version is simply demoted to `old`.
 		 */
 		if ( in_array( $prev_status, [ 'new', 'approved' ], true ) ) {

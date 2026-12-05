@@ -111,40 +111,37 @@ class Consistency extends GP_Route {
 	/**
 	 * Retrieves a list of unique translation sets.
 	 *
+	 * Every locale and variant gets a set on wp/dev, so its sets stand in for
+	 * the whole table, which is too large to group on a page load.
+	 *
 	 * @return array Array of translation sets keyed by 'locale/slug'.
 	 */
 	private function get_translation_sets() {
-		global $wpdb;
-
 		$sets = wp_cache_get( 'translation-sets-v2', $this->cache_group );
 
 		if ( empty( $sets ) ) {
-			$_sets = $wpdb->get_results(
-				"SELECT name, locale, slug
-				FROM {$wpdb->gp_translation_sets}
-				GROUP BY locale, slug
-				ORDER BY name ASC"
-			);
+			$wp_dev = GP::$project->by_path( 'wp/dev' );
+			$_sets  = $wp_dev ? GP::$translation_set->by_project_id( $wp_dev->id ) : array();
 
 			$sets = array();
-			if ( $_sets ) {
-				foreach ( $_sets as $set ) {
-					if ( ! GP_Locales::exists( $set->locale ) ) {
-						continue;
-					}
-
-					$key = "{$set->locale}/{$set->slug}";
-
-					// Hide duplicate entries with more than one slash (e.g. nl/formal/default).
-					if ( substr_count( $key, '/' ) > 1 ) {
-						continue;
-					}
-
-					$sets[ $key ] = $set->name;
+			foreach ( $_sets as $set ) {
+				if ( ! GP_Locales::exists( $set->locale ) ) {
+					continue;
 				}
+
+				$key = "{$set->locale}/{$set->slug}";
+
+				// Hide duplicate entries with more than one slash (e.g. nl/formal/default).
+				if ( substr_count( $key, '/' ) > 1 ) {
+					continue;
+				}
+
+				$sets[ $key ] = $set->name;
 			}
 
-			wp_cache_set( 'translation-sets-v2', $sets, $this->cache_group, DAY_IN_SECONDS );
+			if ( $sets ) {
+				wp_cache_set( 'translation-sets-v2', $sets, $this->cache_group, DAY_IN_SECONDS );
+			}
 		}
 
 		return $sets;
@@ -167,22 +164,32 @@ class Consistency extends GP_Route {
 	private function query( $args ) {
 		global $wpdb;
 
-		$collation     = $args['case_sensitive'] ? 'BINARY' : '';
-		$project_where = '';
-		$query_params  = [];
+		$case_sensitive_where = '';
+		$project_where        = '';
+		$query_params         = [ $args['search'] ];
+
+		if ( $args['case_sensitive'] ) {
+			$case_sensitive_where = 'AND CAST( o.singular AS CHAR CHARACTER SET binary ) = CAST( %s AS CHAR CHARACTER SET binary )';
+			$query_params[]       = $args['search'];
+		}
+
+		$query_params[] = $args['locale'];
+		$query_params[] = $args['set_slug'];
 
 		// Hidden originals are for project writers only; results span projects, so only admins see them here.
 		$priority_where = GP::$permission->current_user_can( 'admin' ) ? '' : 'AND o.priority > -2';
 
 		if ( ! empty( $args['project'] ) ) {
 			$project = GP::$project->get( (int) $args['project'] );
-			if ( $project && ! empty( $project->path ) ) {
-				$project_where  = 'AND p.path LIKE %s';
-				$query_params[] = $wpdb->esc_like( $project->path ) . '/%';
+			if ( ! $project || empty( $project->path ) ) {
+				return [];
 			}
-		}
 
-		array_unshift( $query_params, $args['search'], $args['locale'], $args['set_slug'] );
+			// Some projects, like patterns/core, hold their strings themselves rather than in sub-projects.
+			$project_where  = 'AND ( p.path = %s OR p.path LIKE %s )';
+			$query_params[] = $project->path;
+			$query_params[] = $wpdb->esc_like( $project->path ) . '/%';
+		}
 
 		$query = "
 			SELECT
@@ -203,12 +210,13 @@ class Consistency extends GP_Route {
 			JOIN
 				{$wpdb->gp_translations} AS t ON o.id = t.original_id
 			JOIN
-				{$wpdb->gp_translation_sets} AS ts ON ts.id = t.translation_set_id
+				{$wpdb->gp_translation_sets} AS ts ON ts.id = t.translation_set_id AND ts.project_id = o.project_id
 			WHERE
 				p.active = 1
 				AND t.status = 'current'
 				AND o.status = '+active'
-				AND o.singular = {$collation} %s
+				AND o.singular = %s
+				{$case_sensitive_where}
 				AND ts.locale = %s
 				AND ts.slug = %s
 				{$priority_where}
