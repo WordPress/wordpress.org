@@ -702,6 +702,61 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Rollback must not overwrite or recreate another request's moderation metadata.
+	 *
+	 * @param bool        $prior_exists Whether metadata existed before the retraction.
+	 * @param string      $submitted_note Note supplied by this retraction.
+	 * @param string|null $concurrent_note A competing note, or null for deletion.
+	 */
+	#[DataProvider( 'concurrent_rollback_scenarios' )]
+	public function test_failed_retraction_preserves_concurrent_meta( bool $prior_exists, string $submitted_note, ?string $concurrent_note ): void {
+		$post_id = $this->create_photo();
+		wp_set_current_user( self::$moderator );
+		if ( $prior_exists ) {
+			update_post_meta( $post_id, 'rejected_reason', 'general' );
+			update_post_meta( $post_id, 'moderator_note_to_user', 'Earlier note' );
+		}
+		$competing_edit = static function ( $is_empty, $postarr ) use ( $post_id, $concurrent_note ) {
+			if ( (int) ( $postarr['ID'] ?? 0 ) === $post_id ) {
+				update_post_meta( $post_id, 'rejected_reason', 'faces' );
+				if ( null === $concurrent_note ) {
+					delete_post_meta( $post_id, 'moderator_note_to_user' );
+				} else {
+					update_post_meta( $post_id, 'moderator_note_to_user', wp_slash( $concurrent_note ) );
+				}
+				return true;
+			}
+			return $is_empty;
+		};
+		add_filter( 'wp_insert_post_empty_content', $competing_edit, 10, 2 );
+		try {
+			$this->assertWPError( Retraction::retract( $post_id, [ 'note' => $submitted_note ] ) );
+		} finally {
+			remove_filter( 'wp_insert_post_empty_content', $competing_edit, 10 );
+		}
+		$this->assertSame( 'faces', get_post_meta( $post_id, 'rejected_reason', true ) );
+		$this->assertSame( $concurrent_note ?? '', get_post_meta( $post_id, 'moderator_note_to_user', true ) );
+		$this->assertSame( null !== $concurrent_note, metadata_exists( 'post', $post_id, 'moderator_note_to_user' ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor ) );
+	}
+
+	/**
+	 * Provides competing updates, deletions, and untouched fields.
+	 *
+	 * @return array
+	 */
+	public static function concurrent_rollback_scenarios(): array {
+		return [
+			'previously absent'     => [ false, 'Replacement note', 'Moderator note' ],
+			'previously present'    => [ true, 'Replacement note', 'Moderator note with A\\B' ],
+			'no submitted note'     => [ true, '', 'Moderator note' ],
+			'concurrent deletion'   => [ true, 'Replacement note', null ],
+			'concurrent empty note' => [ true, 'Replacement note', '' ],
+			'case-only edit'        => [ true, 'Replacement note', 'replacement note' ],
+		];
+	}
+
+	/**
 	 * A photo whose reason is already the retraction reason can still be retracted.
 	 *
 	 * @return void

@@ -573,6 +573,8 @@ class Retraction {
 	 * @return true|\WP_Error True on success, else an error.
 	 */
 	public static function retract( $post, $args = [] ) {
+		global $wpdb;
+
 		$args = wp_parse_args(
 			$args,
 			[
@@ -603,15 +605,20 @@ class Retraction {
 		}
 
 		// The rejection handlers rely on the reason to treat the rejection as a retraction.
+		$written_meta = [];
+		$reason_saved = update_post_meta( $post->ID, 'rejected_reason', self::REJECTION_REASON );
 		if (
-			! update_post_meta( $post->ID, 'rejected_reason', self::REJECTION_REASON )
+			! $reason_saved
 			&& self::REJECTION_REASON !== get_post_meta( $post->ID, 'rejected_reason', true )
 		) {
 			return new \WP_Error( 'retraction_failed', __( 'The photo could not be retracted.', 'wporg-photos' ) );
 		}
+		if ( $reason_saved ) {
+			$written_meta['rejected_reason'] = self::REJECTION_REASON;
+		}
 
-		if ( $args['note'] ) {
-			update_post_meta( $post->ID, 'moderator_note_to_user', wp_slash( $args['note'] ) );
+		if ( $args['note'] && update_post_meta( $post->ID, 'moderator_note_to_user', wp_slash( $args['note'] ) ) ) {
+			$written_meta['moderator_note_to_user'] = $args['note'];
 		}
 
 		self::$suppress_email = ! $args['send_email'];
@@ -640,13 +647,19 @@ class Retraction {
 		}
 
 		if ( is_wp_error( $result ) ) {
-			foreach ( $prior_meta as $meta_key => $meta_value ) {
+			// Compare at the write, not through the cache: another request may have replaced or deleted our values.
+			// Binary comparison preserves even case-only edits. Direct updates cannot recreate a deleted row.
+			foreach ( $written_meta as $meta_key => $written_value ) {
+				$meta_value = $prior_meta[ $meta_key ];
 				if ( null === $meta_value ) {
-					delete_post_meta( $post->ID, $meta_key );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Conditional rollback; metadata cache is cleared below.
+					$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s AND BINARY meta_value = %s", $post->ID, $meta_key, maybe_serialize( $written_value ) ) );
 				} else {
-					update_post_meta( $post->ID, $meta_key, wp_slash( $meta_value ) );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Conditional rollback; metadata cache is cleared below.
+					$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} SET meta_value = %s WHERE post_id = %d AND meta_key = %s AND BINARY meta_value = %s", maybe_serialize( $meta_value ), $post->ID, $meta_key, maybe_serialize( $written_value ) ) );
 				}
 			}
+			wp_cache_delete( $post->ID, 'post_meta' );
 			return $result;
 		}
 
