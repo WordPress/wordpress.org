@@ -279,6 +279,35 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Unslashed moderator notes must survive storage and the email built from that storage.
+	 *
+	 * @param string $note Moderator note.
+	 */
+	#[DataProvider( 'moderator_notes' )]
+	public function test_moderator_note_round_trips_through_storage_and_email( string $note ): void {
+		$post_id = $this->create_photo();
+		wp_set_current_user( self::$moderator );
+		$this->assertTrue( Retraction::retract( $post_id, [ 'note' => $note ] ) );
+		$this->assertSame( $note, get_post_meta( $post_id, 'moderator_note_to_user', true ) );
+		$this->assertSame( $note, Rejection::get_moderator_note_to_user( $post_id, 'reject' ) );
+		$email = tests_retrieve_phpmailer_instance()->get_sent();
+		$this->assertNotEmpty( $email );
+		$this->assertStringContainsString( $note, $email->body );
+	}
+
+	/**
+	 * Provides ordinary notes and literal backslashes with quotation marks.
+	 *
+	 * @return array
+	 */
+	public static function moderator_notes(): array {
+		return [
+			'plain'                  => [ 'Removed as discussed.' ],
+			'backslashes and quotes' => [ "Keep A\\B and C:\\photos\\original.jpg; \"quoted\" and O'Reilly." ],
+		];
+	}
+
+	/**
 	 * Failed summary emails can be retried after trashing without losing the original photo status.
 	 */
 	public function test_retraction_email_retry_after_trashing(): void {

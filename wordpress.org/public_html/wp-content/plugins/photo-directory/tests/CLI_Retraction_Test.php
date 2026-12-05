@@ -228,6 +228,8 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 'Retracted 2 photo(s), but the contributor was not emailed.', $error );
+		$this->assertSame( $note, get_post_meta( $first_id, 'moderator_note_to_user', true ) );
+		$this->assertSame( $note, get_post_meta( $second_id, 'moderator_note_to_user', true ) );
 		$this->assertSame( 'reject', get_post_status( $first_id ) );
 		$this->assertSame( 'reject', get_post_status( $second_id ) );
 		$commands = array_values( array_filter( WP_CLI::$logs, static fn( $message ) => str_contains( $message, 'wp photos retract ' ) ) );
@@ -245,6 +247,7 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 	 */
 	public static function email_retry_notes(): array {
 		return [
+			'backslashes' => [ 'Keep A\\B and C:\\photos\\original.jpg.' ],
 			'no note'     => [ '' ],
 			'quoted note' => [ "Contributor's request; keep \"quotes\" & \$variables literal." ],
 		];

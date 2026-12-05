@@ -611,7 +611,7 @@ class Retraction {
 		}
 
 		if ( $args['note'] ) {
-			update_post_meta( $post->ID, 'moderator_note_to_user', $args['note'] );
+			update_post_meta( $post->ID, 'moderator_note_to_user', wp_slash( $args['note'] ) );
 		}
 
 		self::$suppress_email = ! $args['send_email'];
