@@ -89,6 +89,10 @@ class Admin {
 		add_filter( 'query_vars',                              [ __CLASS__, 'add_query_var_for_random' ] );
 		add_action( 'pre_get_posts',                           [ __CLASS__, 'randomize_the_queue' ] );
 
+		// Match rejection-statistic links to the exclusions used for their counts.
+		add_filter( 'query_vars', [ __CLASS__, 'add_counted_rejections_query_var' ] );
+		add_action( 'pre_get_posts', [ __CLASS__, 'filter_counted_rejections' ] );
+
 		// Add button to skip current photo in the queue.
 		add_action( "add_meta_boxes_{$post_type}",             [ __CLASS__, 'add_skip_queued_photo_meta_box' ], 10, 2 );
 		add_action( 'admin_init',                              [ __CLASS__, 'admin_redirect_to_next_photo' ] );
@@ -957,9 +961,10 @@ class Admin {
 		$rejection_count = User::count_rejected_photos( $author_id );
 		if ( $rejection_count ) {
 			$rejected_link = add_query_arg( [
-				'post_type'   => $post_type,
-				'post_status' => $reject_status,
-				'author'      => $author_id,
+				'post_type'          => $post_type,
+				'post_status'        => $reject_status,
+				'author'             => $author_id,
+				'counted_rejections' => 1,
 			], 'edit.php' );
 			$stats_display .= '<div class="user-rejected-count">'
 				. sprintf(
@@ -971,12 +976,14 @@ class Admin {
 		}
 
 		// Show number of photos rejected on this calendar day.
-		$rejected_today_count = User::count_photos_for_today( $reject_status );
+		$rejected_today_count = User::count_photos_for_today( $reject_status, $author_id );
 		if ( $rejected_today_count ) {
 			$rejected_today_link = add_query_arg( [
-				'post_type'   => $post_type,
-				'post_status' => $reject_status,
-				'author'      => $author_id,
+				'post_type'          => $post_type,
+				'post_status'        => $reject_status,
+				'author'             => $author_id,
+				'counted_rejections' => 1,
+				'm'                  => current_time( 'Ymd' ),
 			], 'edit.php' );
 			$stats_display .= '<div class="user-rejected-today-count">'
 				. sprintf(
@@ -987,6 +994,41 @@ class Admin {
 		}
 
 		return $stats_display;
+	}
+
+	/**
+	 * Registers the selector used by rejection-statistic links.
+	 *
+	 * @param string[] $vars Query variable names.
+	 * @return string[]
+	 */
+	public static function add_counted_rejections_query_var( $vars ) {
+		$vars[] = 'counted_rejections';
+		return $vars;
+	}
+
+	/**
+	 * Applies count exclusions only to explicitly selected rejected-photo admin lists.
+	 *
+	 * @param \WP_Query $query Query being prepared.
+	 */
+	public static function filter_counted_rejections( $query ) {
+		if ( ! is_admin() || ! $query->is_main_query() || ! $query->get( 'counted_rejections' )
+			|| Registrations::get_post_type() !== $query->get( 'post_type' )
+			|| Rejection::get_post_status() !== $query->get( 'post_status' ) ) {
+			return;
+		}
+
+		$exclusions = User::get_rejected_photos_meta_query();
+		$existing   = $query->get( 'meta_query' );
+		if ( $existing ) {
+			$exclusions = [
+				'relation' => 'AND',
+				$existing,
+				$exclusions,
+			];
+		}
+		$query->set( 'meta_query', $exclusions );
 	}
 
 	/**
@@ -1220,9 +1262,10 @@ class Admin {
 					<li><?php
 						$rejected_count = User::count_rejected_photos( $author->ID );
 						$link_args = [
-							'post_type'   => Registrations::get_post_type(),
-							'post_status' => Rejection::get_post_status(),
-							'author'      => $author->ID,
+							'post_type'          => Registrations::get_post_type(),
+							'post_status'        => Rejection::get_post_status(),
+							'author'             => $author->ID,
+							'counted_rejections' => 1,
 						];
 						/* translators: %s: Linked number of photos submitted by user that have been rejected. */
 						printf(

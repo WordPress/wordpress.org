@@ -160,6 +160,10 @@ class User {
 			'fields'         => 'ids',
 		];
 
+		if ( [ Rejection::get_post_status() ] === (array) $post_status ) {
+			$args['meta_query'] = self::get_rejected_photos_meta_query();
+		}
+
 		$query = new \WP_Query( $args );
 		return $query->found_posts;
 	}
@@ -258,12 +262,25 @@ class User {
 			'posts_per_page' => -1,
 		];
 
+		$args['meta_query'] = self::get_rejected_photos_meta_query( $exclude_submission_errors );
+
+		$query = new \WP_Query( $args );
+		return $query->found_posts;
+	}
+
+	/**
+	 * Returns reason exclusions shared by rejection counts and their admin lists.
+	 *
+	 * @param bool $exclude_submission_errors Whether to exclude submission errors.
+	 * @return array
+	 */
+	public static function get_rejected_photos_meta_query( $exclude_submission_errors = true ) {
 		$excluded_reasons = [ Retraction::REJECTION_REASON ];
 		if ( $exclude_submission_errors ) {
 			$excluded_reasons[] = 'submission-error';
 		}
 
-		$args['meta_query'] = [
+		$meta_query = [
 			[
 				'key'     => 'rejected_reason',
 				'value'   => $excluded_reasons,
@@ -272,15 +289,14 @@ class User {
 		];
 
 		if ( ! $exclude_submission_errors ) {
-			$args['meta_query']['relation'] = 'OR';
-			$args['meta_query'][]           = [
+			$meta_query['relation'] = 'OR';
+			$meta_query[]           = [
 				'key'     => 'rejected_reason',
 				'compare' => 'NOT EXISTS',
 			];
 		}
 
-		$query = new \WP_Query( $args );
-		return $query->found_posts;
+		return $meta_query;
 	}
 
 	/**
