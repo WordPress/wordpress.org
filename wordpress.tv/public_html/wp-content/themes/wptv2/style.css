@@ -1903,6 +1903,11 @@ body, td, p,
 	margin: -8px auto 10px auto;
 }
 
+/* Match the .container gutter for titles printed directly in the hero. */
+.wptv-hero > .page-title {
+	padding: 0 10px;
+}
+
 .page-title {
 	max-width: 940px;
 	margin: auto;
@@ -2203,6 +2208,23 @@ h5 {
 	margin: 0 0 10px 0;
 }
 
+/* Keep the theme's list and heading styles out of the Jetpack Instant Search overlay. */
+.jetpack-instant-search__overlay li {
+	list-style: none;
+}
+
+.jetpack-instant-search__overlay h3 {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+/* Matches Jetpack's breakpoint for stacking a result's image below its text. */
+@media screen and ( max-width: 575.98px ) {
+	.jetpack-instant-search__search-result-expanded__image-container {
+		margin-top: 1em;
+	}
+}
+
 .archive .video-events {
 	text-transform: uppercase;
 	font-size: 12px;
@@ -2415,6 +2437,7 @@ h3#comments {
 ============================================================= */
 
 .error404 .primary-content {
+	display: flow-root;
 	max-width: 940px;
 }
 
@@ -2443,7 +2466,7 @@ h3#comments {
 
 .message-404 {
 	float: left;
-	width: 680px;
+	max-width: 680px;
 }
 
 /* Footer
@@ -2718,6 +2741,32 @@ h3#comments {
 @media screen and ( max-width:620px ) {
 	.dot {
 		display: none;
+	}
+
+	.pagination .nav-links {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+	}
+
+	/* Breaks the page numbers onto their own line, below the previous/next links. */
+	.pagination .nav-links::before {
+		content: "";
+		flex-basis: 100%;
+	}
+
+	.pagination .nav-links .prev,
+	.pagination .nav-links .next {
+		margin: 0 0 10px;
+		order: -1;
+	}
+
+	.pagination .nav-links .prev {
+		margin-right: auto;
+	}
+
+	.pagination .nav-links .next {
+		margin-left: auto;
 	}
 }
 

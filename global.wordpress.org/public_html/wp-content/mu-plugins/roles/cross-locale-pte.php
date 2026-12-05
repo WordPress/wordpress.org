@@ -58,20 +58,6 @@ class Cross_Locale_PTE {
 		);
 
 		add_action( 'load-' . self::$admin_page, array( __CLASS__, 'handle_admin_post' ) );
-		add_action( 'admin_enqueue_scripts', array( __CLASS__, 'enqueue_admin_assets' ) );
-		add_action( 'admin_footer-' . self::$admin_page, array( 'Rosetta_Roles', 'print_js_templates' ) );
-	}
-
-	/**
-	 * Enqueue assets only on this specific admin page.
-	 *
-	 * @param string $hook The current admin page hook.
-	 */
-	public static function enqueue_admin_assets( $hook ) {
-		if ( $hook === self::$admin_page ) {
-			Rosetta_Roles::enqueue_scripts();
-			Rosetta_Roles::enqueue_styles();
-		}
 	}
 
 	/**
@@ -118,6 +104,10 @@ class Cross_Locale_PTE {
 				wp_safe_redirect( add_query_arg( array( 'error' => 'no-user-found' ), $redirect ) );
 				exit;
 			}
+
+			add_action( 'admin_print_scripts-' . self::$admin_page, array( 'Rosetta_Roles', 'enqueue_scripts' ) );
+			add_action( 'admin_print_styles-' . self::$admin_page, array( 'Rosetta_Roles', 'enqueue_styles' ) );
+			add_action( 'admin_footer-' . self::$admin_page, array( 'Rosetta_Roles', 'print_js_templates' ) );
 		}
 
 		$action = isset( $_REQUEST['action'] ) ? sanitize_key( wp_unslash( $_REQUEST['action'] ) ) : '';
@@ -141,6 +131,8 @@ class Cross_Locale_PTE {
 
 	/**
 	 * Update the projects for the Cross-Locale PTE.
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 */
 	public static function update_cross_locale_pte() {
 		global $wpdb;
@@ -274,6 +266,8 @@ class Cross_Locale_PTE {
 	/**
 	 * Retrieves the projects for which a user has cross-locale PTE permissions.
 	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
 	 * @param int $user_id User ID.
 	 * @return array List of project IDs.
 	 */
@@ -290,6 +284,8 @@ class Cross_Locale_PTE {
 	}
 	/**
 	 * Retrieves the projects for which a user has cross-locale PTE permissions.
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
 	 * @return array List of User IDs.
 	 */
@@ -332,6 +328,8 @@ class Cross_Locale_PTE {
 
 	/**
 	 * Check for the Cross-Locale PTE permission for the project.
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
 	 * @param WP_User $user   The user.
 	 * @param int $project_id The Project ID.

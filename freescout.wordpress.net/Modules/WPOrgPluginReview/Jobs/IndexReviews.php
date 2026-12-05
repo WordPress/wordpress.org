@@ -9,10 +9,9 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgPluginReview\Jobs;
 
-use App\Thread;
+use App\Conversation;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
-use Illuminate\Database\Query\Builder as QueryBuilder;
 use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Modules\WPOrgPluginReview\Services\Review;
@@ -21,9 +20,9 @@ use Modules\WPOrgPluginReview\Services\Review;
  * Indexes the review emails that their threads' hooks didn't see: written before the module was switched on, or while
  * it was off.
  *
- * The module's migration queues it once, as it creates the index; `php artisan wporgpluginreview:index` runs it again.
- * It reads a batch of the plugins team's replies at a time, and queues itself again for the next, so no job runs long;
- * running it again is harmless.
+ * The module's migrations queue it; `php artisan wporgpluginreview:index` runs it again. It indexes a batch of the
+ * plugins team's conversations at a time, and queues itself again for the next, behind whatever else is waiting: FreeScout
+ * has one queue worker, which sends email too. Running it again is harmless.
  */
 final class IndexReviews implements ShouldQueue {
 	use Dispatchable;
@@ -31,21 +30,21 @@ final class IndexReviews implements ShouldQueue {
 	use Queueable;
 
 	/**
-	 * How many threads are read at a time.
+	 * How many conversations a job indexes before queuing the next.
 	 *
 	 * @var int
 	 */
-	private const CHUNK = 200;
+	private const CONVERSATIONS_PER_JOB = 100;
 
 	/**
-	 * How many chunks a job reads before queuing the next.
+	 * Attempts, rather than the worker's one, so a batch a restarted worker cut off runs again instead of ending the indexing.
 	 *
 	 * @var int
 	 */
-	private const CHUNKS_PER_JOB = 25;
+	public $tries = 3;
 
 	/**
-	 * ID of the last thread read before this job.
+	 * ID of the last conversation indexed before this job.
 	 *
 	 * @var int
 	 */
@@ -54,14 +53,14 @@ final class IndexReviews implements ShouldQueue {
 	/**
 	 * Constructor.
 	 *
-	 * @param int $after_id ID of the last thread read before this job.
+	 * @param int $after_id ID of the last conversation indexed before this job.
 	 */
 	public function __construct( int $after_id = 0 ) {
 		$this->after_id = $after_id;
 	}
 
 	/**
-	 * Indexes the next batch of threads, and queues the one after.
+	 * Indexes the next batch of conversations, and queues the one after.
 	 *
 	 * @return void
 	 */
@@ -74,9 +73,9 @@ final class IndexReviews implements ShouldQueue {
 	}
 
 	/**
-	 * Indexes the next batch of threads.
+	 * Indexes the next batch of conversations.
 	 *
-	 * @return int|null ID of the last thread read, to start the next batch after; null once there are no more.
+	 * @return int|null ID of the last conversation indexed, to start the next batch after; null once there are no more.
 	 */
 	public function index_batch(): ?int {
 		$mailbox_ids = Review::plugins_mailbox_ids();
@@ -84,34 +83,18 @@ final class IndexReviews implements ShouldQueue {
 			return null;
 		}
 
-		$last = $this->after_id;
+		$conversations = Conversation::query()
+			->with( 'mailbox' )
+			->whereIn( 'mailbox_id', $mailbox_ids )
+			->where( 'id', '>', $this->after_id )
+			->orderBy( 'id' )
+			->limit( self::CONVERSATIONS_PER_JOB )
+			->get();
 
-		for ( $chunk = 0; $chunk < self::CHUNKS_PER_JOB; $chunk++ ) {
-			$threads = Thread::query()
-				->where( 'id', '>', $last )
-				->where( 'type', Thread::TYPE_MESSAGE )
-				->where( 'state', Thread::STATE_PUBLISHED )
-				->whereIn(
-					'conversation_id',
-					static function ( QueryBuilder $conversations ) use ( $mailbox_ids ): void {
-						$conversations->select( 'id' )->from( 'conversations' )->whereIn( 'mailbox_id', $mailbox_ids );
-					}
-				)
-				->where( 'body', 'like', '%Review%' )
-				->orderBy( 'id' )
-				->limit( self::CHUNK )
-				->get();
-
-			foreach ( $threads as $thread ) {
-				Review::index_thread( $thread );
-				$last = (int) $thread->id;
-			}
-
-			if ( $threads->count() < self::CHUNK ) {
-				return null;
-			}
+		foreach ( $conversations as $conversation ) {
+			Review::reindex( $conversation );
 		}
 
-		return $last;
+		return $conversations->count() < self::CONVERSATIONS_PER_JOB ? null : (int) $conversations->last()->id;
 	}
 }
