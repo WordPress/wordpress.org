@@ -69,6 +69,13 @@ class Retraction {
 	const USER_META_PENDING_RETRACTIONS = 'wporg_photos_pending_retractions';
 
 	/**
+	 * Temporary reservations, separate from the completed-retraction logs.
+	 *
+	 * @var string
+	 */
+	const USER_META_RETRACTION_RESERVATIONS = 'wporg_photos_retraction_reservations';
+
+	/**
 	 * User meta key for the log of the user's photos retracted after being published.
 	 *
 	 * Each retraction is stored as a separate meta entry.
@@ -251,20 +258,37 @@ class Retraction {
 	}
 
 	/**
-	 * Returns the timestamps of a user's pending retractions that fall within
+	 * Returns the timestamps of a user's completed or reserved pending retractions within
 	 * the retraction limit period, oldest first.
 	 *
 	 * @param int $user_id The user ID.
 	 * @return int[]
 	 */
 	protected static function get_recent_retraction_times( $user_id ) {
-		$since = time() - self::get_retraction_limit_period();
+		if ( ! $user_id ) {
+			return [];
+		}
+
+		$since        = time() - self::get_retraction_limit_period();
+		$reservations = [];
+		foreach ( get_user_meta( $user_id, self::USER_META_RETRACTION_RESERVATIONS, false ) as $reservation ) {
+			if ( ! is_array( $reservation ) || ! $reservation ) {
+				continue;
+			}
+			if ( (int) ( $reservation['time'] ?? 0 ) <= $since ) {
+				delete_user_meta( $user_id, self::USER_META_RETRACTION_RESERVATIONS, $reservation );
+			} else {
+				$reservations[] = $reservation;
+			}
+		}
+		// A completed retraction replaces its reservation for counting, even before it is released.
+		$retractions = array_column( array_merge( $reservations, self::get_retractions( $user_id, 'pending' ) ), null, 'post_id' );
 
 		$times = array_map(
 			function ( $retraction ) {
 				return (int) ( $retraction['time'] ?? 0 );
 			},
-			self::get_retractions( $user_id, 'pending' )
+			$retractions
 		);
 
 		$times = array_values(
@@ -281,7 +305,7 @@ class Retraction {
 	}
 
 	/**
-	 * Returns the number of a user's pending retractions within the retraction limit period.
+	 * Returns the number of completed or reserved pending retractions within the limit period.
 	 *
 	 * @param int $user_id The user ID.
 	 * @return int
@@ -326,10 +350,9 @@ class Retraction {
 	/**
 	 * Reserves a place within a user's retraction limit for the retraction of one of their pending photos.
 	 *
-	 * The reservation is made by logging the retraction in advance, which then
-	 * also serves as the record of the retraction once it succeeds. Reservations
-	 * are honored in the order they were logged, so concurrent requests can't
-	 * together exceed the limit.
+	 * Reservations are separate from completed retractions and expire after the
+	 * retraction limit period. Completed retractions and earlier reservations
+	 * take precedence, so concurrent requests cannot together exceed the limit.
 	 *
 	 * @param int $post_id The ID of the photo to be retracted.
 	 * @param int $user_id The user ID.
@@ -350,7 +373,7 @@ class Retraction {
 
 		$meta_id = add_user_meta(
 			$user_id,
-			self::USER_META_PENDING_RETRACTIONS,
+			self::USER_META_RETRACTION_RESERVATIONS,
 			[
 				'post_id' => $post_id,
 				'time'    => time(),
@@ -364,33 +387,48 @@ class Retraction {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT umeta_id, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s ORDER BY umeta_id",
+				"SELECT umeta_id, meta_key, meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key IN (%s, %s) ORDER BY umeta_id",
 				$user_id,
-				self::USER_META_PENDING_RETRACTIONS
+				self::USER_META_PENDING_RETRACTIONS,
+				self::USER_META_RETRACTION_RESERVATIONS
 			)
 		);
 
-		$since    = time() - self::get_retraction_limit_period();
-		$post_ids = [];
-		$position = null;
+		if ( $wpdb->last_error ) {
+			self::release_retraction( $meta_id );
+			return $limit_reached;
+		}
+
+		$since        = time() - self::get_retraction_limit_period();
+		$post_ids     = [];
+		$reservations = [];
+		$position     = null;
 		foreach ( $rows as $row ) {
 			$retraction = maybe_unserialize( $row->meta_value );
 			if ( ! is_array( $retraction ) || (int) ( $retraction['time'] ?? 0 ) <= $since ) {
+				if ( self::USER_META_RETRACTION_RESERVATIONS === $row->meta_key ) {
+					self::release_retraction( $row->umeta_id );
+				}
 				continue;
 			}
+			if ( self::USER_META_PENDING_RETRACTIONS === $row->meta_key ) {
+				// Include completed entries even when their meta IDs follow our reservation.
+				$post_ids[ $retraction['post_id'] ?? 0 ] = true;
+			} else {
+				$reservations[ $row->umeta_id ] = $retraction;
+			}
+		}
 
-			$is_reservation = (int) $row->umeta_id === (int) $meta_id;
-
+		foreach ( $reservations as $reservation_id => $retraction ) {
+			$is_reservation = (int) $reservation_id === (int) $meta_id;
 			if ( isset( $post_ids[ $retraction['post_id'] ?? 0 ] ) ) {
-				// An earlier request, e.g. a repeated form submission, already reserved this photo's retraction.
 				if ( $is_reservation ) {
-					delete_metadata_by_mid( 'user', $meta_id );
+					self::release_retraction( $meta_id );
 					return new \WP_Error( 'in_progress' );
 				}
 				continue;
 			}
 			$post_ids[ $retraction['post_id'] ?? 0 ] = true;
-
 			if ( $is_reservation ) {
 				$position = count( $post_ids ) - 1;
 				break;
@@ -406,7 +444,7 @@ class Retraction {
 	}
 
 	/**
-	 * Releases a reservation made for a retraction that did not happen.
+	 * Releases a reservation after a completed or failed retraction attempt.
 	 *
 	 * @param int $reservation_id ID of the reservation.
 	 */
@@ -883,8 +921,9 @@ class Retraction {
 					]
 				);
 
+				// Successful retractions have already been added to the completed log.
+				self::release_retraction( $reservation );
 				if ( is_wp_error( $retracted ) ) {
-					self::release_retraction( $reservation );
 					$result = 'failed';
 				} else {
 					$result = Media_Cleanup::is_complete( $post_id ) ? 'retracted' : 'cleanup_pending';

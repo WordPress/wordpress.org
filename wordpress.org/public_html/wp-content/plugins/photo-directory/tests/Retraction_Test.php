@@ -451,6 +451,7 @@ class Retraction_Test extends WP_UnitTestCase {
 
 		$reservation = $reserve->invoke( null, $first_id, self::$contributor );
 		$this->assertIsInt( $reservation );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS - 1, Retraction::count_retractions( self::$contributor ) );
 		$refused = $reserve->invoke( null, $second_id, self::$contributor );
 		$this->assertWPError( $refused, 'The last place within the limit must only be reserved once.' );
 		$this->assertSame( 'limit_reached', $refused->get_error_code() );
@@ -459,11 +460,80 @@ class Retraction_Test extends WP_UnitTestCase {
 		$release->invoke( null, $reservation );
 		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS - 1, Retraction::count_recent_retractions( self::$contributor ) );
 
-		// A successful retraction is recorded by its reservation alone.
-		$this->assertIsInt( $reserve->invoke( null, $second_id, self::$contributor ) );
+		// Completion is logged separately and must not double-count the still-held reservation.
+		$reservation = $reserve->invoke( null, $second_id, self::$contributor );
+		$this->assertIsInt( $reservation );
 		wp_set_current_user( self::$contributor );
 		$this->assertTrue( Retraction::retract( $second_id ) );
 		$this->assertCount( Retraction::MAX_RECENT_RETRACTIONS, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, false ) );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS, Retraction::count_recent_retractions( self::$contributor ) );
+		$release->invoke( null, $reservation );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS, Retraction::count_recent_retractions( self::$contributor ) );
+	}
+
+	/** Abandoned reservations expire without ever entering the completed log. */
+	public function test_abandoned_reservations_do_not_affect_lifetime_totals(): void {
+		$reserve     = new ReflectionMethod( Retraction::class, 'reserve_retraction' );
+		$post_id     = $this->create_photo();
+		$reservation = $reserve->invoke( null, $post_id, self::$contributor );
+		$this->assertIsInt( $reservation );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor ) );
+		$this->assertSame( 1, Retraction::count_recent_retractions( self::$contributor ) );
+		$expired = [
+			'post_id' => $post_id,
+			'time'    => time() - Retraction::get_retraction_limit_period() - 1,
+		];
+		$this->assertTrue( update_metadata_by_mid( 'user', $reservation, $expired ) );
+		$this->assertSame( 0, Retraction::count_recent_retractions( self::$contributor ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor ) );
+		$this->assertFalse( get_metadata_by_mid( 'user', $reservation ) );
+		$this->assertSame( 'pending', get_post_status( $post_id ) );
+
+		// The reservation path must also discard expired entries without a prior count call.
+		$expired_id = add_user_meta( self::$contributor, Retraction::USER_META_RETRACTION_RESERVATIONS, $expired );
+		$this->assertIsInt( $reserve->invoke( null, $post_id, self::$contributor ) );
+		$this->assertFalse( get_metadata_by_mid( 'user', $expired_id ) );
+		$this->assertSame( 0, Retraction::count_retractions( self::$contributor ) );
+	}
+
+	/** Invalid reservation values must not cause valid reservations to be cleared. */
+	public function test_invalid_reservations_do_not_release_active_slots(): void {
+		$this->assertSame( 0, Retraction::count_recent_retractions( 0 ) );
+		$reserve     = new ReflectionMethod( Retraction::class, 'reserve_retraction' );
+		$reservation = $reserve->invoke( null, $this->create_photo(), self::$contributor );
+		$this->assertIsInt( $reservation );
+		add_user_meta( self::$contributor, Retraction::USER_META_RETRACTION_RESERVATIONS, [] );
+		$this->assertSame( 1, Retraction::count_recent_retractions( self::$contributor ) );
+		$this->assertNotFalse( get_metadata_by_mid( 'user', $reservation ) );
+	}
+
+	/** Completion after a competing reservation was inserted must not free an extra slot. */
+	public function test_reservation_counts_later_completion_after_release(): void {
+		$reserve = new ReflectionMethod( Retraction::class, 'reserve_retraction' );
+		$release = new ReflectionMethod( Retraction::class, 'release_retraction' );
+		$this->set_pending_retraction_ages( array_fill( 0, Retraction::MAX_RECENT_RETRACTIONS - 1, HOUR_IN_SECONDS ) );
+		$first_id          = $this->create_photo();
+		$second_id         = $this->create_photo();
+		$first_reservation = $reserve->invoke( null, $first_id, self::$contributor );
+		$this->assertIsInt( $first_reservation );
+		wp_set_current_user( self::$contributor );
+		$complete = function ( $meta_id, $user_id, $key, $value ) use ( $first_id, $second_id, $first_reservation, $release ) {
+			if ( Retraction::USER_META_RETRACTION_RESERVATIONS === $key && ( $value['post_id'] ?? 0 ) === $second_id ) {
+				$this->assertTrue( Retraction::retract( $first_id ) );
+				$release->invoke( null, $first_reservation );
+			}
+		};
+		add_action( 'added_user_meta', $complete, 10, 4 );
+		try {
+			$result = $reserve->invoke( null, $second_id, self::$contributor );
+		} finally {
+			remove_action( 'added_user_meta', $complete, 10 );
+		}
+		$this->assertWPError( $result );
+		$this->assertSame( 'limit_reached', $result->get_error_code() );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS, Retraction::count_retractions( self::$contributor ) );
+		$this->assertSame( Retraction::MAX_RECENT_RETRACTIONS, Retraction::count_recent_retractions( self::$contributor ) );
+		$this->assertSame( [], get_user_meta( self::$contributor, Retraction::USER_META_RETRACTION_RESERVATIONS, false ) );
 	}
 
 	/**
@@ -481,7 +551,7 @@ class Retraction_Test extends WP_UnitTestCase {
 		$repeated = $reserve->invoke( null, $post_id, self::$contributor );
 		$this->assertWPError( $repeated );
 		$this->assertSame( 'in_progress', $repeated->get_error_code() );
-		$this->assertCount( 1, get_user_meta( self::$contributor, Retraction::USER_META_PENDING_RETRACTIONS, false ), 'The repeated reservation must be removed.' );
+		$this->assertCount( 1, get_user_meta( self::$contributor, Retraction::USER_META_RETRACTION_RESERVATIONS, false ), 'The repeated reservation must be removed.' );
 
 		wp_set_current_user( self::$contributor );
 		$_GET[ Retraction::QUERY_VAR_RESULT ] = 'in_progress';
