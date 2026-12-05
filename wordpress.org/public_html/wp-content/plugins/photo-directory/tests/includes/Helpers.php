@@ -26,7 +26,7 @@ class Helpers {
 	 * taxonomy (without which it can't be published), and then published, which
 	 * runs the approval hooks (including sending the approval email).
 	 *
-	 * @throws RuntimeException If the post cannot be created.
+	 * @throws RuntimeException If the post cannot be created or its requested publication fails.
 	 *
 	 * @param array     $args          Optional. Arguments for wp_insert_post().
 	 * @param array     $terms         Optional. Terms to set on the post, keyed by taxonomy.
@@ -68,12 +68,19 @@ class Helpers {
 		}
 
 		if ( $publish ) {
-			wp_update_post(
+			$result = wp_update_post(
 				[
 					'ID'          => $post_id,
 					'post_status' => 'publish',
-				]
+				],
+				true
 			);
+			if ( is_wp_error( $result ) ) {
+				throw new RuntimeException( esc_html( $result->get_error_message() ) );
+			}
+			if ( 'publish' !== get_post_status( $post_id ) ) {
+				throw new RuntimeException( esc_html( sprintf( 'Photo fixture %d did not publish (status: %s).', $post_id, get_post_status( $post_id ) ) ) );
+			}
 		}
 
 		update_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ), $hash ?: md5( (string) $post_id ) );
