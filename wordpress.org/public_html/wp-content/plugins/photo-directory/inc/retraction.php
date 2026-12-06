@@ -119,12 +119,6 @@ class Retraction {
 	 */
 	const NOTICE_ID = 'wporg-photos-retraction';
 
-	/**
-	 * Post statuses of photos being updated, as they were prior to the update.
-	 *
-	 * @var string[]
-	 */
-	protected static $status_before_update = [];
 
 	/**
 	 * Whether the email to the contributor about a retraction should be suppressed.
@@ -163,8 +157,7 @@ class Retraction {
 		add_filter( 'is_protected_meta', [ __CLASS__, 'is_protected_meta' ], 10, 2 );
 
 		// Record retractions, regardless of how they were initiated.
-		add_action( 'post_updated', [ __CLASS__, 'record_status_before_update' ], 4, 3 );
-		add_action( 'wporg_photos_reject_post', [ __CLASS__, 'handle_rejection' ], 0 );
+		add_action( 'wporg_photos_reject_post', [ __CLASS__, 'handle_rejection' ], 0, 2 );
 
 		// Handle self-service retractions on the submit page.
 		add_action( 'template_redirect', [ __CLASS__, 'handle_retraction_request' ] );
@@ -774,24 +767,12 @@ class Retraction {
 	}
 
 	/**
-	 * Records the post status of a photo prior to its update.
-	 *
-	 * @param int     $post_id     Post ID.
-	 * @param WP_Post $post_after  Post object following the update.
-	 * @param WP_Post $post_before Post object before the update.
-	 */
-	public static function record_status_before_update( $post_id, $post_after, $post_before ) {
-		if ( Registrations::get_post_type() === $post_before->post_type ) {
-			self::$status_before_update[ $post_id ] = Rejection::get_status_before_update( $post_before );
-		}
-	}
-
-	/**
 	 * Records a rejection as a retraction if it was done for the retraction reason.
 	 *
 	 * @param WP_Post $post Post object.
+	 * @param string  $previous_status Status observed before this update.
 	 */
-	public static function handle_rejection( $post ) {
+	public static function handle_rejection( $post, $previous_status = '' ) {
 		if ( self::REJECTION_REASON !== Rejection::get_rejection_reason( $post ) ) {
 			return;
 		}
@@ -800,7 +781,7 @@ class Retraction {
 		self::$retracted_post_ids[ $post->ID ] = true;
 
 		$record = [
-			'from'   => ( 'publish' === ( self::$status_before_update[ $post->ID ] ?? '' ) ) ? 'publish' : 'pending',
+			'from'   => ( 'publish' === $previous_status ) ? 'publish' : 'pending',
 			'by'     => get_current_user_id(),
 			'author' => (int) $post->post_author,
 			'time'   => time(),

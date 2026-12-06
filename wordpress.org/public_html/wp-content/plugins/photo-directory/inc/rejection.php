@@ -24,18 +24,11 @@ class Rejection {
 	protected static $rejection_reasons = [];
 
 	/**
-	 * Photo statuses read immediately before updates, keyed by post ID.
+	 * Pre-write status and refusal flag, keyed by photo ID and core save depth.
 	 *
-	 * @var string[]
+	 * @var array[]
 	 */
-	protected static $status_before_update = [];
-
-	/**
-	 * Updates whose requested status change was prevented, keyed by post ID.
-	 *
-	 * @var bool[]
-	 */
-	protected static $prevented_status_changes = [];
+	protected static $update_contexts = [];
 
 	/**
 	 * Initializes component.
@@ -696,6 +689,9 @@ class Rejection {
 			return $data;
 		}
 
+		$depth = self::get_update_depth();
+		unset( self::$update_contexts[ $postarr['ID'] ][ $depth ] );
+
 		// Bypass the object cache: another request may have moderated this photo since it was loaded.
 		// This narrows the race window, but does not make the check and subsequent write atomic.
 		// We accept that a concurrent retraction after this check can still be overwritten by
@@ -710,15 +706,17 @@ class Rejection {
 
 		$previous_status = $current->post_status;
 
-		self::$status_before_update[ $postarr['ID'] ] = $previous_status;
-		unset( self::$prevented_status_changes[ $postarr['ID'] ] );
+		self::$update_contexts[ $postarr['ID'] ][ $depth ] = [
+			'status'    => $previous_status,
+			'prevented' => false,
+		];
 
 		if ( ! Retraction::validate_active_retraction( $current ) ) {
 			$data['post_status'] = $previous_status;
 			$data['post_author'] = $current->post_author;
 			$data['post_type']   = $current->post_type;
 
-			self::$prevented_status_changes[ $postarr['ID'] ] = true;
+			self::$update_contexts[ $postarr['ID'] ][ $depth ]['prevented'] = true;
 			return $data;
 		}
 
@@ -746,11 +744,51 @@ class Rejection {
 		}
 
 		if ( $data['post_status'] !== $new_status ) {
-			self::$prevented_status_changes[ $postarr['ID'] ] = true;
+			self::$update_contexts[ $postarr['ID'] ][ $depth ]['prevented'] = true;
 		}
 		$data['post_status'] = $new_status;
 
 		return $data;
+	}
+
+	/**
+	 * Identifies the active core save without relying on completion hooks.
+	 *
+	 * A failed write may return before post_updated or wp_after_insert_post, and
+	 * callers may disable the latter. Nesting depth therefore scopes contexts
+	 * without a push/pop stack that failed nested writes could leave unbalanced.
+	 * Each later save at the same depth replaces its slot before writing.
+	 *
+	 * @return int Save depth, 0 outside a save, or -1 for wp_publish_post(), which bypasses the guard.
+	 */
+	protected static function get_update_depth() {
+		$depth = 0;
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Identify nested core writes; no arguments are collected or logged.
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+			if ( 'wp_publish_post' === $frame['function'] && ! $depth ) {
+				return -1;
+			}
+			if ( 'wp_insert_post' === $frame['function'] ) {
+				++$depth;
+			}
+		}
+		return $depth;
+	}
+
+	/**
+	 * Gets the active save's context, or the outermost save's result after returning.
+	 *
+	 * @param int $post_id Photo ID.
+	 * @return array
+	 */
+	protected static function get_update_context( $post_id ) {
+		$contexts = self::$update_contexts[ $post_id ] ?? [];
+		$depth    = self::get_update_depth();
+		if ( 0 === $depth && $contexts ) {
+			// Editor redirects occur outside the save and must report the outer update.
+			$depth = min( array_keys( $contexts ) );
+		}
+		return $contexts[ $depth ] ?? [];
 	}
 
 	/**
@@ -760,7 +798,7 @@ class Rejection {
 	 * @return string
 	 */
 	public static function get_status_before_update( $post_before ) {
-		return self::$status_before_update[ $post_before->ID ] ?? $post_before->post_status;
+		return self::get_update_context( $post_before->ID )['status'] ?? $post_before->post_status;
 	}
 
 	/**
@@ -770,7 +808,7 @@ class Rejection {
 	 * @return bool
 	 */
 	public static function was_status_change_prevented( $post_id ) {
-		return ! empty( self::$prevented_status_changes[ $post_id ] );
+		return ! empty( self::get_update_context( $post_id )['prevented'] );
 	}
 
 	/**
@@ -1280,7 +1318,7 @@ JS;
 		if ( 'publish' === $new_status ) {
 			do_action( 'wporg_photos_approve_post', $post_after );
 		} elseif ( self::get_post_status() === $new_status ) {
-			do_action( 'wporg_photos_reject_post', $post_after );
+			do_action( 'wporg_photos_reject_post', $post_after, $old_status );
 		}
 	}
 
