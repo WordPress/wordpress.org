@@ -5,6 +5,7 @@ import type {
 } from '@wp-playground/client';
 import { __, sprintf } from '@wordpress/i18n';
 import type { TryConfig } from './config';
+import { importDemoContentSteps, type DemoExport } from './demo-media';
 import { previewTabsStep } from './preview-tabs';
 
 /**
@@ -34,9 +35,9 @@ export type TryBlueprint = {
 };
 
 /**
- * The Ipsum theme (https://github.com/WordPress/ipsum) with its demo content.
- * The content's media is hosted on ipsum.mystagingwebsite.com, which WordPress
- * fetches during the import (that host allows cross-origin requests).
+ * The Ipsum theme (https://github.com/WordPress/ipsum), which WordPress 7.2 bundles,
+ * with its demo content.
+ * The content's images come from assets/demo/media/ (see demo-media.ts).
  */
 const ipsum: TryBlueprint = {
 	id: 'ipsum',
@@ -61,21 +62,12 @@ const ipsum: TryBlueprint = {
 				site_logo: 78,
 			},
 		},
+		// Ipsum comes with WordPress from 7.2 on, the oldest release this site runs on.
 		{
-			step: 'installTheme',
-			themeData: {
-				resource: 'url',
-				url: `${ origin }/demo/ipsum/ipsum.zip`,
-			},
-			options: { activate: true },
+			step: 'activateTheme',
+			themeFolderName: 'ipsum',
 		},
-		{
-			step: 'importWxr',
-			file: {
-				resource: 'url',
-				url: `${ origin }/demo/ipsum/content.xml`,
-			},
-		},
+		...importDemoContentSteps( origin, 'ipsum/content.xml' ),
 	],
 };
 
@@ -85,9 +77,9 @@ const ipsum: TryBlueprint = {
  * content.xml). The export carries its pages, posts and menu, and the
  * templates, template parts and styles customized in its Site Editor, so the site
  * here is the one there, except that its Jetpack forms are drawn with core blocks and do
- * nothing (the demo doesn't run Jetpack). Its images stay on that site, which WordPress fetches them from during the
- * import (the host allows cross-origin requests); the import also points the export's
- * links at the new site.
+ * nothing (the demo doesn't run Jetpack). Its images come from
+ * assets/demo/media/ (see demo-media.ts); the import also points the export's links
+ * at the new site.
  */
 function metisSite(
 	starter: string,
@@ -119,16 +111,12 @@ function metisSite(
 				},
 				options: { activate: true },
 			},
-			{
-				step: 'importWxr',
-				file: {
-					resource: 'url',
-					url: `${ origin }/demo/metis/${ starter }/content.xml`,
-				},
-				// The site's writers come along as users, so their posts keep their bylines.
-				authorsMode: 'create',
-				importUsers: true,
-			},
+			// The site's writers come along as users, so their posts keep their bylines.
+			...importDemoContentSteps(
+				origin,
+				`metis/${ starter }/content.xml` as DemoExport,
+				{ authorsMode: 'create', importUsers: true }
+			),
 			{
 				step: 'runPHP',
 				// The import creates them from their logins alone ("iris-calder", a subscriber).
@@ -197,8 +185,8 @@ type MetisPage =
  * A starter site of the Mētis theme (https://github.com/WordPress/metis) that has no
  * demo site of its own to import (see \`metisSite\`), so it's put together here from
  * the theme's page templates, which each design a whole site. These share the theme and its
- * demo posts, whose images WordPress fetches from metisdemo.mystagingwebsite.com
- * during the import; `starter` names the template that becomes the front page.
+ * demo posts, whose images come from assets/demo/media/ (see demo-media.ts);
+ * `starter` names the template that becomes the front page.
  * Each site has its own `pages`, and a menu of them, so it reads as one site
  * rather than a tour of the theme's designs. The theme's other templates (pages,
  * posts, archives) all share one header, footer and color, whatever the starter,
@@ -230,13 +218,7 @@ function metis(
 				},
 				options: { activate: true },
 			},
-			{
-				step: 'importWxr',
-				file: {
-					resource: 'url',
-					url: `${ origin }/demo/metis/content.xml`,
-				},
-			},
+			...importDemoContentSteps( origin, 'metis/content.xml' ),
 			{
 				step: 'runPHP',
 				code: `<?php

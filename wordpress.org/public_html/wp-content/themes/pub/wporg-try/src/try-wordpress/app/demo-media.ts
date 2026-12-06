@@ -1,0 +1,73 @@
+import type { StepDefinition } from '@wp-playground/client';
+import manifest from './demo-media.json';
+
+/**
+ * The demo content's images, which live in assets/demo/media/.
+ *
+ * An export (assets/demo/…/content.xml) names each image by address, and WordPress
+ * downloads it while importing. It can't download from this page's address, though:
+ * the site runs at Playground's, and a browser only lets it fetch from hosts that
+ * allow other sites to. So this page downloads the images instead and puts them
+ * in the site's files, and the exports use a made-up address that the site answers
+ * from those files. `bin/localize-demo-media.py` prepares the exports that way and
+ * writes the list of each one's images (demo-media.json).
+ */
+/** An export in assets/demo/, by its path there. */
+export type DemoExport = keyof typeof manifest;
+
+const MEDIA_ADDRESS = 'https://media.try-wordpress.invalid/';
+const MEDIA_FOLDER = '/tmp/try-media';
+const ANSWERER = '/wordpress/wp-content/mu-plugins/trywp-demo-media.php';
+
+/**
+ * Imports one of the exports, by its path in assets/demo/ ("ipsum/content.xml"),
+ * along with its images.
+ */
+export function importDemoContentSteps(
+	origin: string,
+	path: DemoExport,
+	options: { authorsMode?: 'create'; importUsers?: boolean } = {}
+): StepDefinition[] {
+	return [
+		{ step: 'mkdir', path: MEDIA_FOLDER },
+		...manifest[ path ].map( ( file ): StepDefinition => ( {
+			step: 'writeFile',
+			path: `${ MEDIA_FOLDER }/${ file }`,
+			data: {
+				resource: 'url',
+				url: `${ origin }/demo/media/${ file }`,
+			},
+		} ) ),
+		{
+			step: 'writeFile',
+			path: ANSWERER,
+			data: `<?php
+// Added by Try WordPress: answers requests for the demo content's images from the copies in ${ MEDIA_FOLDER }.
+add_filter('pre_http_request', function ($response, $args, $url) {
+  if (strpos($url, '${ MEDIA_ADDRESS }') !== 0) return $response;
+  $file = '${ MEDIA_FOLDER }/' . basename((string) parse_url($url, PHP_URL_PATH));
+  if (!is_readable($file)) return new WP_Error('http_404', 'Not Found');
+  $streamed = !empty($args['stream']) && !empty($args['filename']);
+  if ($streamed) copy($file, $args['filename']);
+  return [
+    'headers' => ['content-length' => (string) filesize($file), 'content-type' => (string) wp_check_filetype($file)['type']],
+    'body' => $streamed ? '' : file_get_contents($file),
+    'response' => ['code' => 200, 'message' => 'OK'],
+    'cookies' => [],
+    'filename' => $streamed ? $args['filename'] : null,
+  ];
+}, 10, 3);
+`,
+		},
+		{
+			step: 'importWxr',
+			file: {
+				resource: 'url',
+				url: `${ origin }/demo/${ path }`,
+			},
+			...options,
+		},
+		{ step: 'rm', path: ANSWERER },
+		{ step: 'rmdir', path: MEDIA_FOLDER },
+	];
+}

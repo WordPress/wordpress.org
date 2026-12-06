@@ -190,7 +190,7 @@
 	
 
 <image>
-	<url>https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/ipsum-sitelogo-150x150.png</url>
+	<url>https://media.try-wordpress.invalid/ipsum-sitelogo-150x150.png</url>
 	<title>Ipsum</title>
 	<link>https://ipsum.mystagingwebsite.com</link>
 	<width>32</width>
@@ -542,7 +542,7 @@ Second, I would happily read four hundred more words about nothing. Take your ti
 <!-- /wp:paragraph -->
 
 <!-- wp:audio {"id":23} -->
-<figure class="wp-block-audio"><audio controls src="https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/Dreamland.mp3"></audio></figure>
+<figure class="wp-block-audio"><audio controls src="https://media.try-wordpress.invalid/Dreamland.mp3"></audio></figure>
 <!-- /wp:audio -->
 
 <!-- wp:paragraph -->
@@ -578,7 +578,7 @@ Second, I would happily read four hundred more words about nothing. Take your ti
 		</wp:postmeta>
 							<wp:postmeta>
 		<wp:meta_key><![CDATA[enclosure]]></wp:meta_key>
-		<wp:meta_value><![CDATA[https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/Dreamland.mp3
+		<wp:meta_value><![CDATA[https://media.try-wordpress.invalid/Dreamland.mp3
 570185
 audio/mpeg
 ]]></wp:meta_value>
@@ -597,7 +597,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/2026/09/05/something-to-hear-while-you-type/dreamland/</link>
 		<pubDate>Mon, 14 Sep 2026 10:57:30 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/Dreamland.mp3</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/Dreamland.mp3</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -615,7 +615,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/Dreamland.mp3]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/Dreamland.mp3]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/Dreamland.mp3]]></wp:meta_value>
@@ -642,11 +642,11 @@ audio/mpeg
 
 <!-- wp:gallery {"linkTo":"none","align":"wide","style":{"spacing":{"margin":{"top":"var:preset|spacing|60","bottom":"var:preset|spacing|60"},"blockGap":{"left":"var:preset|spacing|30"}}}} -->
 <figure class="wp-block-gallery alignwide has-nested-images columns-default is-cropped" style="margin-top:var(--wp--preset--spacing--60);margin-bottom:var(--wp--preset--spacing--60)"><!-- wp:image {"id":65,"sizeSlug":"large","linkDestination":"none","style":{"color":{"duotone":"var:preset|duotone|duotone-1"}}} -->
-<figure class="wp-block-image size-large"><img src="https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-staircase.webp" alt="A black staircase climbing a pale grey wall, in black and white." class="wp-image-65"/></figure>
+<figure class="wp-block-image size-large"><img src="https://media.try-wordpress.invalid/ipsum-staircase.webp" alt="A black staircase climbing a pale grey wall, in black and white." class="wp-image-65"/></figure>
 <!-- /wp:image -->
 
 <!-- wp:image {"id":68,"sizeSlug":"large","linkDestination":"none"} -->
-<figure class="wp-block-image size-large"><img src="https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-pendant-lamp.webp" alt="A pendant lamp glowing over a dark room washed in warm orange light." class="wp-image-68"/></figure>
+<figure class="wp-block-image size-large"><img src="https://media.try-wordpress.invalid/ipsum-pendant-lamp.webp" alt="A pendant lamp glowing over a dark room washed in warm orange light." class="wp-image-68"/></figure>
 <!-- /wp:image --></figure>
 <!-- /wp:gallery -->
 
@@ -935,7 +935,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/ipsum-facade/</link>
 		<pubDate>Mon, 14 Sep 2026 14:42:18 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-facade.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-facade.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -953,7 +953,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-facade.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-facade.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-facade.webp]]></wp:meta_value>
@@ -968,7 +968,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/ipsum-capital/</link>
 		<pubDate>Mon, 14 Sep 2026 14:42:19 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-capital.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-capital.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -986,7 +986,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-capital.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-capital.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-capital.webp]]></wp:meta_value>
@@ -1001,7 +1001,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/ipsum-sculpture/</link>
 		<pubDate>Mon, 14 Sep 2026 14:42:19 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-sculpture.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-sculpture.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1019,7 +1019,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-sculpture.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-sculpture.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-sculpture.webp]]></wp:meta_value>
@@ -1034,7 +1034,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/ipsum-studio-closeup/</link>
 		<pubDate>Mon, 14 Sep 2026 14:42:20 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-studio-closeup.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-studio-closeup.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1052,7 +1052,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-studio-closeup.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-studio-closeup.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-studio-closeup.webp]]></wp:meta_value>
@@ -1067,7 +1067,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/ipsum-staircase/</link>
 		<pubDate>Mon, 14 Sep 2026 14:42:20 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-staircase.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-staircase.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1085,7 +1085,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-staircase.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-staircase.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-staircase.webp]]></wp:meta_value>
@@ -1100,7 +1100,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/2026/09/08/pictures-until-the-pictures-arrive/ipsum-pendant-lamp/</link>
 		<pubDate>Mon, 14 Sep 2026 15:10:20 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-pendant-lamp.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-pendant-lamp.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1118,7 +1118,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-pendant-lamp.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-pendant-lamp.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-pendant-lamp.webp]]></wp:meta_value>
@@ -1133,7 +1133,7 @@ audio/mpeg
 		<link>https://ipsum.mystagingwebsite.com/ipsum-sitelogo/</link>
 		<pubDate>Mon, 14 Sep 2026 16:23:48 +0000</pubDate>
 		<dc:creator><![CDATA[ipsum]]></dc:creator>
-		<guid isPermaLink="false">https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/ipsum-sitelogo.png</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/ipsum-sitelogo.png</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1151,7 +1151,7 @@ audio/mpeg
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/ipsum-sitelogo.png]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/ipsum-sitelogo.png]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/09/ipsum-sitelogo.png]]></wp:meta_value>
@@ -1761,11 +1761,11 @@ audio/mpeg
 <!-- /wp:heading -->
 
 <!-- wp:image {"id":61,"sizeSlug":"large","linkDestination":"none"} -->
-<figure class="wp-block-image size-large"><img src="https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-facade.webp" alt="A blurred figure in a long dark coat walks past a bright orange window on a pale grey wall." class="wp-image-61"/><figcaption class="wp-element-caption">Default: the corners the theme gives every image.</figcaption></figure>
+<figure class="wp-block-image size-large"><img src="https://media.try-wordpress.invalid/ipsum-facade.webp" alt="A blurred figure in a long dark coat walks past a bright orange window on a pale grey wall." class="wp-image-61"/><figcaption class="wp-element-caption">Default: the corners the theme gives every image.</figcaption></figure>
 <!-- /wp:image -->
 
 <!-- wp:image {"id":65,"sizeSlug":"large","linkDestination":"none","className":"is-style-rounded"} -->
-<figure class="wp-block-image size-large is-style-rounded"><img src="https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-staircase.webp" alt="A black staircase climbing a pale grey wall, in black and white." class="wp-image-65"/><figcaption class="wp-element-caption">Rounded · <code>is-style-rounded</code></figcaption></figure>
+<figure class="wp-block-image size-large is-style-rounded"><img src="https://media.try-wordpress.invalid/ipsum-staircase.webp" alt="A black staircase climbing a pale grey wall, in black and white." class="wp-image-65"/><figcaption class="wp-element-caption">Rounded · <code>is-style-rounded</code></figcaption></figure>
 <!-- /wp:image -->
 
 <!-- wp:heading -->
@@ -2039,7 +2039,7 @@ audio/mpeg
 		<content:encoded><![CDATA[<!-- wp:group {"metadata":{"name":"Format Audio"},"style":{"spacing":{"padding":{"top":"var:preset|spacing|40","bottom":"var:preset|spacing|40"}}},"layout":{"type":"constrained"}} -->
 <div class="wp-block-group" style="padding-top:var(--wp--preset--spacing--40);padding-bottom:var(--wp--preset--spacing--40)"><!-- wp:group {"metadata":{"name":"Format Audio Wrapper"},"style":{"spacing":{"padding":{"top":"var:preset|spacing|30","bottom":"var:preset|spacing|30","left":"var:preset|spacing|30","right":"var:preset|spacing|30"}},"border":{"radius":{"topLeft":"10px","topRight":"10px","bottomLeft":"10px","bottomRight":"10px"}}},"backgroundColor":"accent-5","layout":{"type":"constrained"}} -->
 <div class="wp-block-group has-accent-5-background-color has-background" style="border-top-left-radius:10px;border-top-right-radius:10px;border-bottom-left-radius:10px;border-bottom-right-radius:10px;padding-top:var(--wp--preset--spacing--30);padding-right:var(--wp--preset--spacing--30);padding-bottom:var(--wp--preset--spacing--30);padding-left:var(--wp--preset--spacing--30)"><!-- wp:image {"id":63,"aspectRatio":"1","scale":"cover","sizeSlug":"full","linkDestination":"none"} -->
-<figure class="wp-block-image size-full"><img src="https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-sculpture.webp" alt="A smooth black curve, like a bent ribbon, standing on a pale grey surface." class="wp-image-63" style="aspect-ratio:1;object-fit:cover"/></figure>
+<figure class="wp-block-image size-full"><img src="https://media.try-wordpress.invalid/ipsum-sculpture.webp" alt="A smooth black curve, like a bent ribbon, standing on a pale grey surface." class="wp-image-63" style="aspect-ratio:1;object-fit:cover"/></figure>
 <!-- /wp:image -->
 
 <!-- wp:group {"metadata":{"name":"Title and Description"},"style":{"spacing":{"blockGap":{"top":"var:preset|spacing|20"}}},"layout":{"type":"flex","orientation":"vertical","justifyContent":"stretch"}} -->
@@ -2053,7 +2053,7 @@ audio/mpeg
 <!-- /wp:group -->
 
 <!-- wp:audio {"id":23} -->
-<figure class="wp-block-audio"><audio controls src="https://ipsum.mystagingwebsite.com/wp-content/uploads/2026/09/Dreamland.mp3"></audio></figure>
+<figure class="wp-block-audio"><audio controls src="https://media.try-wordpress.invalid/Dreamland.mp3"></audio></figure>
 <!-- /wp:audio --></div>
 <!-- /wp:group --></div>
 <!-- /wp:group -->]]></content:encoded>
@@ -2173,7 +2173,7 @@ Draft three   fine, actually</pre>
 <!-- /wp:paragraph -->
 
 <!-- wp:image {"id":68,"sizeSlug":"large","linkDestination":"none","align":"wide"} -->
-<figure class="wp-block-image alignwide size-large"><img src="https://raw.githubusercontent.com/WordPress/ipsum/trunk/assets/images/ipsum-pendant-lamp.webp" alt="A pendant lamp glowing over a dark room washed in warm orange light." class="wp-image-68"/><figcaption class="wp-element-caption">A lamp, left on for whoever is still writing.</figcaption></figure>
+<figure class="wp-block-image alignwide size-large"><img src="https://media.try-wordpress.invalid/ipsum-pendant-lamp.webp" alt="A pendant lamp glowing over a dark room washed in warm orange light." class="wp-image-68"/><figcaption class="wp-element-caption">A lamp, left on for whoever is still writing.</figcaption></figure>
 <!-- /wp:image -->
 
 <!-- wp:heading -->

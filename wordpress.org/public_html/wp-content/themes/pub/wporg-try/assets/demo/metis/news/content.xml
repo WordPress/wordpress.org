@@ -286,7 +286,7 @@
 	
 
 <image>
-	<url>https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-parallel-site-logo-150x150.png</url>
+	<url>https://media.try-wordpress.invalid/metis-parallel-site-logo-150x150.png</url>
 	<title>Parallel</title>
 	<link>https://metis-news.mystagingwebsite.com</link>
 	<width>32</width>
@@ -298,7 +298,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-audio-track-1/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-audio-track-1.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-audio-track-1.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -316,7 +316,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-audio-track-1.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-audio-track-1.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-audio-track-1.webp]]></wp:meta_value>
@@ -331,7 +331,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-audio-track-2/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-audio-track-2.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-audio-track-2.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -349,7 +349,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-audio-track-2.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-audio-track-2.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-audio-track-2.webp]]></wp:meta_value>
@@ -364,7 +364,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-audio-track-3/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-audio-track-3.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-audio-track-3.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -382,7 +382,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-audio-track-3.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-audio-track-3.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-audio-track-3.webp]]></wp:meta_value>
@@ -397,7 +397,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-book-1/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-1.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-book-1.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -415,7 +415,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-1.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-book-1.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-book-1.webp]]></wp:meta_value>
@@ -430,7 +430,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-book-2/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-2.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-book-2.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -448,7 +448,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-2.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-book-2.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-book-2.webp]]></wp:meta_value>
@@ -463,7 +463,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-book-3/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-3.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-book-3.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -481,7 +481,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-3.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-book-3.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-book-3.webp]]></wp:meta_value>
@@ -496,7 +496,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-book-4/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-4.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-book-4.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -514,7 +514,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-book-4.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-book-4.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-book-4.webp]]></wp:meta_value>
@@ -529,7 +529,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-books/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-books.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-books.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -547,7 +547,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-books.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-books.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-books.webp]]></wp:meta_value>
@@ -562,7 +562,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-spread-essay-1/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-spread-essay-1.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-spread-essay-1.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -580,7 +580,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-spread-essay-1.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-spread-essay-1.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-spread-essay-1.webp]]></wp:meta_value>
@@ -595,7 +595,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-spread-feature-1/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-spread-feature-1.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-spread-feature-1.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -613,7 +613,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-spread-feature-1.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-spread-feature-1.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-spread-feature-1.webp]]></wp:meta_value>
@@ -628,7 +628,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-type-design/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-type-design.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-type-design.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -646,7 +646,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-type-design.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-type-design.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-type-design.webp]]></wp:meta_value>
@@ -661,7 +661,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-writer-illustration/</link>
 		<pubDate>Thu, 01 Jan 2026 09:00:00 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-writer-illustration.webp</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-artifact-writer-illustration.webp</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -679,7 +679,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-writer-illustration.webp]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-artifact-writer-illustration.webp]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/01/metis-artifact-writer-illustration.webp]]></wp:meta_value>
@@ -1203,7 +1203,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-parallel-news-site-logo/</link>
 		<pubDate>Fri, 27 Nov 2026 11:01:09 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-parallel-news-site-logo.png</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-parallel-news-site-logo.png</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1221,7 +1221,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-parallel-news-site-logo.png]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-parallel-news-site-logo.png]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/11/metis-parallel-news-site-logo.png]]></wp:meta_value>
@@ -1236,7 +1236,7 @@
 		<link>https://metis-news.mystagingwebsite.com/?attachment_id=222</link>
 		<pubDate>Fri, 27 Nov 2026 11:08:54 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-parallel-site-logo.png</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-parallel-site-logo.png</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1254,7 +1254,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-parallel-site-logo.png]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-parallel-site-logo.png]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/11/metis-parallel-site-logo.png]]></wp:meta_value>
@@ -1269,7 +1269,7 @@
 		<link>https://metis-news.mystagingwebsite.com/metis-news-site-logo-2/</link>
 		<pubDate>Fri, 27 Nov 2026 11:09:21 +0000</pubDate>
 		<dc:creator><![CDATA[metis-news]]></dc:creator>
-		<guid isPermaLink="false">https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-news-site-logo-1.png</guid>
+		<guid isPermaLink="false">https://media.try-wordpress.invalid/metis-news-site-logo-1.png</guid>
 		<description></description>
 		<content:encoded><![CDATA[]]></content:encoded>
 		<excerpt:encoded><![CDATA[]]></excerpt:encoded>
@@ -1287,7 +1287,7 @@
 		<wp:post_type><![CDATA[attachment]]></wp:post_type>
 		<wp:post_password><![CDATA[]]></wp:post_password>
 		<wp:is_sticky>0</wp:is_sticky>
-						<wp:attachment_url><![CDATA[https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/11/metis-news-site-logo-1.png]]></wp:attachment_url>
+						<wp:attachment_url><![CDATA[https://media.try-wordpress.invalid/metis-news-site-logo-1.png]]></wp:attachment_url>
 											<wp:postmeta>
 		<wp:meta_key><![CDATA[_wp_attached_file]]></wp:meta_key>
 		<wp:meta_value><![CDATA[2026/11/metis-news-site-logo-1.png]]></wp:meta_value>
@@ -1692,7 +1692,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:image {"sizeSlug":"large","linkDestination":"none"} -->
-<figure class="wp-block-image size-large"><img src="https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-writer-illustration.webpwp-content/uploads/2026/01/metis-artifact-book-1.webp" alt="Aerial view of shallows where the sea meets the coast"/><figcaption class="wp-element-caption">The sea from above: swell and shallows, before anyone draws them.</figcaption></figure>
+<figure class="wp-block-image size-large"><img src="https://media.try-wordpress.invalid/metis-artifact-writer-illustration.webpwp-content/uploads/2026/01/metis-artifact-book-1.webp" alt="Aerial view of shallows where the sea meets the coast"/><figcaption class="wp-element-caption">The sea from above: swell and shallows, before anyone draws them.</figcaption></figure>
 <!-- /wp:image -->
 
 <!-- wp:heading -->
@@ -2035,7 +2035,7 @@
 <!-- /wp:paragraph -->
 
 <!-- wp:image {"sizeSlug":"large","linkDestination":"none"} -->
-<figure class="wp-block-image size-large"><img src="https://metis-news.mystagingwebsite.com/wp-content/uploads/2026/01/metis-artifact-writer-illustration.webpwp-content/uploads/2026/01/metis-artifact-spread-essay-1.webp" alt="The essay set as a spread in Almanac"/><figcaption class="wp-element-caption">First printed in Almanac, Issue No. 12.</figcaption></figure>
+<figure class="wp-block-image size-large"><img src="https://media.try-wordpress.invalid/metis-artifact-writer-illustration.webpwp-content/uploads/2026/01/metis-artifact-spread-essay-1.webp" alt="The essay set as a spread in Almanac"/><figcaption class="wp-element-caption">First printed in Almanac, Issue No. 12.</figcaption></figure>
 <!-- /wp:image --></blockquote>
 <!-- /wp:quote -->
 
