@@ -752,15 +752,18 @@ class Retraction {
 
 		if ( is_wp_error( $result ) ) {
 			// Compare at the write, not through the cache: another request may have replaced or deleted our values.
+			// Identical values may have been adopted by a competing retraction. Join the post in
+			// the rollback statement so a committed rejection protects its metadata, even
+			// before attribution hooks finish. This does not serialize still-pending attempts.
 			// Binary comparison preserves even case-only edits. Direct updates cannot recreate a deleted row.
 			foreach ( $written_meta as $meta_key => $written_value ) {
 				$meta_value = $prior_meta[ $meta_key ];
 				if ( null === $meta_value ) {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Conditional rollback; metadata cache is cleared below.
-					$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->postmeta} WHERE post_id = %d AND meta_key = %s AND BINARY meta_value = %s", $post->ID, $meta_key, maybe_serialize( $written_value ) ) );
+					$wpdb->query( $wpdb->prepare( "DELETE pm FROM {$wpdb->postmeta} AS pm INNER JOIN {$wpdb->posts} AS p ON p.ID = pm.post_id WHERE pm.post_id = %d AND p.post_status NOT IN (%s, %s) AND pm.meta_key = %s AND BINARY pm.meta_value = %s", $post->ID, Rejection::get_post_status(), 'trash', $meta_key, maybe_serialize( $written_value ) ) );
 				} else {
 					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Conditional rollback; metadata cache is cleared below.
-					$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} SET meta_value = %s WHERE post_id = %d AND meta_key = %s AND BINARY meta_value = %s", maybe_serialize( $meta_value ), $post->ID, $meta_key, maybe_serialize( $written_value ) ) );
+					$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->postmeta} AS pm INNER JOIN {$wpdb->posts} AS p ON p.ID = pm.post_id SET pm.meta_value = %s WHERE pm.post_id = %d AND p.post_status NOT IN (%s, %s) AND pm.meta_key = %s AND BINARY pm.meta_value = %s", maybe_serialize( $meta_value ), $post->ID, Rejection::get_post_status(), 'trash', $meta_key, maybe_serialize( $written_value ) ) );
 				}
 			}
 			wp_cache_delete( $post->ID, 'post_meta' );

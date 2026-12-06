@@ -788,6 +788,65 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A competing transition can adopt identical values just before rollback executes.
+	 *
+	 * @param string $initial_status Status when the losing attempt started.
+	 * @param string $committed_status Status committed by the other request.
+	 * @param bool   $prior_exists Whether rollback would restore or delete metadata.
+	 */
+	#[DataProvider( 'committed_retraction_rollback_scenarios' )]
+	public function test_rollback_preserves_values_adopted_by_committed_retraction( string $initial_status, string $committed_status, bool $prior_exists ): void {
+		global $wpdb;
+		$post_id = $this->create_photo( $initial_status );
+		wp_set_current_user( self::$moderator );
+		if ( $prior_exists ) {
+			update_post_meta( $post_id, 'rejected_reason', 'general' );
+			update_post_meta( $post_id, 'moderator_note_to_user', 'Earlier note' );
+		}
+		$committed = false;
+		$compete   = static function ( $query ) use ( $wpdb, $post_id, $committed_status, &$committed ) {
+			// Simulate another connection committing after any preliminary reads, immediately
+			// before the losing request's first metadata rollback statement reaches the database.
+			if ( ! $committed && str_contains( $query, $wpdb->postmeta )
+				&& str_contains( $query, 'BINARY' ) && str_contains( $query, 'rejected_reason' )
+				&& preg_match( '/^(DELETE|UPDATE) /', $query )
+			) {
+				$committed = true;
+				$wpdb->update( $wpdb->posts, [ 'post_status' => $committed_status ], [ 'ID' => $post_id ] );
+				// Deliberately leave the object cache stale and attribution unwritten: the
+				// committed status must protect values even before the winner's hooks finish.
+			}
+			return $query;
+		};
+		add_filter( 'wp_insert_post_empty_content', '__return_true' );
+		add_filter( 'query', $compete );
+		try {
+			$this->assertWPError( Retraction::retract( $post_id, [ 'note' => 'Shared note' ] ) );
+		} finally {
+			remove_filter( 'query', $compete );
+			remove_filter( 'wp_insert_post_empty_content', '__return_true' );
+		}
+		$this->assertTrue( $committed );
+		clean_post_cache( $post_id );
+		$this->assertSame( $committed_status, get_post_status( $post_id ) );
+		$this->assertSame( Retraction::REJECTION_REASON, Rejection::get_rejection_reason( $post_id ) );
+		$this->assertSame( 'Shared note', get_post_meta( $post_id, 'moderator_note_to_user', true ) );
+	}
+
+	/** Supplies both rollback operations and both finalized statuses. */
+	public static function committed_retraction_rollback_scenarios(): array {
+		$cases = [];
+		foreach ( [ 'pending', 'publish' ] as $initial_status ) {
+			foreach ( [ 'reject', 'trash' ] as $committed_status ) {
+				foreach ( [ false, true ] as $prior_exists ) {
+					$cases[] = [ $initial_status, $committed_status, $prior_exists ];
+				}
+			}
+		}
+		return $cases;
+	}
+
+	/**
 	 * Provides competing updates, deletions, and untouched fields.
 	 *
 	 * @return array
