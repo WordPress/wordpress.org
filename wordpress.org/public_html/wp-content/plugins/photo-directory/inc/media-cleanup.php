@@ -335,6 +335,17 @@ class Media_Cleanup {
 							return new \WP_Error( 'cleanup_record_failed', 'Could not checkpoint attachment deletion. This attachment was not deleted.' );
 						}
 					}
+					// Check again after checkpoint callbacks, bypassing potentially stale object cache.
+					// This is not atomic with core's deletion: reparenting after this read remains
+					// possible unless both deletion and competing ownership writes are serialized.
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+					$current = $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_parent, post_type FROM {$wpdb->posts} WHERE ID = %d", $attachment_id ) );
+					if ( $wpdb->last_error ) {
+						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_query_failed', 'Could not verify attachment ownership. This attachment was not deleted.' ) );
+					}
+					if ( ! $current || 'attachment' !== $current->post_type || (int) $current->post_parent !== (int) $post_id ) {
+						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_changed', 'Attachment ownership has changed; manual review is required.' ) );
+					}
 					if ( ! wp_delete_attachment( $attachment_id, true ) || get_post( $attachment_id ) ) {
 						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_failed', 'WordPress could not delete the attachment.' ) );
 					}

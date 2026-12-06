@@ -361,6 +361,65 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 		$this->assertNotNull( get_post( $attachment_id ) );
 	}
 
+	/** A checkpoint callback can reparent media without invalidating this request's cache. */
+	public function test_cleanup_rechecks_parent_after_checkpoint(): void {
+		global $wpdb;
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$other                          = Helpers::create_photo();
+		$moved                          = false;
+		$move                           = static function ( $meta_id, $post_id, $key, $value ) use ( $wpdb, $id, $attachment_id, $other, &$moved ) {
+			if ( ! $moved && $id === $post_id && Media_Cleanup::META_KEY === $key && isset( $value['deleting'][ $attachment_id ] ) ) {
+				$moved = true;
+				// Model a competing request: this request still has the original attachment cached.
+				$wpdb->update( $wpdb->posts, [ 'post_parent' => $other ], [ 'ID' => $attachment_id ] );
+			}
+		};
+		add_action( 'updated_post_meta', $move, 10, 4 );
+		try {
+			$this->assertTrue( Retraction::retract( $id ) );
+		} finally {
+			remove_action( 'updated_post_meta', $move, 10 );
+		}
+		$this->assertTrue( $moved );
+		$this->assertFalse( Media_Cleanup::is_complete( $id ) );
+		clean_post_cache( $attachment_id );
+		$this->assertSame( $other, (int) get_post_field( 'post_parent', $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileExists( $file );
+		}
+		$this->assertWPError( Media_Cleanup::run( $id ), 'Retry must also refuse the new owner.' );
+	}
+
+	/** A failed final ownership query must preserve the attachment and allow a later retry. */
+	public function test_cleanup_stops_if_final_parent_check_fails(): void {
+		global $wpdb;
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$queried                        = false;
+		$fail                           = static function ( $query ) use ( $wpdb, &$queried ) {
+			if ( str_starts_with( $query, "SELECT ID, post_parent, post_type FROM {$wpdb->posts}" ) ) {
+				$queried = true;
+				return "SELECT nonexistent_test_column FROM {$wpdb->posts}";
+			}
+			return $query;
+		};
+		add_filter( 'query', $fail );
+		$suppress = $wpdb->suppress_errors();
+		try {
+			$this->assertTrue( Retraction::retract( $id ) );
+		} finally {
+			$wpdb->suppress_errors( $suppress );
+			remove_filter( 'query', $fail );
+		}
+		$this->assertTrue( $queried );
+		$this->assertFalse( Media_Cleanup::is_complete( $id ) );
+		$this->assertNotNull( get_post( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileExists( $file );
+		}
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+	}
+
 	/**
 	 * Unsafe metadata cannot direct core or a retry outside the upload directory.
 	 */
