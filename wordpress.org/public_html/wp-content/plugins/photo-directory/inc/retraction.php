@@ -60,6 +60,13 @@ class Retraction {
 	const META_KEY_RETRACTED_BY = 'retracted_by';
 
 	/**
+	 * Durable context for retrying attribution and quota writes without repeating deletion.
+	 *
+	 * @var string
+	 */
+	const META_KEY_RECORD = '_wporg_photos_retraction_record';
+
+	/**
 	 * User meta key for the log of the user's photos retracted while pending.
 	 *
 	 * Each retraction is stored as a separate meta entry.
@@ -141,6 +148,13 @@ class Retraction {
 	protected static $active_retractions = [];
 
 	/**
+	 * Bookkeeping failures encountered during this request, keyed by post ID.
+	 *
+	 * @var \WP_Error[]
+	 */
+	protected static $bookkeeping_errors = [];
+
+	/**
 	 * Initializes component.
 	 */
 	public static function init() {
@@ -150,7 +164,7 @@ class Retraction {
 
 		// Record retractions, regardless of how they were initiated.
 		add_action( 'post_updated', [ __CLASS__, 'record_status_before_update' ], 4, 3 );
-		add_action( 'wporg_photos_reject_post', [ __CLASS__, 'handle_rejection' ], 2 );
+		add_action( 'wporg_photos_reject_post', [ __CLASS__, 'handle_rejection' ], 0 );
 
 		// Handle self-service retractions on the submit page.
 		add_action( 'template_redirect', [ __CLASS__, 'handle_retraction_request' ] );
@@ -158,6 +172,8 @@ class Retraction {
 
 		// Alert moderators when a contributor has reached the retraction limit.
 		add_action( 'admin_notices', [ __CLASS__, 'add_notice_if_author_at_retraction_limit' ] );
+		add_action( 'admin_notices', [ __CLASS__, 'bookkeeping_notice' ] );
+		add_filter( 'pre_delete_post', [ __CLASS__, 'preserve_incomplete_record' ], 10, 2 );
 	}
 
 	/**
@@ -191,6 +207,64 @@ class Retraction {
 				'show_in_rest'      => false,
 			]
 		);
+
+		register_post_meta(
+			$post_type,
+			self::META_KEY_RECORD,
+			[
+				'type'          => 'object',
+				'single'        => true,
+				'show_in_rest'  => false,
+				'auth_callback' => [ Rejection::class, 'current_user_can_delete_photos' ],
+			]
+		);
+	}
+
+	/**
+	 * Checks saved attribution and quota data before reporting a complete retraction.
+	 *
+	 * @param int $post_id Photo ID.
+	 * @return bool
+	 */
+	public static function is_bookkeeping_complete( $post_id ) {
+		$from = self::get_retracted_from( $post_id );
+		if ( ! $from || ! metadata_exists( 'post', $post_id, self::META_KEY_RETRACTED_BY ) ) {
+			return false;
+		}
+		$record = get_post_meta( $post_id, self::META_KEY_RECORD, true );
+		if ( ! $record ) {
+			return true; // Retractions recorded before recovery records were introduced.
+		}
+		$author = (int) get_post_field( 'post_author', $post_id );
+		return is_array( $record ) && ( $record['from'] ?? '' ) === $from
+			&& isset( $record['by'], $record['author'] )
+			&& (int) get_post_meta( $post_id, self::META_KEY_RETRACTED_BY, true ) === (int) $record['by']
+			&& $author === (int) $record['author']
+			&& ( ! $author || in_array( (int) $post_id, array_column( self::get_retractions( $author, $from ), 'post_id' ), true ) );
+	}
+
+	/**
+	 * Retains the recovery context while bookkeeping is incomplete.
+	 *
+	 * @param bool|null $delete Whether deletion is already short-circuited.
+	 * @param WP_Post   $post Post being deleted.
+	 * @return bool|null
+	 */
+	public static function preserve_incomplete_record( $delete, $post ) {
+		return get_post_meta( $post->ID, self::META_KEY_RECORD, true ) && ! self::is_bookkeeping_complete( $post->ID ) ? false : $delete;
+	}
+
+	/** Shows incomplete bookkeeping on the moderator's edit screen. */
+	public static function bookkeeping_notice() {
+		global $post;
+		$screen = get_current_screen();
+		if ( ! $screen || 'post' !== $screen->base || ! $post || ! Rejection::current_user_can_delete_photos()
+			|| ! Rejection::is_post_rejected( $post ) || self::REJECTION_REASON !== Rejection::get_rejection_reason( $post )
+			|| self::is_bookkeeping_complete( $post->ID )
+		) {
+			return;
+		}
+		echo '<div class="notice notice-warning"><p>' . esc_html__( 'Retraction bookkeeping is incomplete. Use wp photos repair-retraction with this photo ID to retry saved bookkeeping. If no recovery record exists, manual review is required.', 'wporg-photos' ) . '</p></div>';
 	}
 
 	/**
@@ -201,7 +275,7 @@ class Retraction {
 	 * @return bool True if meta key is protected, else false.
 	 */
 	public static function is_protected_meta( $is_protected, $meta_key ) {
-		return in_array( $meta_key, [ self::META_KEY_RETRACTED_FROM, self::META_KEY_RETRACTED_BY ], true ) ? true : $is_protected;
+		return in_array( $meta_key, [ self::META_KEY_RETRACTED_FROM, self::META_KEY_RETRACTED_BY, self::META_KEY_RECORD ], true ) ? true : $is_protected;
 	}
 
 	/**
@@ -275,10 +349,12 @@ class Retraction {
 			if ( ! is_array( $reservation ) || ! $reservation ) {
 				continue;
 			}
-			if ( (int) ( $reservation['time'] ?? 0 ) <= $since ) {
+			$reservation_time = self::get_reservation_time( $reservation );
+			if ( $reservation_time <= $since ) {
 				delete_user_meta( $user_id, self::USER_META_RETRACTION_RESERVATIONS, $reservation );
 			} else {
-				$reservations[] = $reservation;
+				$reservation['time'] = $reservation_time;
+				$reservations[]      = $reservation;
 			}
 		}
 		// A completed retraction replaces its reservation for counting, even before it is released.
@@ -405,6 +481,9 @@ class Retraction {
 		$position     = null;
 		foreach ( $rows as $row ) {
 			$retraction = maybe_unserialize( $row->meta_value );
+			if ( is_array( $retraction ) && self::USER_META_RETRACTION_RESERVATIONS === $row->meta_key ) {
+				$retraction['time'] = self::get_reservation_time( $retraction );
+			}
 			if ( ! is_array( $retraction ) || (int) ( $retraction['time'] ?? 0 ) <= $since ) {
 				if ( self::USER_META_RETRACTION_RESERVATIONS === $row->meta_key ) {
 					self::release_retraction( $row->umeta_id );
@@ -444,11 +523,36 @@ class Retraction {
 	}
 
 	/**
+	 * Uses the committed transition time while a completion log is awaiting repair.
+	 *
+	 * @param array $reservation Reserved photo and request time.
+	 * @return int
+	 */
+	protected static function get_reservation_time( $reservation ) {
+		$post_id = (int) ( $reservation['post_id'] ?? 0 );
+		$record  = get_post_meta( $post_id, self::META_KEY_RECORD, true );
+		if ( is_array( $record ) && 'pending' === ( $record['from'] ?? '' )
+			&& self::REJECTION_REASON === Rejection::get_rejection_reason( $post_id )
+			&& in_array( get_post_status( $post_id ), [ Rejection::get_post_status(), 'trash' ], true )
+		) {
+			return (int) ( $record['time'] ?? 0 );
+		}
+		return (int) ( $reservation['time'] ?? 0 );
+	}
+
+	/**
 	 * Releases a reservation after a completed or failed retraction attempt.
 	 *
 	 * @param int $reservation_id ID of the reservation.
+	 * @param int $post_id Optional photo ID; retain its slot if completed bookkeeping is missing.
 	 */
-	protected static function release_retraction( $reservation_id ) {
+	protected static function release_retraction( $reservation_id, $post_id = 0 ) {
+		if ( $post_id && self::REJECTION_REASON === Rejection::get_rejection_reason( $post_id )
+			&& in_array( get_post_status( $post_id ), [ Rejection::get_post_status(), 'trash' ], true )
+			&& ! in_array( (int) $post_id, array_column( self::get_retractions( (int) get_post_field( 'post_author', $post_id ) ), 'post_id' ), true )
+		) {
+			return;
+		}
 		delete_metadata_by_mid( 'user', $reservation_id );
 	}
 
@@ -622,7 +726,7 @@ class Retraction {
 		}
 
 		self::$suppress_email = ! $args['send_email'];
-		unset( self::$retracted_post_ids[ $post->ID ] );
+		unset( self::$retracted_post_ids[ $post->ID ], self::$bookkeeping_errors[ $post->ID ] );
 
 		self::$active_retractions[ $post->ID ] = $args;
 		try {
@@ -663,7 +767,7 @@ class Retraction {
 			return $result;
 		}
 
-		return true;
+		return self::$bookkeeping_errors[ $post->ID ] ?? true;
 	}
 
 	/**
@@ -689,49 +793,109 @@ class Retraction {
 			return;
 		}
 
-		$type = ( 'publish' === ( self::$status_before_update[ $post->ID ] ?? '' ) ) ? 'publish' : 'pending';
-
-		update_post_meta( $post->ID, self::META_KEY_RETRACTED_FROM, $type );
-
-		$current_user_id = get_current_user_id();
-		if ( $current_user_id ) {
-			update_post_meta( $post->ID, self::META_KEY_RETRACTED_BY, $current_user_id );
-		}
-
-		// Allow the photo to be submitted again by removing the hash used for duplicate detection.
-		if ( 'pending' === $type ) {
-			delete_post_meta( $post->ID, Registrations::get_meta_key( 'file_hash' ) );
-		}
-
-		self::log_retraction( $post, $type );
-
+		// Record the transition before any slow or destructive cleanup callbacks run.
 		self::$retracted_post_ids[ $post->ID ] = true;
+
+		$record = [
+			'from'   => ( 'publish' === ( self::$status_before_update[ $post->ID ] ?? '' ) ) ? 'publish' : 'pending',
+			'by'     => get_current_user_id(),
+			'author' => (int) $post->post_author,
+			'time'   => time(),
+		];
+		update_post_meta( $post->ID, self::META_KEY_RECORD, $record );
+		if ( get_post_meta( $post->ID, self::META_KEY_RECORD, true ) !== $record ) {
+			self::$bookkeeping_errors[ $post->ID ] = new \WP_Error(
+				'bookkeeping_incomplete',
+				__( 'The photo was withdrawn, but its recovery record could not be saved. Media deletion was not started; manual review is required.', 'wporg-photos' ),
+				[ 'recovery_missing' => true ]
+			);
+			return;
+		}
+
+		$result = self::repair_bookkeeping( $post->ID );
+		if ( is_wp_error( $result ) ) {
+			self::$bookkeeping_errors[ $post->ID ] = $result;
+		}
 	}
 
 	/**
-	 * Adds a retraction to the contributor's log of retractions.
+	 * Whether a new retraction has enough durable context to permit media deletion.
+	 *
+	 * @param int $post_id Photo ID.
+	 * @return bool
+	 */
+	public static function has_recovery_context( $post_id ) {
+		return empty( self::$bookkeeping_errors[ $post_id ] ) || empty( self::$bookkeeping_errors[ $post_id ]->get_error_data()['recovery_missing'] );
+	}
+
+	/**
+	 * Repairs bookkeeping only; does not repeat the transition, delete media, or send email.
+	 *
+	 * Callers must authorize the moderator performing the repair.
+	 *
+	 * @param int $post_id Photo ID.
+	 * @return true|\WP_Error
+	 */
+	public static function repair_bookkeeping( $post_id ) {
+		$post   = get_post( $post_id );
+		$record = get_post_meta( $post_id, self::META_KEY_RECORD, true );
+		if ( ! $post || Registrations::get_post_type() !== $post->post_type
+			|| ! ( Rejection::is_post_rejected( $post ) || ( 'trash' === $post->post_status && Rejection::get_post_status() === get_post_meta( $post_id, '_wp_trash_meta_status', true ) ) )
+			|| self::REJECTION_REASON !== Rejection::get_rejection_reason( $post )
+			|| ! is_array( $record ) || ! in_array( $record['from'] ?? '', [ 'pending', 'publish' ], true )
+			|| empty( $record['time'] ) || ! isset( $record['by'], $record['author'] )
+			|| (int) $record['author'] !== (int) $post->post_author
+		) {
+			return new \WP_Error( 'invalid_record', __( 'No valid retraction recovery record is available. Manual review is required.', 'wporg-photos' ) );
+		}
+
+		update_post_meta( $post_id, self::META_KEY_RETRACTED_FROM, $record['from'] );
+		update_post_meta( $post_id, self::META_KEY_RETRACTED_BY, $record['by'] );
+		$attributed = get_post_meta( $post_id, self::META_KEY_RETRACTED_FROM, true ) === $record['from']
+			&& metadata_exists( 'post', $post_id, self::META_KEY_RETRACTED_BY )
+			&& (int) get_post_meta( $post_id, self::META_KEY_RETRACTED_BY, true ) === (int) $record['by'];
+		// Attempt quota logging even if an attribution write failed.
+		$logged = self::log_retraction( $post, $record['from'], $record['time'] );
+		if ( ! $attributed || ! $logged ) {
+			return new \WP_Error(
+				'bookkeeping_incomplete',
+				__( 'The photo was withdrawn, but retraction bookkeeping is incomplete. Retry with wp photos repair-retraction <photo-id> --url=<site-url> --user=<moderator>.', 'wporg-photos' )
+			);
+		}
+
+		if ( 'pending' === $record['from'] ) {
+			delete_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ) );
+		}
+		unset( self::$bookkeeping_errors[ $post_id ] );
+		return true;
+	}
+
+	/**
+	 * Adds a retraction to the contributor's log using its original transition time.
 	 *
 	 * @param WP_Post $post Post object.
-	 * @param string  $type The state of the photo when retracted. Either 'pending' or 'publish'.
+	 * @param string  $type State when retracted, either 'pending' or 'publish'.
+	 * @param int     $time Transition timestamp.
+	 * @return bool Whether the completed entry exists.
 	 */
-	protected static function log_retraction( $post, $type ) {
+	protected static function log_retraction( $post, $type, $time ) {
 		$user_id = (int) $post->post_author;
 		if ( ! $user_id ) {
-			return;
+			return true;
 		}
 
 		if ( in_array( $post->ID, array_column( self::get_retractions( $user_id, $type ), 'post_id' ), true ) ) {
-			return;
+			return true;
 		}
 
-		// Each retraction is added as a separate meta entry so that concurrent retractions can't overwrite each other.
+		// Separate entries prevent concurrent retractions of different photos overwriting each other.
 		$meta_key = ( 'publish' === $type ) ? self::USER_META_PUBLISHED_RETRACTIONS : self::USER_META_PENDING_RETRACTIONS;
-		add_user_meta(
+		return (bool) add_user_meta(
 			$user_id,
 			$meta_key,
 			[
 				'post_id' => $post->ID,
-				'time'    => time(),
+				'time'    => $time,
 			]
 		);
 	}
@@ -935,9 +1099,9 @@ class Retraction {
 				);
 
 				// Successful retractions have already been added to the completed log.
-				self::release_retraction( $reservation );
+				self::release_retraction( $reservation, $post_id );
 				if ( is_wp_error( $retracted ) ) {
-					$result = 'failed';
+					$result = 'bookkeeping_incomplete' === $retracted->get_error_code() ? 'bookkeeping_incomplete' : 'failed';
 				} else {
 					$result = Media_Cleanup::is_complete( $post_id ) ? 'retracted' : 'cleanup_pending';
 				}
@@ -968,6 +1132,10 @@ class Retraction {
 				case 'retracted':
 					$type    = 'tip';
 					$message = esc_html__( 'Your submission has been retracted and the photo has been deleted.', 'wporg-photos' );
+					break;
+				case 'bookkeeping_incomplete':
+					$type    = 'warning';
+					$message = esc_html__( 'Your submission was withdrawn, but its retraction records could not be completed. Please contact the moderators for assistance.', 'wporg-photos' );
 					break;
 				case 'cleanup_pending':
 					$type    = 'warning';
@@ -1127,7 +1295,10 @@ class Retraction {
 		$had_published = false;
 
 		foreach ( $posts as $post ) {
-			$retracted_from = self::get_retracted_from( $post ) ?: 'pending';
+			$retracted_from = self::get_retracted_from( $post );
+			if ( ! self::is_bookkeeping_complete( $post->ID ) || ! empty( self::$bookkeeping_errors[ $post->ID ] ) ) {
+				return false;
+			}
 			if ( 'publish' === $retracted_from ) {
 				$had_published = true;
 			} else {

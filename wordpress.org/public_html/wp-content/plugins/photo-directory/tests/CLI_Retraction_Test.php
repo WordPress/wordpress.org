@@ -27,6 +27,58 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 		require_once dirname( __DIR__ ) . '/inc/cli.php';
 	}
 
+	/** The command reports partial bookkeeping and offers repair without deleting again. */
+	public function test_bookkeeping_failure_and_repair_command(): void {
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$id = Helpers::create_photo(
+			[
+				'post_author' => $contributor,
+				'post_status' => 'publish',
+			]
+		);
+		reset_phpmailer_instance();
+		WP_CLI::$on_confirm = static function () {};
+		$refuse             = static function ( $check, $object_id, $key ) {
+			return Retraction::META_KEY_RETRACTED_FROM === $key ? false : $check;
+		};
+		add_filter( 'update_post_metadata', $refuse, 10, 3 );
+		$error = null;
+		try {
+			( new CLI() )->retract( [ (string) $contributor, (string) $id ], [] );
+		} catch ( RuntimeException $exception ) {
+			$error = $exception->getMessage();
+		} finally {
+			remove_filter( 'update_post_metadata', $refuse, 10 );
+		}
+		$this->assertNotNull( $error );
+		$this->assertEmpty( WP_CLI::$successes );
+		$this->assertStringContainsString( 'photo was withdrawn', implode( ' ', WP_CLI::$warnings ) );
+		$this->assertStringContainsString( 'repair-retraction', implode( ' ', WP_CLI::$warnings ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+		$cleanup = get_post_meta( $id, Media_Cleanup::META_KEY, true );
+
+		// The contributor cannot invoke the moderator's repair command.
+		wp_set_current_user( $contributor );
+		try {
+			( new CLI() )->repair_retraction( [ (string) $id ], [] );
+			$this->fail( 'Contributor repair should be refused.' );
+		} catch ( RuntimeException $exception ) {
+			$this->assertStringContainsString( '--user=<moderator>', $exception->getMessage() );
+		}
+		$this->assertSame( '', Retraction::get_retracted_from( $id ) );
+		wp_set_current_user( $moderator );
+		( new CLI() )->repair_retraction( [ (string) $id ], [] );
+		$this->assertSame( 'publish', Retraction::get_retracted_from( $id ) );
+		$this->assertSame( $cleanup, get_post_meta( $id, Media_Cleanup::META_KEY, true ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+		$this->assertContains( 'Retraction bookkeeping repaired.', WP_CLI::$successes );
+		( new CLI() )->retract( [ (string) $contributor, (string) $id ], [ 'email-only' => true ] );
+		$this->assertStringContainsString( 'CC0', tests_retrieve_phpmailer_instance()->get_sent()->body );
+	}
+
 	/**
 	 * Cleanup discovery includes missing inventories without changing any media or records.
 	 *

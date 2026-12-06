@@ -1406,6 +1406,9 @@ JS;
 	 * @param WP_Post $post Post object.
 	 */
 	public static function delete_associated_photo_media( $post ) {
+		if ( ! Retraction::has_recovery_context( $post->ID ) ) {
+			return;
+		}
 		Media_Cleanup::run( $post->ID, true );
 	}
 

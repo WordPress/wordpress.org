@@ -353,9 +353,10 @@ class CLI extends \WP_CLI_Command {
 			$assoc_args
 		);
 
-		$retracted       = [];
-		$cleanup_pending = [];
-		$site_url        = escapeshellarg( home_url( '/' ) );
+		$retracted           = [];
+		$cleanup_pending     = [];
+		$bookkeeping_pending = [];
+		$site_url            = escapeshellarg( home_url( '/' ) );
 		foreach ( $photos as $post ) {
 			// Recheck the expected contributor and previewed status in case the photo changed while awaiting confirmation.
 			$result = Retraction::retract(
@@ -369,7 +370,12 @@ class CLI extends \WP_CLI_Command {
 			);
 
 			if ( is_wp_error( $result ) ) {
-				WP_CLI::warning( "Failed to retract {$post->ID}: " . $result->get_error_message() );
+				if ( 'bookkeeping_incomplete' === $result->get_error_code() ) {
+					$bookkeeping_pending[] = $post->ID;
+					WP_CLI::warning( "Retraction {$post->ID}: " . $result->get_error_message() );
+				} else {
+					WP_CLI::warning( "Failed to retract {$post->ID}: " . $result->get_error_message() );
+				}
 			} else {
 				WP_CLI::log( "Retracted {$post->ID}." );
 				if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
@@ -404,9 +410,12 @@ class CLI extends \WP_CLI_Command {
 		}
 
 		$problems     = [];
-		$failed_count = count( $photos ) - count( $retracted );
+		$failed_count = count( $photos ) - count( $retracted ) - count( $bookkeeping_pending );
 		if ( $failed_count ) {
 			$problems[] = sprintf( '%d failed', $failed_count );
+		}
+		if ( $bookkeeping_pending ) {
+			$problems[] = sprintf( 'bookkeeping is incomplete for %d withdrawn photo(s); those photos were omitted from the email', count( $bookkeeping_pending ) );
 		}
 		if ( $cleanup_pending ) {
 			$problems[] = sprintf( 'image cleanup is incomplete for %d photo(s)', count( $cleanup_pending ) );
@@ -415,10 +424,58 @@ class CLI extends \WP_CLI_Command {
 			$problems[] = 'the contributor was not emailed';
 		}
 		if ( $problems ) {
-			WP_CLI::error( sprintf( 'Retracted %d photo(s), but %s.', count( $retracted ), implode( ' and ', $problems ) ) );
+			WP_CLI::error( sprintf( 'Retracted %d photo(s), but %s.', count( $retracted ) + count( $bookkeeping_pending ), implode( ' and ', $problems ) ) );
 		}
 
 		WP_CLI::success( sprintf( 'Retracted %d photo(s).', count( $retracted ) ) );
+	}
+
+	/**
+	 * Repairs saved retraction attribution and quota bookkeeping.
+	 *
+	 * Does not delete media or send email. After repair, use cleanup-media for
+	 * incomplete file deletion and retract --email-only if an email is needed.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <photo-id>...
+	 * : Photo IDs whose saved retraction bookkeeping should be retried.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp photos repair-retraction 1234 --user=moderator
+	 *
+	 * @subcommand repair-retraction
+	 * @when after_wp_load
+	 * @param array $args       Photo IDs.
+	 * @param array $assoc_args Command options.
+	 */
+	public function repair_retraction( $args, $assoc_args ) {
+		if ( ! Rejection::current_user_can_delete_photos() ) {
+			WP_CLI::error( 'Use --user=<moderator> to identify a moderator authorized to repair retractions.' );
+		}
+		if ( ! $args ) {
+			WP_CLI::error( 'Specify photo IDs to repair.' );
+		}
+		foreach ( $args as $id ) {
+			if ( ! preg_match( '/^[1-9][0-9]*$/', $id ) || false === filter_var( $id, FILTER_VALIDATE_INT, [ 'options' => [ 'min_range' => 1 ] ] ) ) {
+				WP_CLI::error( 'Invalid photo ID: ' . $id );
+			}
+		}
+		$failed = false;
+		foreach ( array_unique( array_map( 'intval', $args ) ) as $id ) {
+			$result = Retraction::repair_bookkeeping( $id );
+			if ( is_wp_error( $result ) ) {
+				$failed = true;
+				WP_CLI::warning( "Could not repair {$id}: " . $result->get_error_message() );
+			} else {
+				WP_CLI::log( "Repaired retraction bookkeeping for {$id}. No media deletion or email was performed." );
+			}
+		}
+		if ( $failed ) {
+			WP_CLI::error( 'Some retraction records could not be repaired.' );
+		}
+		WP_CLI::success( 'Retraction bookkeeping repaired.' );
 	}
 
 	/**
