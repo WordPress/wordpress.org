@@ -1,0 +1,29 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "wporg/try-wordpress",
+  "version": "0.1.0",
+  "title": "Try WordPress",
+  "category": "design",
+  "icon": "wordpress",
+  "description": "A live WordPress site in the visitor's browser, powered by WordPress Playground.",
+  "textdomain": "wporg",
+  "attributes": {
+    "view": {
+      "type": "string",
+      "enum": [
+        "try",
+        "preview"
+      ],
+      "default": "try"
+    }
+  },
+  "supports": {
+    "html": false,
+    "multiple": false,
+    "reusable": false
+  },
+  "editorScript": "file:./index.js",
+  "viewScript": "file:./view.js",
+  "viewStyle": "file:./view.css"
+}
