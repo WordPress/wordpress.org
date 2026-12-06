@@ -70,13 +70,14 @@ class Retraction_Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Saving an editable private note must preserve disabled, omitted fields.
+	 * Saving an editable private note must preserve disabled fields, including stale submissions.
 	 *
 	 * @param string $initial_status Original photo status.
 	 * @param string $action Retraction, ordinary rejection, or no transition.
+	 * @param bool   $stale_form Whether an older form submits the disabled fields.
 	 */
 	#[DataProvider( 'private_note_save_scenarios' )]
-	public function test_private_note_save_preserves_omitted_fields( string $initial_status, string $action ): void {
+	public function test_private_note_save_preserves_omitted_fields( string $initial_status, string $action, bool $stale_form = false ): void {
 		get_user_by( 'id', self::$moderator )->add_cap( 'delete_photos' );
 		wp_set_current_user( self::$moderator );
 		$post_id = $this->create_photo( $initial_status );
@@ -110,6 +111,11 @@ class Retraction_Test extends WP_UnitTestCase {
 					'photo-rejection-nonce'  => wp_create_nonce( 'photo-rejection-post-save-' . $post_id ),
 					'moderator_private_note' => $private_note,
 				];
+				if ( $stale_form ) {
+					$_POST['rejected_reason']                   = 'general';
+					$_POST['moderator_note_to_user']            = 'Stale rejection note';
+					$_POST['moderator_note_to_user_on_publish'] = 'Stale approval note';
+				}
 				$this->assertNotWPError(
 					wp_update_post(
 						[
@@ -139,11 +145,52 @@ class Retraction_Test extends WP_UnitTestCase {
 	 */
 	public static function private_note_save_scenarios(): array {
 		return [
-			'retracted pending photo'   => [ 'pending', 'retract' ],
-			'retracted published photo' => [ 'publish', 'retract' ],
-			'ordinary rejection'        => [ 'pending', 'reject' ],
-			'published photo'           => [ 'publish', 'none' ],
+			'retracted pending photo'         => [ 'pending', 'retract' ],
+			'retracted published photo'       => [ 'publish', 'retract' ],
+			'ordinary rejection'              => [ 'pending', 'reject' ],
+			'published photo'                 => [ 'publish', 'none' ],
+			'stale pending retraction form'   => [ 'pending', 'retract', true ],
+			'stale published retraction form' => [ 'publish', 'retract', true ],
+			'stale ordinary rejection form'   => [ 'pending', 'reject', true ],
 		];
+	}
+
+	/** Initial rejection still saves the submitted reason and notes before sending email. */
+	public function test_initial_rejection_saves_submitted_fields(): void {
+		get_user_by( 'id', self::$moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( self::$moderator );
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Preserve the test request; the handler verifies its nonce.
+		$original_post = $_POST;
+		try {
+			foreach ( [ 'pending', 'publish' ] as $status ) {
+				$post_id = $this->create_photo( $status );
+				$fields  = [
+					'rejected_reason'                   => 'faces',
+					'moderator_note_to_user'            => 'Please avoid recognizable faces.',
+					'moderator_note_to_user_on_publish' => 'Approval note',
+					'moderator_private_note'            => 'Private note',
+				];
+				$_POST   = $fields + [ 'photo-rejection-nonce' => wp_create_nonce( 'photo-rejection-post-save-' . $post_id ) ];
+				$this->assertSame(
+					$post_id,
+					wp_update_post(
+						[
+							'ID'          => $post_id,
+							'post_status' => 'reject',
+						],
+						true
+					)
+				);
+				$this->assertSame( 'reject', get_post_status( $post_id ) );
+				foreach ( $fields as $key => $value ) {
+					$this->assertSame( $value, get_post_meta( $post_id, $key, true ) );
+				}
+				$this->assertStringContainsString( 'Please avoid recognizable faces.', tests_retrieve_phpmailer_instance()->get_sent()->body );
+				$_POST = [];
+			}
+		} finally {
+			$_POST = $original_post;
+		}
 	}
 
 	/** Explicitly empty submitted fields still clear previously saved values. */

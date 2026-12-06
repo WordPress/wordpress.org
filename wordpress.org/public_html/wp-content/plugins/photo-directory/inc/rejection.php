@@ -1224,6 +1224,14 @@ JS;
 				continue;
 			}
 
+			// A stale Reject form can submit disabled fields even when the status stays rejected.
+			// Use the status before this write so the initial rejection can still save its fields.
+			if ( in_array( self::get_status_before_update( $post ), [ self::get_post_status(), 'trash' ], true )
+				&& in_array( $meta_key, [ 'rejected_reason', 'moderator_note_to_user', 'moderator_note_to_user_on_publish' ], true )
+			) {
+				continue;
+			}
+
 			// Disabled fields are omitted by the editor. Preserve them; only submitted values may change.
 			if ( ! array_key_exists( $meta_key, $_POST ) ) {
 				continue;
