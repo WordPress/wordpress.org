@@ -250,6 +250,37 @@ class Media_Cleanup {
 	}
 
 	/**
+	 * Deletes an attachment row without deriving file paths from incomplete metadata.
+	 *
+	 * Core still runs its normal deletion hooks and removes the metadata. The
+	 * caller subsequently deletes and verifies only the saved inventory's paths.
+	 * The temporary filter applies only to this attachment, even in nested hooks.
+	 *
+	 * @param int  $attachment_id Attachment ID.
+	 * @param bool $partial_metadata Whether only part of the checkpoint's metadata remains.
+	 * @return WP_Post|false|null Core's deletion result.
+	 */
+	protected static function delete_attachment( $attachment_id, $partial_metadata ) {
+		if ( ! $partial_metadata ) {
+			return wp_delete_attachment( $attachment_id, true );
+		}
+		$hide_file_meta = static function ( $value, $object_id, $meta_key, $single ) use ( $attachment_id ) {
+			if ( (int) $attachment_id === (int) $object_id
+				&& in_array( $meta_key, [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ], true )
+			) {
+				return $single ? '' : [];
+			}
+			return $value;
+		};
+		add_filter( 'get_post_metadata', $hide_file_meta, PHP_INT_MAX, 4 );
+		try {
+			return wp_delete_attachment( $attachment_id, true );
+		} finally {
+			remove_filter( 'get_post_metadata', $hide_file_meta, PHP_INT_MAX );
+		}
+	}
+
+	/**
 	 * Cleans a rejected photo without repeating moderation, counting, or notifications.
 	 *
 	 * Authorization belongs to callers; this is also invoked by authorized self-retraction.
@@ -320,9 +351,15 @@ class Media_Cleanup {
 						array_flip( [ '_wp_attached_file', '_wp_attachment_metadata', '_wp_attachment_backup_sizes' ] )
 					);
 					if ( $resuming_deletion ) {
-						// Core removes all metadata before deleting the row. Recover that state or
-						// an untouched attachment, but never pass inconsistent partial metadata to core.
-						$inventory_matches = ! $file_meta || $file_meta === $deletion_meta;
+						// Core may remove only some metadata before its row deletion fails.
+						// Missing fields are recoverable; changed or additional values are not.
+						$inventory_matches = true;
+						foreach ( $file_meta as $key => $values ) {
+							if ( ! isset( $deletion_meta[ $key ] ) || $values !== $deletion_meta[ $key ] ) {
+								$inventory_matches = false;
+								break;
+							}
+						}
 					} else {
 						$inventory_matches = self::attachment_files( $attachment_id ) === $files;
 					}
@@ -346,7 +383,8 @@ class Media_Cleanup {
 					if ( ! $current || 'attachment' !== $current->post_type || (int) $current->post_parent !== (int) $post_id ) {
 						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_changed', 'Attachment ownership has changed; manual review is required.' ) );
 					}
-					if ( ! wp_delete_attachment( $attachment_id, true ) || get_post( $attachment_id ) ) {
+					$partial_metadata = $resuming_deletion && $file_meta && $file_meta !== $deletion_meta;
+					if ( ! self::delete_attachment( $attachment_id, $partial_metadata ) || get_post( $attachment_id ) ) {
 						return self::record_error( $post_id, $record, new \WP_Error( 'cleanup_attachment_failed', 'WordPress could not delete the attachment.' ) );
 					}
 				}

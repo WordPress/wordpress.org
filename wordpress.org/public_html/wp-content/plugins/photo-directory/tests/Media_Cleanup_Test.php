@@ -119,10 +119,11 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 	/**
 	 * Retracts a photo while forcing attachment row deletion to fail after metadata removal.
 	 *
-	 * @param int $post_id Photo ID.
-	 * @param int $attachment_id Attachment ID.
+	 * @param int      $post_id Photo ID.
+	 * @param int      $attachment_id Attachment ID.
+	 * @param string[] $surviving_keys Metadata fields whose deletion also fails.
 	 */
-	private function retract_with_failed_attachment_delete( int $post_id, int $attachment_id ): void {
+	private function retract_with_failed_attachment_delete( int $post_id, int $attachment_id, array $surviving_keys = [] ): void {
 		global $wpdb;
 		$failed               = false;
 		$fail_delete          = static function ( $query ) use ( $wpdb, $attachment_id, &$failed ) {
@@ -133,17 +134,23 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 			}
 			return $query;
 		};
+		$keep_metadata        = static function ( $check, $meta_id ) use ( $attachment_id, $surviving_keys ) {
+			$meta = get_metadata_by_mid( 'post', $meta_id );
+			return $meta && (int) $meta->post_id === $attachment_id && in_array( $meta->meta_key, $surviving_keys, true ) ? false : $check;
+		};
 		$previous_suppression = $wpdb->suppress_errors();
+		add_filter( 'delete_post_metadata_by_mid', $keep_metadata, 10, 2 );
 		add_filter( 'query', $fail_delete );
 		try {
 			$this->assertTrue( Retraction::retract( $post_id ) );
 			$this->assertTrue( $failed );
 		} finally {
 			remove_filter( 'query', $fail_delete );
+			remove_filter( 'delete_post_metadata_by_mid', $keep_metadata, 10 );
 			$wpdb->suppress_errors( $previous_suppression );
 		}
 		$this->assertNotNull( get_post( $attachment_id ) );
-		$this->assertSame( [], get_post_meta( $attachment_id ) );
+		$this->assertEqualsCanonicalizing( $surviving_keys, array_keys( get_post_meta( $attachment_id ) ) );
 		$this->assertTrue( Media_Cleanup::is_pending( $post_id ) );
 	}
 
@@ -165,6 +172,100 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Recover a strict subset without core deriving paths from the remaining fields.
+	 *
+	 * @param string[] $surviving_keys File metadata that survived the first deletion.
+	 */
+	#[DataProvider( 'partial_metadata_subsets' )]
+	public function test_retry_recovers_partial_file_metadata( array $surviving_keys ): void {
+		[ $id, $attachment_id, $files, $owner ] = $this->photo_with_media();
+		$this->retract_with_failed_attachment_delete( $id, $attachment_id, $surviving_keys );
+		$attempted = [];
+		$track     = static function ( $file ) use ( &$attempted ) {
+			$attempted[] = $file;
+			return $file;
+		};
+		add_filter( 'wp_delete_file', $track );
+		try {
+			$this->assertTrue( Media_Cleanup::run( $id ) );
+		} finally {
+			remove_filter( 'wp_delete_file', $track );
+		}
+		$this->assertEqualsCanonicalizing( $files, $attempted, 'Only inventory paths may be deleted, exactly once each.' );
+		$this->assertNull( get_post( $attachment_id ) );
+		foreach ( $files as $file ) {
+			$this->assertFileDoesNotExist( $file );
+		}
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertSame( 1, Retraction::count_retractions( $owner ) );
+		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/** All nonempty proper subsets of the three file metadata fields. */
+	public static function partial_metadata_subsets(): array {
+		$file   = '_wp_attached_file';
+		$meta   = '_wp_attachment_metadata';
+		$backup = '_wp_attachment_backup_sizes';
+		return [
+			'file only'        => [ [ $file ] ],
+			'metadata only'    => [ [ $meta ] ],
+			'backups only'     => [ [ $backup ] ],
+			'file and sizes'   => [ [ $file, $meta ] ],
+			'file and backup'  => [ [ $file, $backup ] ],
+			'sizes and backup' => [ [ $meta, $backup ] ],
+		];
+	}
+
+	/**
+	 * The temporary file-metadata filter must not affect other attachments or leak after failure.
+	 *
+	 * @param bool $throws Whether a deletion hook throws instead of refusing deletion.
+	 */
+	#[DataProvider( 'partial_retry_failures' )]
+	public function test_partial_retry_restores_metadata_filter_after_failure( bool $throws ): void {
+		[ $id, $attachment_id, $files ] = $this->photo_with_media();
+		$this->retract_with_failed_attachment_delete( $id, $attachment_id, [ '_wp_attachment_backup_sizes' ] );
+		$before = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
+		$other  = self::factory()->post->create( [ 'post_type' => 'attachment' ] );
+		update_post_meta( $other, '_wp_attached_file', 'unrelated.jpg' );
+		$ran    = false;
+		$refuse = function ( $delete, $post ) use ( $attachment_id, $other, $throws, &$ran ) {
+			if ( $post->ID !== $attachment_id ) {
+				return $delete;
+			}
+			$ran = true;
+			$this->assertSame( '', get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ) );
+			$this->assertSame( 'unrelated.jpg', get_post_meta( $other, '_wp_attached_file', true ) );
+			if ( $throws ) {
+				throw new RuntimeException( 'Deletion hook failed.' );
+			}
+			return false;
+		};
+		add_filter( 'pre_delete_attachment', $refuse, 10, 2 );
+		try {
+			$this->assertWPError( Media_Cleanup::run( $id ) );
+		} finally {
+			remove_filter( 'pre_delete_attachment', $refuse, 10 );
+		}
+		$this->assertTrue( $ran );
+		$this->assertSame( $before, get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ) );
+		foreach ( $files as $file ) {
+			$this->assertFileExists( $file );
+		}
+		$this->assertTrue( Media_Cleanup::run( $id ) );
+		$this->assertTrue( Media_Cleanup::is_complete( $id ) );
+		$this->assertNotNull( get_post( $other ) );
+	}
+
+	/** Provides refused deletions and throwing callbacks. */
+	public static function partial_retry_failures(): array {
+		return [
+			'refused'   => [ false ],
+			'exception' => [ true ],
+		];
+	}
+
+	/**
 	 * A deletion checkpoint must not authorize changed attachments or undocumented partial deletions.
 	 *
 	 * @param string $change Change made before retry.
@@ -172,7 +273,7 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 	#[DataProvider( 'partial_deletion_changes' )]
 	public function test_partial_deletion_retry_refuses_changed_attachment( string $change ): void {
 		[ $id, $attachment_id, $files ] = $this->photo_with_media();
-		$this->retract_with_failed_attachment_delete( $id, $attachment_id );
+		$this->retract_with_failed_attachment_delete( $id, $attachment_id, [ '_wp_attachment_backup_sizes' ] );
 		if ( 'parent' === $change ) {
 			wp_update_post(
 				[
@@ -184,9 +285,8 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 			$record = get_post_meta( $id, Media_Cleanup::META_KEY, true );
 			unset( $record['deleting'] );
 			update_post_meta( $id, Media_Cleanup::META_KEY, $record );
-		} elseif ( 'partial_metadata' === $change ) {
-			// Surviving backups without the main metadata can make core derive incorrect paths.
-			update_post_meta( $attachment_id, '_wp_attachment_backup_sizes', [ 'full-orig' => [ 'file' => basename( $files[2] ) ] ] );
+		} elseif ( 'duplicate_backup' === $change ) {
+			add_post_meta( $attachment_id, '_wp_attachment_backup_sizes', get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ) );
 		} else {
 			update_post_meta( $attachment_id, $change, 'changed file metadata' );
 		}
@@ -206,12 +306,12 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 	 */
 	public static function partial_deletion_changes(): array {
 		return [
-			'partial metadata'  => [ 'partial_metadata' ],
-			'new parent'        => [ 'parent' ],
-			'no checkpoint'     => [ 'checkpoint' ],
-			'new main file'     => [ '_wp_attached_file' ],
-			'new size metadata' => [ '_wp_attachment_metadata' ],
-			'new backups'       => [ '_wp_attachment_backup_sizes' ],
+			'new parent'           => [ 'parent' ],
+			'no checkpoint'        => [ 'checkpoint' ],
+			'new main file'        => [ '_wp_attached_file' ],
+			'new size metadata'    => [ '_wp_attachment_metadata' ],
+			'new backups'          => [ '_wp_attachment_backup_sizes' ],
+			'duplicate backup row' => [ 'duplicate_backup' ],
 		];
 	}
 
