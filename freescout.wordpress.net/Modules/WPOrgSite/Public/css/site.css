@@ -73,7 +73,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 /* Bootstrap's focus border, which is its only focus indicator, for keyboard focus. */
 .wporgsite-users-filters .btn:focus-visible,
 .wporgsite-users-filters .btn.active:focus-visible {
-	border-color: var( --fs-border-strong, #a5a9ac );
+	border-color: var( --fs-accent, #a5a9ac );
 }
 
 /* Bootstrap's pressed shadow, lighter. */
