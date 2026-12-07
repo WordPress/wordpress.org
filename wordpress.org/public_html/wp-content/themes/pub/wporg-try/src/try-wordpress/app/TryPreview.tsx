@@ -40,7 +40,31 @@ const notices = {
 		),
 		action: __( 'Try WordPress', 'wporg' ),
 	},
+	/** The address is fine, but the tab wasn't opened by the visitor's site. */
+	elsewhere: {
+		heading: __( "This preview can't open <em>here</em>", 'wporg' ),
+		body: __(
+			'A preview only opens from the tab your WordPress site is running in. Go back to that tab and open it again, or start a fresh site here.',
+			'wporg'
+		),
+		action: __( 'Start a fresh site', 'wporg' ),
+	},
 };
+
+/**
+ * Whether this tab was opened by a site running in the demo: by a frame inside a page
+ * of this website. The preview fills this page with whatever its address names, so
+ * a link made somewhere else mustn't be able to put a page of its choosing here, under
+ * this site's name. (A browser lets a page read its opener's top page only when
+ * that's on the same website, and stops it otherwise.)
+ */
+function openedByDemo(): boolean {
+	try {
+		return window.opener?.top?.location.origin === window.location.origin;
+	} catch {
+		return false;
+	}
+}
 
 /**
  * A new tab for a page of the visitor's Playground site (see preview-tabs.ts). Opens
@@ -52,7 +76,8 @@ export function TryPreview() {
 	// A tab WordPress opened has an opener; one the visitor came to directly doesn't.
 	const opened = window.opener !== null;
 	const hasUrl = new URLSearchParams( search ).has( 'url' );
-	const src = getPreviewSrc( search );
+	const fromDemo = openedByDemo();
+	const src = fromDemo ? getPreviewSrc( search ) : null;
 	// WordPress opened the tab and hasn't pointed it at its preview yet.
 	const waiting = ! hasUrl && opened;
 
@@ -68,7 +93,10 @@ export function TryPreview() {
 	let notice: ( typeof notices )[ keyof typeof notices ] | null = null;
 	if ( ! src ) {
 		if ( hasUrl ) {
-			notice = notices.unavailable;
+			notice =
+				fromDemo || ! getPreviewSrc( search )
+					? notices.unavailable
+					: notices.elsewhere;
 		} else if ( ! opened ) {
 			notice = notices.direct;
 		} else if ( gaveUp ) {

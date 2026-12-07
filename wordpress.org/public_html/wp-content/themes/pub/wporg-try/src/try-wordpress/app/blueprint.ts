@@ -11,6 +11,7 @@ import { previewTabsStep } from './preview-tabs';
 /**
  * A site the visitor can land in. Its theme and demo content are served from
  * the theme's assets/demo/<theme>/, each with a SOURCE file saying where it came from.
+ * Package them with `bin/build-demo-content.sh <theme>` (see README.md).
  * Our page downloads `url` resources itself, so same-origin files need no CORS setup.
  */
 export type TryBlueprint = {

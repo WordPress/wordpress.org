@@ -25,7 +25,10 @@ const PLAYGROUND_SITE_HOSTS: { host: string; scoped: boolean }[] = [
 ];
 
 /**
- * Only URLs inside a Playground site may be shown on the preview page.
+ * Only URLs inside a Playground site may be shown on the preview page, and only in
+ * a tab one of the demo's sites opened (see `openedByDemo` in TryPreview.tsx).
+ * Playground's hosts serve nothing at these addresses themselves: a page comes from
+ * a site running in the visitor's own browser.
  */
 export function getPreviewSrc( search: string ): string | null {
 	const url = new URLSearchParams( search ).get( 'url' );
@@ -69,7 +72,10 @@ export function getPreviewSrc( search: string ): string | null {
  */
 function previewTabsScript( previewUrl: string ) {
 	return `(() => {
-  const previewPage = ${ JSON.stringify( previewUrl ) };
+  const previewPage = ${ JSON.stringify( previewUrl ).replace(
+		/</g,
+		'\\u003c'
+  ) };
   const scope = location.pathname.match(/^\\/scope:[^/]+/)?.[0];
   if (!scope || window.top === window) return;
   const inSite = (url) => url.origin === location.origin && (url.pathname === scope || url.pathname.startsWith(scope + "/"));

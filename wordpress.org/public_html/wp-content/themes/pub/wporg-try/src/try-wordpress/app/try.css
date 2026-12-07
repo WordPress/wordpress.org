@@ -160,6 +160,18 @@
 	translate: none;
 }
 
+/* On a right-to-left page the dock's last button is at its left end instead. */
+[dir="rtl"] [data-dock-x="right"] [data-tip]:last-child::after {
+	left: 50%;
+	right: auto;
+	translate: -50% 0;
+}
+
+[dir="rtl"] [data-dock-x="left"] [data-tip]:last-child::after {
+	left: 0;
+	translate: none;
+}
+
 /* After a short pause, so sweeping across the dock doesn't flash them. */
 @media (hover: hover) {
 
@@ -566,7 +578,7 @@
 	color: var(--try-dark-muted);
 	font: inherit;
 	font-size: 16px;
-	text-align: left;
+	text-align: start;
 	cursor: pointer;
 }
 
@@ -942,7 +954,7 @@
 .try-site__current {
 	position: absolute;
 	top: 10px;
-	left: 10px;
+	inset-inline-start: 10px;
 	padding: 5px 9px;
 	border-radius: 2px;
 	background: var(--wp--preset--color--charcoal-1);
@@ -1194,7 +1206,7 @@
 
 	.try-site__current {
 		top: 6px;
-		left: 6px;
+		inset-inline-start: 6px;
 		padding: 4px 6px;
 		font-size: 9px;
 	}

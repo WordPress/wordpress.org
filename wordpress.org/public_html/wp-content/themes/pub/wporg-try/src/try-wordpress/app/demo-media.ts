@@ -67,6 +67,27 @@ add_filter('pre_http_request', function ($response, $args, $url) {
 			},
 			...options,
 		},
+		{
+			step: 'runPHP',
+			code: `<?php
+// The import points a post's pictures at the copies it made, but not its sound or video. Point those too.
+require '/wordpress/wp-load.php';
+global $wpdb;
+$copies = [];
+foreach (get_posts(['post_type' => 'attachment', 'post_status' => 'any', 'numberposts' => -1, 'fields' => 'ids']) as $id) {
+  $copies['${ MEDIA_ADDRESS }' . wp_basename(get_attached_file($id))] = wp_get_attachment_url($id);
+}
+$like = '%' . $wpdb->esc_like('${ MEDIA_ADDRESS }') . '%';
+foreach ($wpdb->get_results($wpdb->prepare("SELECT ID, post_content FROM $wpdb->posts WHERE post_content LIKE %s", $like)) as $post) {
+  $wpdb->update($wpdb->posts, ['post_content' => strtr($post->post_content, $copies)], ['ID' => $post->ID]);
+  clean_post_cache($post->ID);
+}
+foreach ($wpdb->get_results($wpdb->prepare("SELECT meta_id, meta_value FROM $wpdb->postmeta WHERE meta_key = 'enclosure' AND meta_value LIKE %s", $like)) as $meta) {
+  $wpdb->update($wpdb->postmeta, ['meta_value' => strtr($meta->meta_value, $copies)], ['meta_id' => $meta->meta_id]);
+}
+wp_cache_flush();
+`,
+		},
 		{ step: 'rm', path: ANSWERER },
 		{ step: 'rmdir', path: MEDIA_FOLDER },
 	];
