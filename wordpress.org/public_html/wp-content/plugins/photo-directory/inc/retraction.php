@@ -233,7 +233,8 @@ class Retraction {
 			&& isset( $record['by'], $record['author'] )
 			&& (int) get_post_meta( $post_id, self::META_KEY_RETRACTED_BY, true ) === (int) $record['by']
 			&& $author === (int) $record['author']
-			&& ( ! $author || in_array( (int) $post_id, array_column( self::get_retractions( $author, $from ), 'post_id' ), true ) );
+			&& ( ! $author || in_array( (int) $post_id, array_column( self::get_retractions( $author, $from ), 'post_id' ), true ) )
+			&& ( 'pending' !== $from || ! metadata_exists( 'post', $post_id, Registrations::get_meta_key( 'file_hash' ) ) );
 	}
 
 	/**
@@ -847,8 +848,15 @@ class Retraction {
 			);
 		}
 
+		// Withdrawn pending photos may be resubmitted, so duplicate detection must no longer find the hash.
 		if ( 'pending' === $record['from'] ) {
 			delete_post_meta( $post_id, Registrations::get_meta_key( 'file_hash' ) );
+			if ( metadata_exists( 'post', $post_id, Registrations::get_meta_key( 'file_hash' ) ) ) {
+				return new \WP_Error(
+					'bookkeeping_incomplete',
+					__( 'The photo was withdrawn, but its file hash could not be removed, so it cannot yet be resubmitted. Retry with wp photos repair-retraction <photo-id> --url=<site-url> --user=<moderator>.', 'wporg-photos' )
+				);
+			}
 		}
 		unset( self::$bookkeeping_errors[ $post_id ] );
 		return true;

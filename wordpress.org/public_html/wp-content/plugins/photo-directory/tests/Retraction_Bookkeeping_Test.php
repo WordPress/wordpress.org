@@ -7,6 +7,7 @@
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use WordPressdotorg\Photo_Directory\Media_Cleanup;
+use WordPressdotorg\Photo_Directory\Registrations;
 use WordPressdotorg\Photo_Directory\Rejection;
 use WordPressdotorg\Photo_Directory\Retraction;
 use WordPressdotorg\Photo_Directory\Tests\Helpers;
@@ -125,6 +126,36 @@ class Retraction_Bookkeeping_Test extends WP_UnitTestCase {
 		$this->assertFalse( Media_Cleanup::is_complete( $id ) );
 		$this->assertWPError( Retraction::repair_bookkeeping( $id ) );
 		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+	}
+
+	/** A pending photo whose hash survives must not be reported as resubmittable. */
+	public function test_failed_hash_removal_keeps_bookkeeping_incomplete(): void {
+		$id       = $this->photo();
+		$author   = get_user_by( 'id', (int) get_post_field( 'post_author', $id ) );
+		$hash_key = Registrations::get_meta_key( 'file_hash' );
+		$refuse   = static function ( $check, $object_id, $meta_key ) use ( $hash_key ) {
+			return $hash_key === $meta_key ? false : $check;
+		};
+		add_filter( 'delete_post_metadata', $refuse, 10, 3 );
+		try {
+			$result = Retraction::retract( $id );
+			$this->assertWPError( $result );
+			$this->assertSame( 'bookkeeping_incomplete', $result->get_error_code() );
+			$this->assertSame( 'reject', get_post_status( $id ) );
+			$this->assertTrue( metadata_exists( 'post', $id, $hash_key ) );
+			$this->assertFalse( Retraction::is_bookkeeping_complete( $id ) );
+			$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+			$this->assertFalse( Retraction::send_email( $author, [ get_post( $id ) ] ) );
+			$this->assertWPError( Retraction::repair_bookkeeping( $id ) );
+		} finally {
+			remove_filter( 'delete_post_metadata', $refuse, 10 );
+		}
+
+		$this->assertTrue( Retraction::repair_bookkeeping( $id ) );
+		$this->assertFalse( metadata_exists( 'post', $id, $hash_key ) );
+		$this->assertTrue( Retraction::is_bookkeeping_complete( $id ) );
+		$this->assertTrue( Retraction::repair_bookkeeping( $id ), 'An already-absent hash is success.' );
+		$this->assertTrue( Retraction::send_email( $author, [ get_post( $id ) ] ) );
 	}
 
 	/** A failed log keeps its quota slot until repaired, even if the original reservation has aged out. */
