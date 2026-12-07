@@ -480,6 +480,11 @@ html[data-fs-mode] .table.wporg-worklist-table > thead > tr > th {
 	vertical-align: middle;
 }
 
+html[data-fs-mode] .table.wporg-worklist-table > thead > tr > .wporg-worklist-cb {
+	padding-right: 0;
+	padding-left: 0;
+}
+
 html[data-fs-mode] .wporg-worklist-table thead .conv-cb label {
 	display: block;
 	top: 0;
