@@ -2,7 +2,7 @@
  * Adjusts FreeScout's own screens.
  */
 
-/* The white WordPress mark, dark on the light header of FreeScout's design with color modes (data-fs-mode). */
+/* The WordPress mark, dark in FreeScout's light color mode. */
 html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	filter: invert( 1 );
 }
