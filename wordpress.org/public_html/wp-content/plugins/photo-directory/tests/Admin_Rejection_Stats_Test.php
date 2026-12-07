@@ -181,4 +181,38 @@ class Admin_Rejection_Stats_Test extends WP_UnitTestCase {
 		set_current_screen( 'front' );
 		$this->assertCount( 5, $this->run_list( $args ) );
 	}
+
+	/** Searching or filtering a selected list must keep it selected, without selecting general lists. */
+	public function test_list_form_preserves_selected_rejection_list(): void {
+		$field = '<input type="hidden" name="counted_rejections" value="1" />';
+		$base  = [
+			'post_type'   => Registrations::get_post_type(),
+			'post_status' => 'reject',
+		];
+		$this->assertStringContainsString( $field, $this->list_form_fields( $base + [ 'counted_rejections' => 1 ] ) );
+		$this->assertStringNotContainsString( 'counted_rejections', $this->list_form_fields( $base ) );
+		$this->assertStringNotContainsString( 'counted_rejections', $this->list_form_fields( [ 'post_status' => 'publish' ] + $base + [ 'counted_rejections' => 1 ] ) );
+	}
+
+	/**
+	 * Renders the list form's extra fields for a main admin query.
+	 *
+	 * @param array $args Query arguments.
+	 * @return string
+	 */
+	private function list_form_fields( array $args ): string {
+		$previous = [ $GLOBALS['wp_the_query'], $GLOBALS['wp_query'] ];
+		$query    = new WP_Query();
+
+		$GLOBALS['wp_the_query'] = $query;
+		$GLOBALS['wp_query']     = $query;
+		try {
+			$query->query( $args + [ 'fields' => 'ids' ] );
+			ob_start();
+			do_action( 'restrict_manage_posts', Registrations::get_post_type(), 'top' );
+			return (string) ob_get_clean();
+		} finally {
+			[ $GLOBALS['wp_the_query'], $GLOBALS['wp_query'] ] = $previous;
+		}
+	}
 }

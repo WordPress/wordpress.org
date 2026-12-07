@@ -92,6 +92,7 @@ class Admin {
 		// Match rejection-statistic links to the exclusions used for their counts.
 		add_filter( 'query_vars', [ __CLASS__, 'add_counted_rejections_query_var' ] );
 		add_action( 'pre_get_posts', [ __CLASS__, 'filter_counted_rejections' ] );
+		add_action( 'restrict_manage_posts', [ __CLASS__, 'preserve_counted_rejections_in_list_form' ] );
 
 		// Add button to skip current photo in the queue.
 		add_action( "add_meta_boxes_{$post_type}",             [ __CLASS__, 'add_skip_queued_photo_meta_box' ], 10, 2 );
@@ -1008,14 +1009,36 @@ class Admin {
 	}
 
 	/**
+	 * Determines whether a query is an admin list selected by a rejection-statistic link.
+	 *
+	 * @param \WP_Query $query Query to check.
+	 * @return bool
+	 */
+	protected static function is_counted_rejections_query( $query ) {
+		return is_admin() && $query->is_main_query() && $query->get( 'counted_rejections' )
+			&& Registrations::get_post_type() === $query->get( 'post_type' )
+			&& Rejection::get_post_status() === $query->get( 'post_status' );
+	}
+
+	/**
+	 * Keeps a selected rejection-statistic list selected when its search or filter form is submitted.
+	 *
+	 * The list form is submitted by GET and does not otherwise carry this selector.
+	 */
+	public static function preserve_counted_rejections_in_list_form() {
+		global $wp_query;
+		if ( $wp_query instanceof \WP_Query && self::is_counted_rejections_query( $wp_query ) ) {
+			echo '<input type="hidden" name="counted_rejections" value="1" />';
+		}
+	}
+
+	/**
 	 * Applies count exclusions only to explicitly selected rejected-photo admin lists.
 	 *
 	 * @param \WP_Query $query Query being prepared.
 	 */
 	public static function filter_counted_rejections( $query ) {
-		if ( ! is_admin() || ! $query->is_main_query() || ! $query->get( 'counted_rejections' )
-			|| Registrations::get_post_type() !== $query->get( 'post_type' )
-			|| Rejection::get_post_status() !== $query->get( 'post_status' ) ) {
+		if ( ! self::is_counted_rejections_query( $query ) ) {
 			return;
 		}
 
