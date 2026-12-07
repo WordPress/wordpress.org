@@ -253,6 +253,54 @@ class CLI_Retraction_Test extends WP_UnitTestCase {
 		];
 	}
 
+	/** Incomplete bookkeeping must not hide incomplete media cleanup, which repair does not retry. */
+	public function test_bookkeeping_failure_still_reports_incomplete_cleanup(): void {
+		add_filter( 'home_url', static fn() => 'https://example.org/photos/' );
+		$contributor = self::factory()->user->create( [ 'role' => 'contributor' ] );
+		$moderator   = self::factory()->user->create( [ 'role' => 'administrator' ] );
+		get_user_by( 'id', $moderator )->add_cap( 'delete_photos' );
+		wp_set_current_user( $moderator );
+		$post_id = Helpers::create_photo( [ 'post_author' => $contributor ] );
+		$upload  = wp_upload_bits( "cli-bookkeeping-cleanup-{$post_id}.jpg", null, 'Test image' );
+		$this->assertFalse( $upload['error'] );
+		$attachment_id = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], $upload['file'], $post_id, true );
+		$this->assertNotWPError( $attachment_id );
+		reset_phpmailer_instance();
+
+		// The recovery record saves, so cleanup starts, but the quota log write fails.
+		$refuse_log = static function ( $check, $object_id, $key ) {
+			return Retraction::USER_META_PENDING_RETRACTIONS === $key ? false : $check;
+		};
+		add_filter( 'add_user_metadata', $refuse_log, 10, 3 );
+		add_filter( 'pre_delete_attachment', '__return_false' );
+		WP_CLI::$on_confirm = static function () {};
+
+		try {
+			$error = null;
+			try {
+				( new CLI() )->retract( [ (string) $contributor, (string) $post_id ], [] );
+			} catch ( RuntimeException $exception ) {
+				$error = $exception->getMessage();
+			}
+			$this->assertSame(
+				'Retracted 1 photo(s), but bookkeeping is incomplete for 1 withdrawn photo(s); those photos were omitted from the email and image cleanup is incomplete for 1 photo(s).',
+				$error
+			);
+			$warnings = implode( "\n", WP_CLI::$warnings );
+			$this->assertStringContainsString( 'repair-retraction', $warnings );
+			$this->assertStringContainsString( "wp photos cleanup-media {$post_id} --url='https://example.org/photos/' --user=<moderator>", $warnings );
+			$this->assertSame( 'reject', get_post_status( $post_id ) );
+			$this->assertIsArray( get_post_meta( $post_id, Media_Cleanup::META_KEY, true ) );
+			$this->assertNotNull( get_post( $attachment_id ) );
+			$this->assertFileExists( $upload['file'] );
+			$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
+		} finally {
+			remove_filter( 'add_user_metadata', $refuse_log, 10 );
+			remove_filter( 'pre_delete_attachment', '__return_false' );
+			wp_delete_file( $upload['file'] );
+		}
+	}
+
 	/**
 	 * Email retry commands retain the site, selected photos, and shell-quoted note.
 	 *

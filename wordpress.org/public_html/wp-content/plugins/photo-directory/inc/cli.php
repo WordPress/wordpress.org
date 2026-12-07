@@ -369,8 +369,9 @@ class CLI extends \WP_CLI_Command {
 				]
 			);
 
+			$withdrawn = ! is_wp_error( $result ) || 'bookkeeping_incomplete' === $result->get_error_code();
 			if ( is_wp_error( $result ) ) {
-				if ( 'bookkeeping_incomplete' === $result->get_error_code() ) {
+				if ( $withdrawn ) {
 					$bookkeeping_pending[] = $post->ID;
 					WP_CLI::warning( "Retraction {$post->ID}: " . $result->get_error_message() );
 				} else {
@@ -378,15 +379,17 @@ class CLI extends \WP_CLI_Command {
 				}
 			} else {
 				WP_CLI::log( "Retracted {$post->ID}." );
-				if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
-					$cleanup_pending[] = $post->ID;
-					if ( get_post_meta( $post->ID, Media_Cleanup::META_KEY, true ) ) {
-						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --url={$site_url} --user=<moderator>." );
-					} else {
-						WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. No recovery inventory was saved; manual review is required." );
-					}
-				}
 				$retracted[] = get_post( $post->ID );
+			}
+
+			// Bookkeeping repair does not delete media, so report cleanup for every withdrawn photo.
+			if ( $withdrawn && ! Media_Cleanup::is_complete( $post->ID ) ) {
+				$cleanup_pending[] = $post->ID;
+				if ( get_post_meta( $post->ID, Media_Cleanup::META_KEY, true ) ) {
+					WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. Retry with wp photos cleanup-media {$post->ID} --url={$site_url} --user=<moderator>." );
+				} else {
+					WP_CLI::warning( "Image cleanup for {$post->ID} is incomplete. No recovery inventory was saved; manual review is required." );
+				}
 			}
 		}
 
