@@ -84,6 +84,9 @@ class Retraction_Bookkeeping_Test extends WP_UnitTestCase {
 		$logs = Retraction::get_retractions( $author, $status );
 		$this->assertCount( 1, $logs );
 		$this->assertSame( $record['time'], $logs[0]['time'] );
+		// get_retractions() deduplicates by photo, so check that repeated repair did not store another row.
+		$log_key = 'publish' === $status ? Retraction::USER_META_PUBLISHED_RETRACTIONS : Retraction::USER_META_PENDING_RETRACTIONS;
+		$this->assertCount( 1, get_user_meta( $author, $log_key, false ), 'Repeated repair must not log the retraction again.' );
 		$this->assertSame( $cleanup, get_post_meta( $id, Media_Cleanup::META_KEY, true ) );
 		$this->assertEmpty( tests_retrieve_phpmailer_instance()->get_sent() );
 		$this->assertTrue( Retraction::send_email( get_user_by( 'id', $author ), [ get_post( $id ) ] ) );
