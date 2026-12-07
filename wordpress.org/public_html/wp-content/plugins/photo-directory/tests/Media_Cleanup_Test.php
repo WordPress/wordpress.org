@@ -228,14 +228,16 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 		$before = get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true );
 		$other  = self::factory()->post->create( [ 'post_type' => 'attachment' ] );
 		update_post_meta( $other, '_wp_attached_file', 'unrelated.jpg' );
-		$ran    = false;
-		$refuse = function ( $delete, $post ) use ( $attachment_id, $other, $throws, &$ran ) {
+		// run() catches all Throwables, so record observations here and assert them after it returns.
+		$observed = null;
+		$refuse   = function ( $delete, $post ) use ( $attachment_id, $other, $throws, &$observed ) {
 			if ( $post->ID !== $attachment_id ) {
 				return $delete;
 			}
-			$ran = true;
-			$this->assertSame( '', get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ) );
-			$this->assertSame( 'unrelated.jpg', get_post_meta( $other, '_wp_attached_file', true ) );
+			$observed = [
+				'target' => get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ),
+				'other'  => get_post_meta( $other, '_wp_attached_file', true ),
+			];
 			if ( $throws ) {
 				throw new RuntimeException( 'Deletion hook failed.' );
 			}
@@ -243,11 +245,20 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 		};
 		add_filter( 'pre_delete_attachment', $refuse, 10, 2 );
 		try {
-			$this->assertWPError( Media_Cleanup::run( $id ) );
+			$result = Media_Cleanup::run( $id );
 		} finally {
 			remove_filter( 'pre_delete_attachment', $refuse, 10 );
 		}
-		$this->assertTrue( $ran );
+		$this->assertWPError( $result );
+		if ( $throws ) {
+			$this->assertSame( 'cleanup_exception', $result->get_error_code() );
+			$this->assertSame( 'Deletion hook failed.', $result->get_error_message() );
+		} else {
+			$this->assertSame( 'cleanup_attachment_failed', $result->get_error_code() );
+		}
+		$this->assertNotNull( $observed, 'The deletion hook must run for the target attachment.' );
+		$this->assertSame( '', $observed['target'], 'The target attachment\'s file metadata must be hidden during deletion.' );
+		$this->assertSame( 'unrelated.jpg', $observed['other'], 'Other attachments\' file metadata must be unaffected.' );
 		$this->assertSame( $before, get_post_meta( $attachment_id, '_wp_attachment_backup_sizes', true ) );
 		foreach ( $files as $file ) {
 			$this->assertFileExists( $file );
