@@ -11,7 +11,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 .conv-sidebar-block .help-link,
 .conv-sidebar-block .help-link:hover,
 .conv-sidebar-block .help-link:focus {
-	color: #4a5561 !important;
+	color: var( --fs-text-soft, #4a5561 ) !important;
 }
 
 /* The empty Modules Directory, which core shows anyway, and the sidebar links to it and the Marketplace. */
@@ -22,10 +22,10 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	display: none;
 }
 
-/* The Modules page's cards, in columns of up to 540px, as many as fit. */
+/* The Modules page's cards, in as many columns of at least 440px as fit. */
 .row-container:has( > .module-card ) {
 	display: grid;
-	grid-template-columns: repeat( auto-fill, minmax( min( 100%, 440px ), 540px ) );
+	grid-template-columns: repeat( auto-fill, minmax( min( 100%, 440px ), 1fr ) );
 	gap: 18px;
 
 	/* The cards' own bottom margin, which the grid's gap replaces. */
@@ -66,14 +66,14 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 .wporgsite-users-filters .btn.active,
 .wporgsite-users-filters .btn.active:hover,
 .wporgsite-users-filters .btn.active:focus {
-	border-color: #d5dbe0;
-	color: #666;
+	border-color: var( --fs-border-strong, #d5dbe0 );
+	color: var( --fs-text-soft, #666 );
 }
 
 /* Bootstrap's focus border, which is its only focus indicator, for keyboard focus. */
 .wporgsite-users-filters .btn:focus-visible,
 .wporgsite-users-filters .btn.active:focus-visible {
-	border-color: #a5a9ac;
+	border-color: var( --fs-border-strong, #a5a9ac );
 }
 
 /* Bootstrap's pressed shadow, lighter. */
@@ -93,7 +93,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 
 .wporgsite-number:hover,
 .wporgsite-number:focus {
-	color: #0078d7 !important;
+	color: var( --fs-link, #0078d7 ) !important;
 }
 
 /* Keyboard keys, as a key: in the editor's placeholder, and at the right of the menu items they're for, like statuses and Merge. */
@@ -131,7 +131,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	position: absolute;
 	top: 0;
 	left: 0;
-	color: #6b7782;
+	color: var( --fs-text-muted, #6b7782 );
 	pointer-events: none;
 }
 
@@ -151,8 +151,8 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
  */
 .wporgsite-pinned-note {
 	padding: 14px 20px 16px 25px;
-	border-bottom: 1px solid #e3e8eb;
-	background-color: #fffbf1;
+	border-bottom: 1px solid var( --fs-border, #e3e8eb );
+	background-color: var( --fs-note-bg, #fffbf1 );
 	box-shadow: inset 5px 0 0 0 #ffc646;
 }
 
@@ -162,7 +162,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	align-items: baseline;
 	gap: 4px 12px;
 	margin-bottom: 8px;
-	color: #6b7782;
+	color: var( --fs-text-muted, #6b7782 );
 	font-size: 13px;
 }
 
@@ -172,8 +172,13 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	font-weight: 600;
 }
 
+.dm .wporgsite-pinned-note-title,
+.dm .wporgsite-pinned-label {
+	color: #fcd679;
+}
+
 .wporgsite-pinned-note-author {
-	color: #253540;
+	color: var( --fs-text, #253540 );
 	font-size: 16px;
 	font-weight: 700;
 }
@@ -245,6 +250,12 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		overflow: visible;
 	}
 
+	/* FreeScout's design with color modes has a wider sidebar, with its menu's icons 38px from the left. */
+	html[data-fs-mode] .sidebar-2col {
+		--wporgsite-sidebar-width: 280px;
+		--wporgsite-sidebar-collapsed: 76px;
+	}
+
 	/* On the line between the sidebar and the page, while the sidebar has the pointer, or the button the keyboard. */
 	.wporgsite-sidebar-toggle {
 		display: flex;
@@ -257,11 +268,11 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		width: 24px;
 		height: 24px;
 		padding: 0;
-		border: 1px solid #d6dde3;
+		border: 1px solid var( --fs-border, #d6dde3 );
 		border-radius: 50%;
-		background-color: #fff;
+		background-color: var( --fs-surface, #fff );
 		box-shadow: 0 1px 3px rgba( 0, 0, 0, 0.12 );
-		color: #4f5d6b;
+		color: var( --fs-icon, #4f5d6b );
 		font-size: 10px;
 		opacity: 0;
 		transition: opacity 0.15s ease, background-color 0.15s ease, color 0.15s ease;
@@ -295,23 +306,23 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	.wporgsite-sidebar-collapsed .sidebar-2col {
 		z-index: 3;
 		margin-right: calc( var( --wporgsite-sidebar-collapsed ) - var( --wporgsite-sidebar-width ) );
-		background-color: #fff;
+		background-color: var( --fs-surface, #fff );
 		clip-path: inset( 0 calc( var( --wporgsite-sidebar-width ) - var( --wporgsite-sidebar-collapsed ) ) 0 0 );
 	}
 
 	.wporgsite-sidebar-animate .sidebar-2col {
-		transition: margin-right 0.25s ease, clip-path 0.25s ease, box-shadow 0.25s ease;
+		transition: margin-right 0.25s ease, clip-path 0.15s ease, box-shadow 0.15s ease;
 	}
 
 	/* Open over the page; after a moment, so passing over it on the way elsewhere doesn't. */
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) {
 		box-shadow: 4px 0 16px rgba( 0, 0, 0, 0.12 );
 		clip-path: inset( 0 -40px 0 0 );
-		transition-delay: 0s, 0.15s, 0.15s;
+		transition-delay: 0s, 0.1s, 0.1s;
 	}
 
 	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-menu > li > a, .sidebar-buttons, .btn-sidebar ) {
-		transition: color 0.2s ease 0.15s, opacity 0.2s ease 0.15s;
+		transition: color 0.15s ease 0.1s, opacity 0.15s ease 0.1s;
 	}
 
 	/*
@@ -319,15 +330,32 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	 * as it opens: as it opens over the page, rather than as the pointer gets there.
 	 */
 	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-title, .sidebar-title > * ) {
-		transition: color 0s linear 0.15s, opacity 0s linear 0.15s;
+		transition: color 0s linear 0.1s, opacity 0s linear 0.1s;
 	}
 
 	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-title[data-wporgsite-initial]::before {
-		transition: transform 0.2s ease;
+		transition: transform 0.15s ease;
 	}
 
 	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-title[data-wporgsite-initial]::before {
-		transition-delay: 0.15s;
+		transition-delay: 0.1s;
+	}
+
+	/* The buttons and the current folder change their layout as the sidebar opens over the page, and once it's closed. */
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-menu > li.active, .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
+		transition: all 0s 0.15s allow-discrete, opacity 0.15s ease 0.1s, color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+	}
+
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-menu > li.active, .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
+		transition-delay: 0.1s, 0.1s, 0s, 0s, 0s, 0s;
+	}
+
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
+		transition: all 0s 0.15s allow-discrete;
+	}
+
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
+		transition: all 0s 0.1s allow-discrete, opacity 0.15s ease 0.1s;
 	}
 
 	/* The title's initial, on its color, centered over the icons, and over the title's text. */
@@ -369,12 +397,18 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transform: scale( 1 );
 	}
 
+	/* FreeScout's design with color modes highlights the current folder with a rounded tile: just around its icon. */
+	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active {
+		clip-path: inset( 0 calc( 100% - 44px ) 0 0 round 8px );
+	}
+
 	/* The mailbox's buttons, settings and new conversation, one above the other. */
 	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		padding: 0 8px;
+		padding-right: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
+		padding-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
 	}
 
 	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons > .btn,
@@ -395,7 +429,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		height: 36px;
 		margin-left: 0;
 		padding: 0;
-		border: 1px solid #d3dae0;
+		border: 1px solid var( --fs-border, #d3dae0 );
 	}
 
 	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons .btn .glyphicon {
@@ -409,11 +443,24 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	/* Buttons with an icon, like Open Mailbox, show only it. */
 	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .btn-sidebar {
 		max-width: 40px;
-		margin-left: 8px;
+		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
 		overflow: hidden;
 		padding-right: 12px;
 		padding-left: 12px;
 		white-space: nowrap;
+	}
+
+	/* Newer FreeScout labels these buttons next to their icons; hidden without display: none, which shows them before the sidebar opens. */
+	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
+		position: absolute;
+		opacity: 0;
+	}
+
+	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-new-conv {
+		width: 40px;
+		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
+		padding-right: 0;
+		padding-left: 0;
 	}
 }
 
@@ -435,7 +482,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	padding: 16px 16px 9px;
 	border: 0;
 	background: none;
-	color: #005a9e;
+	color: var( --fs-link, #005a9e );
 	font-size: 19px;
 	line-height: 1;
 	vertical-align: top;
@@ -444,7 +491,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 
 .wporgsite-header-pin:hover,
 .wporgsite-header-pin:focus-visible {
-	color: #0078d7;
+	color: var( --fs-link-hover, #0078d7 );
 }
 
 .wporgsite-header-pin[aria-pressed="true"] {
@@ -472,7 +519,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 }
 
 .wporgsite-header-pinned #conv-subject {
-	background-color: #fff;
+	background-color: var( --fs-surface, #fff );
 	box-shadow: 0 2px 6px rgba( 0, 0, 0, 0.08 );
 }
 
@@ -592,7 +639,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	z-index: 5;
 	height: 0;
 	overflow: hidden;
-	background-color: var( --wporgsite-navbar-background, #0078d7 );
+	background-color: var( --fs-nav-bg, var( --wporgsite-navbar-background, #0078d7 ) );
 }
 
 .wporgsite-alt-scrolled .wporgsite-sidebar-brand {
@@ -639,7 +686,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	flex: 1;
 	min-width: 0;
 	overflow: hidden;
-	color: #2a3b47;
+	color: var( --fs-text, #2a3b47 );
 	font-size: 16px;
 	font-weight: 600;
 	text-overflow: ellipsis;
@@ -690,8 +737,8 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	top: 0;
 	z-index: 2;
 	padding: 12px 15px 14px;
-	border-bottom: 1px solid #d6dde3;
-	background-color: #deecf9;
+	border-bottom: 1px solid var( --fs-border, #d6dde3 );
+	background-color: var( --fs-accent-soft, #deecf9 );
 }
 
 .wporgsite-alt-info-top {
@@ -705,14 +752,14 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	padding: 0;
 	border: 0;
 	background: none;
-	color: #2a3b47;
+	color: var( --fs-text, #2a3b47 );
 	font-size: 18px;
 	font-weight: 700;
 }
 
 .wporgsite-alt-number .glyphicon {
 	margin-left: 4px;
-	color: #4f5d6b;
+	color: var( --fs-icon, #4f5d6b );
 	font-size: 13px;
 }
 
@@ -781,8 +828,8 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 
 .wporgsite-alt-note,
 .wporgsite-alt-note:focus {
-	border-color: #ffc646;
-	background-color: #fffbf1;
+	border-color: var( --fs-note-border, #ffc646 );
+	background-color: var( --fs-note-bg, #fffbf1 );
 	color: #8a5a00;
 }
 
@@ -790,6 +837,16 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	border-color: #f7b126;
 	background-color: #fff3cd;
 	color: #6b4600;
+}
+
+.dm .wporgsite-alt-note,
+.dm .wporgsite-alt-note:focus {
+	color: #fcd679;
+}
+
+.dm .wporgsite-alt-note:hover {
+	background-color: color-mix( in srgb, #f7b126 20%, var( --fs-note-bg ) );
+	color: #fde68a;
 }
 
 .wporgsite-alt-dock:has( .conv-action-block:not( .hidden ) ) .wporgsite-alt-buttons {
@@ -807,9 +864,9 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 }
 
 .wporgsite-alt-dock .conv-reply-block .form-reply {
-	border: 1px solid #c3cbd3;
+	border: 1px solid var( --fs-border-strong, #c3cbd3 );
 	border-radius: 6px;
-	background-color: #fff;
+	background-color: var( --fs-surface, #fff );
 	box-shadow: 0 4px 16px rgba( 0, 0, 0, 0.18 );
 }
 
@@ -825,7 +882,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 }
 
 .wporgsite-alt-dock .conv-reply-block:not( .conv-note-block ) .form-reply:has( .conv-recipient:not( .hidden ) ) .note-editor.note-frame {
-	border-top: 1px solid #e3e8eb;
+	border-top: 1px solid var( --fs-border, #e3e8eb );
 	border-radius: 0 0 6px 6px;
 }
 
@@ -890,7 +947,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 
 /* The pinned note is at the bottom, by the newest threads, and its link goes up, to the note. */
 .wporgsite-alt-layout .wporgsite-pinned-note {
-	border-top: 1px solid #e3e8eb;
+	border-top: 1px solid var( --fs-border, #e3e8eb );
 	border-bottom: 0;
 }
 

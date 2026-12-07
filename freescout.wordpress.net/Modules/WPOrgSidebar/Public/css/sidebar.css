@@ -24,7 +24,7 @@
 .wporg-sidebar-meta,
 .wporg-sidebar-item-meta,
 .wporg-sidebar-empty {
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 }
 
 .wporg-sidebar-meta,
@@ -34,18 +34,18 @@
 
 .wporg-sidebar-heading {
 	margin: 0 0 4px;
-	color: #2a3b47;
+	color: var( --fs-text, #2a3b47 );
 	font-size: 12px;
 	font-weight: 700;
 	letter-spacing: 0.04em;
 	text-transform: uppercase;
 }
 
-/* Sets each section, like plugins and themes, apart from the one before. */
+/* Sets each section, like plugins and themes, apart from the one before, a shade stronger than the lines between items. */
 .wporg-sidebar-panel > .wporg-sidebar-heading:not(:first-child) {
 	margin-top: 12px;
 	padding-top: 12px;
-	border-top: 1px solid #d6dde3;
+	border-top: 1px solid var( --fs-border-strong, #d6dde3 );
 }
 
 .wporg-sidebar-heading a {
@@ -56,7 +56,7 @@
 	margin-left: 2px;
 	padding: 0 6px;
 	border-radius: 9px;
-	background-color: #e3e8eb;
+	background-color: var( --fs-hover, #e3e8eb );
 	font-size: 11px;
 	letter-spacing: 0;
 }
@@ -74,7 +74,7 @@
 
 .wporg-sidebar-item {
 	padding: 6px 0;
-	border-top: 1px solid #e3e8eb;
+	border-top: 1px solid var( --fs-border, #e3e8eb );
 }
 
 .wporg-sidebar-item:first-child {
@@ -104,12 +104,21 @@
 	color: #634200;
 }
 
+/* Dark mode has no status text colors, so these use lighter shades of the same hues. */
+.dm .wporg-sidebar-item.is-warning :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #f0c33c;
+}
+
 .wporg-sidebar-item.is-error :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
 	color: #8c1616;
 }
 
+.dm .wporg-sidebar-item.is-error :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #ffabaf;
+}
+
 .wporg-sidebar-item.is-muted :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 }
 
 .wporg-sidebar-item.is-muted .wporg-sidebar-item-title {
@@ -135,7 +144,7 @@
 	flex: none;
 	align-items: center;
 	gap: 6px;
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-size: 12px;
 }
 
@@ -145,12 +154,12 @@
 }
 
 .wporg-sidebar-item-actions a {
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 }
 
 .wporg-sidebar-item-actions a:hover,
 .wporg-sidebar-item-actions a:focus {
-	color: #0078d7;
+	color: var( --fs-link, #0078d7 );
 	text-decoration: none;
 }
 
@@ -173,8 +182,8 @@
 	display: inline-block;
 	padding: 0 7px;
 	border-radius: 9px;
-	background-color: #eef1f4;
-	color: #3e4a55;
+	background-color: var( --fs-hover, #eef1f4 );
+	color: var( --fs-text-soft, #3e4a55 );
 	font-size: 11px;
 	font-weight: 600;
 	line-height: 18px;
@@ -183,8 +192,13 @@
 }
 
 .wporg-sidebar-badge.is-success {
-	background-color: #e1f4e5;
+	background-color: var( --fs-success-soft, #e1f4e5 );
 	color: #175a28;
+}
+
+/* The new light design's --fs-success falls short of 7:1 on the tint, so only dark mode uses it for text. */
+.dm .wporg-sidebar-badge.is-success {
+	color: var( --fs-success );
 }
 
 .wporg-sidebar-badge.is-warning {
@@ -192,9 +206,19 @@
 	color: #634200;
 }
 
+.dm .wporg-sidebar-badge.is-warning {
+	background-color: color-mix( in srgb, #dba617 20%, transparent );
+	color: #f0c33c;
+}
+
 .wporg-sidebar-badge.is-error {
 	background-color: #fce4e4;
 	color: #8c1616;
+}
+
+.dm .wporg-sidebar-badge.is-error {
+	background-color: color-mix( in srgb, #d63638 20%, transparent );
+	color: #ffabaf;
 }
 
 /*
