@@ -38,7 +38,7 @@ class Plugin {
 	 * Initializes the plugin.
 	 */
 	public function plugins_loaded() {
-		if ( file_exists( WPORGPATH . 'wp-content/plugins/plugin-directory/class-template.php' ) ) {
+		if ( defined( 'WPORGPATH' ) && file_exists( WPORGPATH . 'wp-content/plugins/plugin-directory/class-template.php' ) ) {
 			include_once WPORGPATH . 'wp-content/plugins/plugin-directory/class-template.php';
 		}
 
@@ -66,6 +66,38 @@ class Plugin {
 	 */
 	public function set_locale_glossary_path_prefix() {
 		return '/locale';
+	}
+
+	/**
+	 * Builds the locale regex patterns for removing Core routes and registering custom routes.
+	 *
+	 * @return array{core: string, safe: string} Regex patterns for Core route keys and safe custom routes.
+	 */
+	private function get_locale_patterns() {
+		$slugs = array_map(
+			static function ( $locale ) {
+				return (string) $locale->slug;
+			},
+			GP_Locales::locales()
+		);
+
+		$core_pattern = '(' . implode( '|', $slugs ) . ')';
+
+		$safe_slugs = array_values( preg_grep( '/^[a-z0-9_-]+$/i', $slugs ) );
+
+		usort(
+			$safe_slugs,
+			static function ( $a, $b ) {
+				return strlen( $b ) <=> strlen( $a );
+			}
+		);
+
+		$safe_pattern = empty( $safe_slugs ) ? '(?!)' : '(' . implode( '|', $safe_slugs ) . ')';
+
+		return [
+			'core' => $core_pattern,
+			'safe' => $safe_pattern,
+		];
 	}
 
 	/**
@@ -109,69 +141,71 @@ class Plugin {
 	 */
 	public function register_routes() {
 		$request_uri = GP::$router->request_uri();
-		$path = '(.+?)';
-		$dir = '([^_/][^/]*)';
-		$project = '([^/]*)/?';
+		$path        = '(.+?)';
+		$dir         = '([^_/][^/]*)';
+		$project     = '([^/]+)';
+		$sets        = '(default|formal|informal|ao90|valencia|latin)';
 
-		$locale = '(' . implode( '|', array_map( function( $locale ) { return $locale->slug; }, GP_Locales::locales() ) ) . ')';
-		$sets   = '(default|formal|informal|ao90|valencia|latin)';
+		$locale_patterns = $this->get_locale_patterns();
+		$core_locale     = $locale_patterns['core'];
+		$locale          = $locale_patterns['safe'];
 
 		if ( gp_startswith( $request_uri, '/' . GP::$router->api_prefix . '/' ) ) { // API requests.
 			// Delete default routes.
 			GP::$router->remove( '/languages' );
-			GP::$router->remove( "/languages/$locale" );
+			GP::$router->remove( "/languages/$core_locale" );
 			GP::$router->remove( '/profile' );
 		} else {
 			// Delete default routes.
-			GP::$router->remove( "/languages/$locale" );
-			GP::$router->remove( "/languages/$locale/$path" );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary" );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary", 'post' );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary/-new", 'post' );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary/-delete", 'post' );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary/-export" );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary/-import" );
-			GP::$router->remove( "(/languages)/$locale/$dir/glossary/-import", 'post' );
+			GP::$router->remove( "/languages/$core_locale" );
+			GP::$router->remove( "/languages/$core_locale/$path" );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary" );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary", 'post' );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary/-new", 'post' );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary/-delete", 'post' );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary/-export" );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary/-import" );
+			GP::$router->remove( "(/languages)/$core_locale/$dir/glossary/-import", 'post' );
 
 			GP::$router->remove( '/profile' );
 			GP::$router->remove( "/profile/$path" );
 
 			// Redirect routes.
-			GP::$router->prepend( '/languages', array( __NAMESPACE__ . '\Routes\Redirector', 'redirect_languages' ) );
-			GP::$router->prepend( "/languages/$path", array( __NAMESPACE__ . '\Routes\Redirector', 'redirect_languages' ) );
-			GP::$router->prepend( '/projects/wp-plugins/?', array( __NAMESPACE__ . '\Routes\Redirector', 'redirect_index' ) );
-			GP::$router->prepend( '/projects/wp-themes/?', array( __NAMESPACE__ . '\Routes\Redirector', 'redirect_index' ) );
-			GP::$router->prepend( "/projects/wp/$path/$locale/$dir/glossary", array( __NAMESPACE__ . '\Routes\Redirector', 'redirect_old_glossary' ) );
+			GP::$router->prepend( '/languages', [ __NAMESPACE__ . '\Routes\Redirector', 'redirect_languages' ] );
+			GP::$router->prepend( "/languages/$path", [ __NAMESPACE__ . '\Routes\Redirector', 'redirect_languages' ] );
+			GP::$router->prepend( '/projects/wp-plugins/?', [ __NAMESPACE__ . '\Routes\Redirector', 'redirect_index' ] );
+			GP::$router->prepend( '/projects/wp-themes/?', [ __NAMESPACE__ . '\Routes\Redirector', 'redirect_index' ] );
+			GP::$router->prepend( "/projects/wp/$path/$locale/$dir/glossary", [ __NAMESPACE__ . '\Routes\Redirector', 'redirect_old_glossary' ] );
 
 			// Register custom routes.
-			GP::$router->prepend( '/', array( __NAMESPACE__ . '\Routes\Index', 'get_locales' ) );
-			GP::$router->prepend( "/locale/$locale", array( __NAMESPACE__ . '\Routes\Locale', 'get_locale_projects' ) );
-			GP::$router->prepend( "/locale/$locale/$sets", array( __NAMESPACE__ . '\Routes\Locale', 'get_locale_projects' ) );
-			GP::$router->prepend( "/locale/$locale/$sets/$path", array( __NAMESPACE__ . '\Routes\Locale', 'get_locale_projects' ) );
-			GP::$router->prepend( "/locale/$locale/$sets/$path/$path", array( __NAMESPACE__ . '\Routes\Locale', 'get_locale_project' ) );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary", array( 'GP_Route_Glossary_Entry', 'glossary_entries_get' ) );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary", array( 'GP_Route_Glossary_Entry', 'glossary_entries_post' ), 'post' );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-new", array( 'GP_Route_Glossary_Entry', 'glossary_entry_add_post' ), 'post' );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-delete", array( 'GP_Route_Glossary_Entry', 'glossary_entry_delete_post' ), 'post' );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-export", array( 'GP_Route_Glossary_Entry', 'export_glossary_entries_get' ) );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-import", array( 'GP_Route_Glossary_Entry', 'import_glossary_entries_get' ) );
-			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-import", array( 'GP_Route_Glossary_Entry', 'import_glossary_entries_post' ), 'post' );
-			GP::$router->prepend( "/locale/$locale/$sets/stats(?:/(plugins|themes))?", array( __NAMESPACE__ . '\Routes\Stats', 'get_stats_plugin_theme_overview' ) );
-			GP::$router->prepend( '/stats', array( __NAMESPACE__ . '\Routes\Stats', 'get_stats_overview' ) );
-			GP::$router->prepend( '/consistency', array( __NAMESPACE__ . '\Routes\Consistency', 'get_search_form' ) );
+			GP::$router->prepend( '/', [ __NAMESPACE__ . '\Routes\Index', 'get_locales' ] );
+			GP::$router->prepend( "/locale/$locale", [ __NAMESPACE__ . '\Routes\Locale', 'get_locale_projects' ] );
+			GP::$router->prepend( "/locale/$locale/$sets", [ __NAMESPACE__ . '\Routes\Locale', 'get_locale_projects' ] );
+			GP::$router->prepend( "/locale/$locale/$sets/$path", [ __NAMESPACE__ . '\Routes\Locale', 'get_locale_projects' ] );
+			GP::$router->prepend( "/locale/$locale/$sets/$path/$path", [ __NAMESPACE__ . '\Routes\Locale', 'get_locale_project' ] );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary", [ 'GP_Route_Glossary_Entry', 'glossary_entries_get' ] );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary", [ 'GP_Route_Glossary_Entry', 'glossary_entries_post' ], 'post' );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-new", [ 'GP_Route_Glossary_Entry', 'glossary_entry_add_post' ], 'post' );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-delete", [ 'GP_Route_Glossary_Entry', 'glossary_entry_delete_post' ], 'post' );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-export", [ 'GP_Route_Glossary_Entry', 'export_glossary_entries_get' ] );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-import", [ 'GP_Route_Glossary_Entry', 'import_glossary_entries_get' ] );
+			GP::$router->prepend( "(/locale)/$locale/$sets/glossary/-import", [ 'GP_Route_Glossary_Entry', 'import_glossary_entries_post' ], 'post' );
+			GP::$router->prepend( "/locale/$locale/$sets/stats(?:/(plugins|themes))?", [ __NAMESPACE__ . '\Routes\Stats', 'get_stats_plugin_theme_overview' ] );
+			GP::$router->prepend( '/stats', [ __NAMESPACE__ . '\Routes\Stats', 'get_stats_overview' ] );
+			GP::$router->prepend( '/consistency', [ __NAMESPACE__ . '\Routes\Consistency', 'get_search_form' ] );
 
 			// Project routes.
-			GP::$router->prepend( "/projects/wp-plugins/$project", array( __NAMESPACE__ . '\Routes\WP_Plugins', 'get_plugin_projects' ) );
-			GP::$router->prepend( "/projects/wp-plugins/$project/contributors", array( __NAMESPACE__ . '\Routes\WP_Plugins', 'get_plugin_contributors' ) );
-			GP::$router->prepend( "/projects/wp-plugins/$project/language-packs", array( __NAMESPACE__ . '\Routes\WP_Plugins', 'get_plugin_language_packs' ) );
-			GP::$router->prepend( "/projects/wp-themes/$project", array( __NAMESPACE__ . '\Routes\WP_Themes', 'get_theme_projects' ) );
-			GP::$router->prepend( "/projects/wp-themes/$project/contributors", array( __NAMESPACE__ . '\Routes\WP_Themes', 'get_theme_contributors' ) );
-			GP::$router->prepend( "/projects/wp-themes/$project/language-packs", array( __NAMESPACE__ . '\Routes\WP_Themes', 'get_theme_language_packs' ) );
+			GP::$router->prepend( "/projects/wp-plugins/$project/?", [ __NAMESPACE__ . '\Routes\WP_Plugins', 'get_plugin_projects' ] );
+			GP::$router->prepend( "/projects/wp-plugins/$project/contributors/?", [ __NAMESPACE__ . '\Routes\WP_Plugins', 'get_plugin_contributors' ] );
+			GP::$router->prepend( "/projects/wp-plugins/$project/language-packs/?", [ __NAMESPACE__ . '\Routes\WP_Plugins', 'get_plugin_language_packs' ] );
+			GP::$router->prepend( "/projects/wp-themes/$project/?", [ __NAMESPACE__ . '\Routes\WP_Themes', 'get_theme_projects' ] );
+			GP::$router->prepend( "/projects/wp-themes/$project/contributors/?", [ __NAMESPACE__ . '\Routes\WP_Themes', 'get_theme_contributors' ] );
+			GP::$router->prepend( "/projects/wp-themes/$project/language-packs/?", [ __NAMESPACE__ . '\Routes\WP_Themes', 'get_theme_language_packs' ] );
 
-			// Add Robots.txt support
+			// Add Robots.txt support.
 			GP::$router->prepend( '/robots\.txt', 'do_robots' );
 
-			if ( defined( 'TRANSLATE_MAINTENANCE_ACTIVE' ) ) {
+			if ( defined( 'TRANSLATE_MAINTENANCE_ACTIVE' ) && TRANSLATE_MAINTENANCE_ACTIVE ) {
 				GP::$router->prepend( '.*', array( __NAMESPACE__ . '\Routes\Maintenance', 'show_maintenance_message' ) );
 			}
 		}
