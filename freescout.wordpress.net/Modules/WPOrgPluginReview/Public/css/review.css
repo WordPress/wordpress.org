@@ -168,8 +168,12 @@
 
 /* Where an issue the panel jumped to starts, for a moment. */
 .wporg-review-highlight {
-	background-color: var( --fs-note-bg, #fff6bf );
+	background-color: #fff6bf;
 	transition: background-color 0.6s ease;
+}
+
+.dm .wporg-review-highlight {
+	background-color: color-mix( in srgb, #f7b126 22%, var( --fs-surface ) );
 }
 
 .wporg-review-action {
@@ -353,9 +357,8 @@
 
 /* Above core's dark header border, which is twice as thick. */
 .table.wporg-worklist-table > thead > tr > th {
-	padding: 7px 14px 6px;
+	padding: 4px 14px 1px;
 	border-bottom: 1px solid var( --fs-border, #e3e8eb );
-	vertical-align: middle;
 	color: var( --fs-text, #2a3b47 );
 	white-space: nowrap;
 }
@@ -408,7 +411,7 @@
 .wporg-worklist-status {
 	padding: 0 6px;
 	border-radius: 9px;
-	background-color: var( --fs-hover, #eef1f4 );
+	background-color: var( --fs-border, #eef1f4 );
 	color: var( --fs-text-soft, #3e4a55 );
 	font-size: 11px;
 	font-weight: 600;
@@ -424,11 +427,19 @@
 }
 
 .wporg-worklist-table tr.is-to-open td {
-	background-color: var( --fs-note-bg, #fff6bf );
+	background-color: #fff6bf;
 }
 
 .wporg-worklist-table tr.is-to-open td:first-child {
-	box-shadow: inset 4px 0 0 var( --fs-note-border, #b38a00 );
+	box-shadow: inset 4px 0 0 #b38a00;
+}
+
+.dm .wporg-worklist-table tr.is-to-open td {
+	background-color: color-mix( in srgb, #f7b126 16%, var( --fs-surface ) );
+}
+
+.dm .wporg-worklist-table tr.is-to-open td:first-child {
+	box-shadow: inset 4px 0 0 #f0c33c;
 }
 
 .wporg-worklist-open-order {
@@ -463,8 +474,13 @@
 	left: 10px;
 }
 
-/* As tall as the box it draws, so the header centers it. */
-.wporg-worklist-table thead .conv-cb label {
+/* FreeScout's design with color modes has larger checkboxes: a taller header, centering them. */
+html[data-fs-mode] .table.wporg-worklist-table > thead > tr > th {
+	padding: 7px 14px 6px;
+	vertical-align: middle;
+}
+
+html[data-fs-mode] .wporg-worklist-table thead .conv-cb label {
 	display: block;
 	top: 0;
 	height: 20px;

@@ -342,12 +342,20 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	}
 
 	/* The buttons and the current folder change their layout as the sidebar opens over the page, and once it's closed. */
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-menu > li.active, .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
 		transition: all 0s 0.15s allow-discrete, opacity 0.15s ease 0.1s, color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 	}
 
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-menu > li.active, .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
 		transition-delay: 0.1s, 0.1s, 0s, 0s, 0s, 0s;
+	}
+
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-menu > li.active, .sidebar-menu > li.active > a ) {
+		transition: all 0s 0.15s allow-discrete, color 0.15s ease 0.1s;
+	}
+
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-menu > li.active, .sidebar-menu > li.active > a ) {
+		transition-delay: 0.1s;
 	}
 
 	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
@@ -397,8 +405,19 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transform: scale( 1 );
 	}
 
-	/* FreeScout's design with color modes highlights the current folder with a rounded tile: just around its icon. */
+	/*
+	 * FreeScout's design with color modes highlights the current folder with a rounded tile: just around its icon. On
+	 * its link, as clipping the folder would clip a divider below it too.
+	 */
 	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active {
+		background-color: transparent;
+	}
+
+	html[data-fs-mode]:not( .dm ).wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active > a {
+		background-color: var( --fs-accent-soft );
+	}
+
+	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active > a {
 		clip-path: inset( 0 calc( 100% - 44px ) 0 0 round 8px );
 	}
 
@@ -495,7 +514,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 }
 
 .wporgsite-header-pin[aria-pressed="true"] {
-	box-shadow: inset 0 -3px 0 #005a9e;
+	box-shadow: inset 0 -3px 0 var( --fs-link, #005a9e );
 }
 
 /* Core's overflow: hidden would be what the header sticks to, which never scrolls; clip clips the same without that. */
@@ -679,7 +698,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	top: 0;
 	z-index: 11;
 	padding: 0 9px 0 20px;
-	box-shadow: 0 1px 0 #d6dde3;
+	box-shadow: 0 1px 0 var( --fs-border, #d6dde3 );
 }
 
 .wporgsite-alt-subject {
