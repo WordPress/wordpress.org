@@ -66,6 +66,7 @@ abstract class WP_Credits {
 		'6.9' => '2025-03-25 00:00:00',
 		'7.0' => '2025-11-12 00:00:00',
 		'7.1' => '2026-03-27 00:00:00',
+		'7.2' => '2026-08-10 00:00:00',
 	);
 
 	final public static function factory( $version, $gp_locale ) {
