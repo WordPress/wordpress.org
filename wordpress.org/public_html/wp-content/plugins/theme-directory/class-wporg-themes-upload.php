@@ -749,8 +749,6 @@ class WPORG_Themes_Upload {
 		if (
 			// Reserved slugs include twenty* and other terms
 			$this->has_reserved_slug() &&
-			// ...so limit to twenty* only
-			str_starts_with( $this->theme_slug, 'twenty' ) &&
 			// The current user is a Core Committer. [ 'user_login' => 'Trac Title', ... ]
 			! empty( $GLOBALS['committers'][ $this->author->user_login ] ) &&
 			(
@@ -1484,11 +1482,14 @@ class WPORG_Themes_Upload {
 			'twentyten', 'twentyeleven', 'twentytwelve','twentythirteen', 'twentyfourteen', 'twentyfifteen',
 			'twentysixteen', 'twentyseventeen','twentyeighteen', 'twentynineteen', 'twentytwenty',
 			'twentytwentyone', 'twentytwentytwo', 'twentytwentythree', 'twentytwentyfour', 'twentytwentyfive',
-			'twentytwentysix', 'twentytwentyseven', 'twentytwentyeight', 'twentytwentynine', 'twentythirty',
+			'twentytwentysix',
 
 			// Theme Showcase URL parameters.
 			'browse', 'tag', 'search', 'filter', 'upload', 'commercial',
 			'featured', 'popular', 'new', 'updated',
+
+			// other official themes
+			'ipsum',
 		);
 
 		// If it's not a reserved slug, they can have it.
