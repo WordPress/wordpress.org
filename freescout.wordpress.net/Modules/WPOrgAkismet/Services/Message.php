@@ -37,6 +37,8 @@ final class Message {
 		$fields = array(
 			'blog'                 => (string) config( 'app.url' ),
 			'blog_charset'         => 'UTF-8',
+			// The language Akismet expects messages in, as WordPress sends its locale.
+			'blog_lang'            => (string) config( 'app.locale' ),
 			'user_ip'              => $ip,
 			'comment_type'         => 'contact-form',
 			'comment_author'       => $sender ? (string) $sender->getFullName() : '',
@@ -48,6 +50,33 @@ final class Message {
 
 		if ( $thread->created_at ) {
 			$fields['comment_date_gmt'] = gmdate( 'c', $thread->created_at->getTimestamp() );
+		}
+
+		return $fields + self::header_fields( (string) $thread->headers );
+	}
+
+	/**
+	 * Passes on the email headers that tell mass mailings and their senders apart, as the headers of a form submission.
+	 *
+	 * Akismet reads HTTP_ fields as the headers of the sender's request, and user_agent as their software. For each
+	 * header, the topmost one is sent: the newest, so the ARC-Authentication-Results that WordPress.org's servers wrote.
+	 *
+	 * @param string $headers Raw email headers.
+	 * @return array Fields.
+	 */
+	private static function header_fields( string $headers ): array {
+		$headers = (string) preg_replace( '/\r?\n[ \t]+/', ' ', $headers );
+		$fields  = array();
+
+		foreach ( array( 'User-Agent', 'X-Mailer', 'Reply-To', 'List-Unsubscribe', 'Message-ID', 'ARC-Authentication-Results' ) as $name ) {
+			if ( ! preg_match( '/^' . preg_quote( $name, '/' ) . ':[ \t]*(.*?)\s*$/mi', $headers, $match ) || '' === $match[1] ) {
+				continue;
+			}
+
+			$key = in_array( $name, array( 'User-Agent', 'X-Mailer' ), true ) ? 'user_agent' : 'HTTP_' . strtoupper( str_replace( '-', '_', $name ) );
+
+			// A User-Agent header wins over X-Mailer.
+			$fields += array( $key => $match[1] );
 		}
 
 		return $fields;

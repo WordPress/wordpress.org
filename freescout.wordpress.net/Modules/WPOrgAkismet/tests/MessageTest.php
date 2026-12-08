@@ -190,6 +190,35 @@ final class MessageTest extends TestCase {
 		$this->assertSame( 'My theme', $fields['contact_form_subject'] );
 		$this->assertSame( '2026-10-01T10:00:00+00:00', $fields['comment_date_gmt'] );
 		$this->assertSame( (string) config( 'app.url' ), $fields['blog'] );
+		$this->assertSame( (string) config( 'app.locale' ), $fields['blog_lang'] );
+	}
+
+	/**
+	 * Akismet gets the headers that tell mass mailings apart, as WordPress.org's servers last saw them.
+	 *
+	 * @return void
+	 */
+	public function test_header_fields(): void {
+		$conversation    = $this->create_conversation( $this->create_mailbox( 'Themes' ), $this->create_sender( 'jane@example.org' ) );
+		$thread          = $this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Hi', null, '2026-10-01 10:00:00' );
+		$thread->headers = "ARC-Authentication-Results: i=2; smtp1.dca.wordpress.org;\r\n\tdkim=pass header.d=example.org; spf=pass\r\n"
+			. "Received: from example.org (example.org [93.184.216.34]) by smtp1.dca.wordpress.org\r\n"
+			. "ARC-Authentication-Results: i=1; mx.example.org; spf=fail\r\n"
+			. "X-Mailer: Mass Mailer 2.0\r\n"
+			. "List-Unsubscribe: <https://example.org/unsubscribe>\r\n"
+			. "Message-ID: <abc@example.org>\r\n";
+
+		$fields = Message::fields( $thread, 'Hi' );
+
+		$this->assertSame( 'i=2; smtp1.dca.wordpress.org; dkim=pass header.d=example.org; spf=pass', $fields['HTTP_ARC_AUTHENTICATION_RESULTS'] );
+		$this->assertSame( 'Mass Mailer 2.0', $fields['user_agent'] );
+		$this->assertSame( '<https://example.org/unsubscribe>', $fields['HTTP_LIST_UNSUBSCRIBE'] );
+		$this->assertSame( '<abc@example.org>', $fields['HTTP_MESSAGE_ID'] );
+		$this->assertArrayNotHasKey( 'HTTP_REPLY_TO', $fields );
+
+		$thread->headers = "User-Agent: Thunderbird 140.0\r\n" . $thread->headers;
+
+		$this->assertSame( 'Thunderbird 140.0', Message::fields( $thread, 'Hi' )['user_agent'] );
 	}
 
 	/**

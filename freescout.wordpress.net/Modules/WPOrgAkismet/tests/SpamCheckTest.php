@@ -89,11 +89,12 @@ final class SpamCheckTest extends TestCase {
 	 * @return void
 	 */
 	public function test_spam_is_marked(): void {
-		$this->answers->append( new Response( 200, array(), 'true' ) );
+		$this->answers->append( new Response( 200, array( 'X-akismet-guid' => '5d41402abc4b2a76b9719d911017c592' ), 'true' ) );
 
 		$conversation = $this->filter();
 
 		$this->assertTrue( $conversation->isSpam() );
+		$this->assertSame( '5d41402abc4b2a76b9719d911017c592', $conversation->getMeta( WPOrgAkismetServiceProvider::META )['guid'] );
 		$this->assertSame( Folder::TYPE_SPAM, (int) Folder::find( $conversation->folder_id )->type );
 		$this->assertSame( $this->conversation->subject, $conversation->getMeta( WPOrgAkismetServiceProvider::META )['subject'] );
 		$this->assertSame( 'Jane Sender', $conversation->getMeta( WPOrgAkismetServiceProvider::META )['author'] );
