@@ -37,7 +37,8 @@ final class Message {
 		$fields = array(
 			'blog'                 => (string) config( 'app.url' ),
 			'blog_charset'         => 'UTF-8',
-			'blog_lang'            => (string) config( 'app.locale' ),
+			// Notifications switch the app's locale to each agent's language.
+			'blog_lang'            => (string) \Helper::getRealAppLocale(),
 			'user_ip'              => $ip,
 			'comment_type'         => 'contact-form',
 			'comment_author'       => $sender ? (string) $sender->getFullName() : '',
@@ -58,7 +59,8 @@ final class Message {
 	 * Passes on the email headers that tell mass mailings and their senders apart, as the headers of a form submission.
 	 *
 	 * Akismet reads HTTP_ fields as the headers of the sender's request, and user_agent as their software. For each
-	 * header, the topmost one is sent: the newest, so the ARC-Authentication-Results that WordPress.org's servers wrote.
+	 * header, the topmost one is sent: the newest. ARC-Authentication-Results is only sent when WordPress.org's servers
+	 * wrote it, since senders can write their own.
 	 *
 	 * @param string $headers Raw email headers.
 	 * @return array Fields.
@@ -69,6 +71,10 @@ final class Message {
 
 		foreach ( array( 'User-Agent', 'X-Mailer', 'Reply-To', 'List-Unsubscribe', 'Message-ID', 'ARC-Authentication-Results' ) as $name ) {
 			if ( ! preg_match( '/^' . preg_quote( $name, '/' ) . ':[ \t]*(.*?)\s*$/mi', $headers, $match ) || '' === $match[1] ) {
+				continue;
+			}
+
+			if ( 'ARC-Authentication-Results' === $name && ! ( preg_match( '/^i=\d+;\s*([^\s;]+)/i', $match[1], $server ) && self::is_relay( strtolower( $server[1] ) ) ) ) {
 				continue;
 			}
 

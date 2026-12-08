@@ -180,6 +180,9 @@ final class MessageTest extends TestCase {
 		// FreeScout makes whoever replied last the conversation's sender.
 		$conversation->customer_email = 'cc@example.org';
 
+		// Notifications leave the app in the last agent's language.
+		app()->setLocale( 'de' );
+
 		$fields = Message::fields( $thread, 'My theme' );
 
 		$this->assertSame( '93.184.216.34', $fields['user_ip'] );
@@ -190,7 +193,7 @@ final class MessageTest extends TestCase {
 		$this->assertSame( 'My theme', $fields['contact_form_subject'] );
 		$this->assertSame( '2026-10-01T10:00:00+00:00', $fields['comment_date_gmt'] );
 		$this->assertSame( (string) config( 'app.url' ), $fields['blog'] );
-		$this->assertSame( (string) config( 'app.locale' ), $fields['blog_lang'] );
+		$this->assertSame( 'en', $fields['blog_lang'] );
 	}
 
 	/**
@@ -219,6 +222,11 @@ final class MessageTest extends TestCase {
 		$thread->headers = "User-Agent: Thunderbird 140.0\r\n" . $thread->headers;
 
 		$this->assertSame( 'Thunderbird 140.0', Message::fields( $thread, 'Hi' )['user_agent'] );
+
+		// A sender's own results, on top when WordPress.org's servers added none, aren't passed on as theirs.
+		$thread->headers = "ARC-Authentication-Results: i=3; mx.example.org; dkim=pass; spf=pass\r\n" . $thread->headers;
+
+		$this->assertArrayNotHasKey( 'HTTP_ARC_AUTHENTICATION_RESULTS', Message::fields( $thread, 'Hi' ) );
 	}
 
 	/**

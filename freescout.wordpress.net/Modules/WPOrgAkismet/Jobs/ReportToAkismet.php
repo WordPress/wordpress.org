@@ -101,6 +101,10 @@ final class ReportToAkismet implements ShouldQueue {
 			$fields['comment_author'] = (string) $result['author'];
 		}
 
+		if ( ! empty( $result['guid'] ) ) {
+			$fields['guid'] = (string) $result['guid'];
+		}
+
 		try {
 			app( Akismet::class )->submit( $this->verdict, $fields );
 		} catch ( \Throwable $e ) {
