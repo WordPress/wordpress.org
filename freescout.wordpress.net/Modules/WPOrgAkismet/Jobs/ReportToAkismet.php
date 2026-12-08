@@ -101,9 +101,8 @@ final class ReportToAkismet implements ShouldQueue {
 			$fields['comment_author'] = (string) $result['author'];
 		}
 
-		if ( ! empty( $result['guid'] ) ) {
-			$fields['guid'] = (string) $result['guid'];
-		}
+		// Ties the report to the check, as Akismet's own clients do.
+		$fields['comment_check_response'] = Akismet::SPAM === $result['verdict'] ? 'true' : 'false';
 
 		try {
 			app( Akismet::class )->submit( $this->verdict, $fields );
