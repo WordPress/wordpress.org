@@ -412,6 +412,7 @@ final class SpamCheckTest extends TestCase {
 				'verdict' => Akismet::HAM,
 				'subject' => 'My theme',
 				'author'  => 'Jane Sender',
+				'guid'    => '5d41402abc4b2a76b9719d911017c592',
 			)
 		);
 		$this->thread->created_by_customer->first_name = 'Edited';
@@ -425,6 +426,7 @@ final class SpamCheckTest extends TestCase {
 		$this->assertSame( 'My theme', $sent['contact_form_subject'] );
 		$this->assertSame( 'Jane Sender', $sent['comment_author'] );
 		$this->assertSame( 'false', $sent['comment_check_response'] );
+		$this->assertSame( '5d41402abc4b2a76b9719d911017c592', $sent['guid'] );
 	}
 
 	/**
