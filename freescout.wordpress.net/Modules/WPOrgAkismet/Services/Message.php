@@ -37,7 +37,6 @@ final class Message {
 		$fields = array(
 			'blog'                 => (string) config( 'app.url' ),
 			'blog_charset'         => 'UTF-8',
-			// The language Akismet expects messages in, as WordPress sends its locale.
 			'blog_lang'            => (string) config( 'app.locale' ),
 			'user_ip'              => $ip,
 			'comment_type'         => 'contact-form',
