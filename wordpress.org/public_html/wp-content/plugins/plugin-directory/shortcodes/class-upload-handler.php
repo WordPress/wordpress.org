@@ -3,14 +3,19 @@ namespace WordPressdotorg\Plugin_Directory\Shortcodes;
 
 use WP_Error;
 use WordPressdotorg\Plugin_Directory\CLI\Import;
+use WordPressdotorg\Plugin_Directory\Jobs\Plugin_Scan;
 use WordPressdotorg\Plugin_Directory\Readme\Parser;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\Readme\Validator as Readme_Validator;
 use WordPressdotorg\Plugin_Directory\Tools;
 use WordPressdotorg\Plugin_Directory\Tools\Filesystem;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk;
+use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
 use WordPressdotorg\Plugin_Directory\Trademarks;
+use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\Admin\Tools\Upload_Token;
-use WordPressdotorg\Plugin_Directory\Clients\HelpScout;
+use WordPressdotorg\Plugin_Directory\Clients\Helpscout as Helpscout_Client;
+use WordPressdotorg\MU_Plugins\Utilities\FreeScout as FreeScout_Client;
 use WordPressdotorg\Plugin_Directory\Email\Plugin_Submission as Plugin_Submission_Email;
 
 /**
@@ -19,6 +24,20 @@ use WordPressdotorg\Plugin_Directory\Email\Plugin_Submission as Plugin_Submissio
  * @package WordPressdotorg\Plugin_Directory\Shortcodes
  */
 class Upload_Handler {
+
+	/**
+	 * How the reply confirming an author's upload starts, in the review conversation.
+	 *
+	 * @var string
+	 */
+	const UPLOAD_CONFIRMATION = 'This is an automated message to confirm that we have received your updated plugin file.';
+
+	/**
+	 * Statuses in which an existing plugin takes another ZIP.
+	 *
+	 * @var string[]
+	 */
+	const IN_REVIEW_STATUSES = array( 'draft', 'new', 'pending' );
 
 	/**
 	 * Path to temporary plugin folder.
@@ -66,6 +85,113 @@ class Upload_Handler {
 	}
 
 	/**
+	 * Whether uploads are currently accepted for the current user.
+	 *
+	 * @param bool $is_update Whether this is an update to an existing plugin.
+	 * @return true|WP_Error True if uploads are accepted, WP_Error otherwise.
+	 */
+	public static function accepting_uploads( bool $is_update = false ) {
+		if ( defined( 'WPORG_ON_HOLIDAY' ) && WPORG_ON_HOLIDAY ) {
+			return new WP_Error(
+				'submissions_paused',
+				__( 'New plugin submissions are temporarily disabled during the holiday break.', 'wporg-plugins' )
+			);
+		}
+
+		if (
+			function_exists( 'WordPressdotorg\Two_Factor\user_requires_2fa' ) &&
+			class_exists( '\Two_Factor_Core' ) &&
+			\WordPressdotorg\Two_Factor\user_requires_2fa( wp_get_current_user() ) &&
+			! \Two_Factor_Core::is_user_using_two_factor( get_current_user_id() )
+		) {
+			return new WP_Error(
+				'2fa_required',
+				__( 'Two-factor authentication must be enabled on your account before submitting plugins.', 'wporg-plugins' )
+			);
+		}
+
+		if ( ! $is_update && function_exists( 'is_email_address_unsafe' ) && is_email_address_unsafe( wp_get_current_user()->user_email ) ) {
+			return new WP_Error(
+				'unsafe_email',
+				__( 'Your email host has email deliverability problems. Please update your email address first.', 'wporg-plugins' )
+			);
+		}
+
+		if ( ! $is_update ) {
+			$capacity = self::has_queue_capacity();
+			if ( is_wp_error( $capacity ) ) {
+				return $capacity;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Whether the current user has capacity to submit another plugin to the queue.
+	 *
+	 * Authors can have 1 plugin in the queue, or 10 if they have 1M+ total active installs.
+	 *
+	 * @return true|WP_Error True if under the limit, WP_Error with 'count' and 'maximum' data otherwise.
+	 */
+	public static function has_queue_capacity() {
+		$maximum = 1;
+
+		$active_installs = wp_list_pluck(
+			get_posts(
+				array(
+					'author'      => get_current_user_id(),
+					'post_type'   => 'plugin',
+					'post_status' => 'publish',
+					'numberposts' => -1,
+				)
+			),
+			'_active_installs'
+		);
+
+		$user_active_installs = array_sum( array_map( 'absint', $active_installs ) );
+
+		if ( $user_active_installs > 1000000 ) {
+			$maximum = 10;
+		}
+
+		$in_queue = get_posts(
+			array(
+				'post_type'   => 'plugin',
+				'post_status' => array( 'new', 'pending', 'approved' ),
+				'author'      => get_current_user_id(),
+				'numberposts' => -1,
+				'fields'      => 'ids',
+			)
+		);
+
+		$count = count( $in_queue );
+
+		if ( $count >= $maximum ) {
+			return new WP_Error(
+				'queue_limit',
+				sprintf(
+					/* translators: 1: number of plugins in queue, 2: maximum allowed */
+					_n(
+						'You already have %1$d plugin in the review queue (maximum %2$d). Please wait for your existing submission to be reviewed.',
+						'You already have %1$d plugins in the review queue (maximum %2$d). Please wait for your existing submissions to be reviewed.',
+						$count,
+						'wporg-plugins'
+					),
+					$count,
+					$maximum
+				),
+				array(
+					'count'   => $count,
+					'maximum' => $maximum,
+				)
+			);
+		}
+
+		return true;
+	}
+
+	/**
 	 * Processes the plugin upload.
 	 *
 	 * Runs various tests and creates plugin post.
@@ -99,7 +225,7 @@ class Upload_Handler {
 		}
 
 		// Allow plugin reviewers to bypass some restrictions.
-		if ( $updating_existing && current_user_can( 'approve_plugins' ) && ! $has_upload_token ) {
+		if ( $updating_existing && current_user_can( 'plugin_approve' ) && ! $has_upload_token ) {
 			$has_upload_token = true;
 		}
 
@@ -242,17 +368,20 @@ class Upload_Handler {
 			) );
 		}
 
-		// Is there already a plugin with the same slug by the same author?
-		if ( $plugin_post && ! $updating_existing ) {
-			$error = __( 'Error: The plugin has already been submitted.', 'wporg-plugins' );
-
-			return new WP_Error( 'already_submitted', $error . ' ' . sprintf(
+		$already_submitted = new WP_Error(
+			'already_submitted',
+			__( 'Error: The plugin has already been submitted.', 'wporg-plugins' ) . ' ' . sprintf(
 				/* translators: 1: plugin slug, 2: Documentation URL, 3: plugins@wordpress.org */
 				__( 'You have already submitted a plugin named %1$s. There is no need to resubmit existing plugins, even for new versions. Instead, please update your plugin within the directory via <a href="%2$s">SVN</a>. If you need assistance, email <a href="mailto:%3$s">%3$s</a> and let us know.', 'wporg-plugins' ),
 				'<code>' . esc_html( $this->plugin['Name'] ) . '</code>',
 				__( 'https://developer.wordpress.org/plugins/wordpress-org/how-to-use-subversion/', 'wporg-plugins' ),
 				'plugins@wordpress.org'
-			) );
+			)
+		);
+
+		// Is there already a plugin with the same slug by the same author? Only one in review takes another ZIP.
+		if ( $plugin_post && ( ! $updating_existing || ! in_array( $plugin_post->post_status, self::IN_REVIEW_STATUSES, true ) ) ) {
+			return $already_submitted;
 		}
 
 		// Prevent short plugin names (they're generally SEO grabs).
@@ -359,7 +488,7 @@ class Upload_Handler {
 		if ( $readme_plugin_post && trim( $readme->name ) ) {
 			$error = __( 'README Error: The plugin has already been submitted.', 'wporg-plugins' );
 
-			if ( $readme_plugin_post->post_author != get_current_user_id() ) {
+			if ( reset( $readme_plugin_post )->post_author != get_current_user_id() ) {
 				return new WP_Error( 'already_submitted', $error . ' ' . sprintf(
 					/* translators: 1: plugin slug, 2: 'Plugin Name:' */
 					__( 'There is already a plugin with the name %1$s in the directory. You must rename your plugin by changing the %2$s line in your main plugin file and in your readme. Once you have done so, you may upload it again.', 'wporg-plugins' ),
@@ -431,6 +560,16 @@ class Upload_Handler {
 			$content .= "\n\n<!--section={$section}-->\n{$section_content}";
 		}
 
+		// A reviewer may have moved the plugin on while it was checked, which the copy read at the start doesn't show.
+		if ( $updating_existing ) {
+			wp_cache_delete( $plugin_post->ID, 'posts' );
+			$plugin_post = get_post( $plugin_post->ID );
+
+			if ( ! $plugin_post || ! in_array( $plugin_post->post_status, self::IN_REVIEW_STATUSES, true ) ) {
+				return $already_submitted;
+			}
+		}
+
 		$post_args = array(
 			'ID'            => $plugin_post->ID ?? 0,
 			'post_author'   => $plugin_post->post_author ?? get_current_user_id(),
@@ -465,7 +604,6 @@ class Upload_Handler {
 				'assets_screenshots'       => array(),
 				'assets_icons'             => array(),
 				'assets_banners'           => array(),
-				'assets_banners_color'     => false,
 				'support_threads'          => 0,
 				'support_threads_resolved' => 0,
 				'downloads'                => 0,
@@ -526,8 +664,8 @@ class Upload_Handler {
 		}
 
 		// Store metadata about the uploaded ZIP.
-		// Count lines of PHP code, this is not 100% accurate but it's a good indicator.
-		$lines_of_code = (int) shell_exec( sprintf( "find %s -type f -name '*.php' -exec cat {} + | wc -l", escapeshellarg( $this->plugin_dir ) ) );
+		// Count lines of PHP code, this is not 100% accurate but it's a good indicator. Excludes 'vendor', 'vendor-prefixed', and 'vendor_prefixed' directories.
+		$lines_of_code = (int) shell_exec( sprintf( "find %s -type f -name '*.php' -not -path '*/vendor/*' -not -path '*/vendor*prefixed/*' -exec cat {} + | wc -l", escapeshellarg( $this->plugin_dir ) ) );
 
 		update_post_meta( $plugin_post->ID, '_submitted_zip_size', filesize( get_attached_file( $attachment->ID ) ) );
 		update_post_meta( $plugin_post->ID, '_submitted_zip_loc', $lines_of_code );
@@ -543,8 +681,6 @@ class Upload_Handler {
 		do_action( 'plugin_upload', $this->plugin, $plugin_post );
 
 		if ( $updating_existing ) {
-
-			// Update HelpScout, if in review.
 			$this->update_review_email( $plugin_post, $attachment );
 
 			$message = sprintf(
@@ -603,6 +739,7 @@ class Upload_Handler {
 		$plugin_slug = preg_replace( '/[^a-z0-9 _.-]/i', '', $plugin_slug );
 		$plugin_slug = str_replace( '_', '-', $plugin_slug );
 		$plugin_slug = sanitize_title_with_dashes( $plugin_slug );
+		$plugin_slug = str_replace( '%', '', $plugin_slug );
 
 		return $plugin_slug;
 	}
@@ -651,148 +788,41 @@ class Upload_Handler {
 			'acf-gallery',
 		);
 
+		// Slugs in the namespace used internally for rejected plugins.
+		if ( preg_match( Status_Transitions::REJECTED_SLUG_REGEX, $this->plugin_slug ) ) {
+			return true;
+		}
+
 		return in_array( $this->plugin_slug, $reserved_slugs );
 	}
 
 	/**
-	 * Sends a plugin through Plugin Check.
+	 * Checks the uploaded plugin via Plugin Check.
 	 *
 	 * @return array The results of the plugin check.
 	 */
 	public function check_plugin() {
-		// Run the checks.
-		if (
-			! defined( 'WPCLI' ) ||
-			! defined( 'WP_CLI_CONFIG_PATH' ) ||
-			// The plugin must be activated in order to have plugin-check run.
-			! defined( 'WP_PLUGIN_CHECK_VERSION' ) ||
-			// WordPress.org only..
-			! function_exists( 'notify_slack' )
-		) {
-			// If we can't run plugin-check, we'll just return a pass.
-			return [
-				'verdict' => true,
-				'results' => [],
-				'html'    => '',
-			];
-		}
-
-		// Run plugin check via CLI
-		$start_time = microtime(1);
-		$env_vars   = [
-			'PATH'               => $_ENV['PATH'] ?? '/usr/local/bin:/usr/bin:/bin',
-			'WP_CLI_CONFIG_PATH' => WP_CLI_CONFIG_PATH,
+		// If we can't run plugin-check, we'll just return a pass.
+		$default_return = [
+			'verdict' => true,
+			'results' => [],
+			'html'    => '',
 		];
-		$command    = WPCLI . ' --url=https://wordpress.org/plugins ' .
-		              'plugin check ' .
-		              '--error-severity=7 --warning-severity=6 --include-low-severity-errors ' .
-		              '--categories=plugin_repo --format=json ' .
-		              '--slug=' . escapeshellarg( $this->plugin_slug ) . ' ' .
-		              escapeshellarg( $this->plugin_root );
 
-		$plugin_check_process = proc_open(
-			$command,
-			[
-				1 => [ 'pipe', 'w' ], // STDOUT
-				2 => [ 'pipe', 'w' ], // STDERR
-			],
-			$pipes,
-			null,
-			$env_vars
-		);
-		if ( ! $plugin_check_process ) {
-			// If we can't run plugin-check, we'll just return a pass.
-			return [
-				'verdict' => true,
-				'results' => [],
-				'html'    => '',
-			];
+		if ( ! function_exists( 'notify_slack' ) ) {
+			return $default_return;
 		}
-		do {
-			usleep( 100000 ); // 0.1s
 
-			$total_time = round( microtime(1) - $start_time, 1 );
-
-			$proc_status = proc_get_status( $plugin_check_process );
-			$return_code = $proc_status['exitcode'] ?? 1;
-
-			if ( $total_time >= 45 && $proc_status['running'] ) {
-				// Terminate it.
-				proc_terminate( $plugin_check_process );
-			}
-		} while ( $proc_status['running'] && $total_time <= 60 ); // 60s max, just in case.
-
-		$output = stream_get_contents( $pipes[1] );
-		$stderr = rtrim( stream_get_contents( $pipes[2] ), "\n" );
-
-		// Remove ABSPATH from the output if present.
-		$output = str_replace( ABSPATH, '/', $output );
-		$output = str_replace( str_replace( '/', '\/', ABSPATH ), '\/', $output ); // JSON encoded
-		$stderr = str_replace( ABSPATH, '/', $stderr );
-
-		// Close the process.
-		fclose( $pipes[1] );
-		fclose( $pipes[2] );
-		proc_close( $plugin_check_process );
-
-		/**
-		 * Anything that plugin-check outputs that we want to discard completely.
-		 */
-		$is_ignored_code = static function( $code ) {
-			$ignored_codes = [
-			];
-
-			return (
-				in_array( $code, $ignored_codes, true ) ||
-				// All the Readme parser warnings are duplicated, we'll exclude those.
-				str_starts_with( $code, 'readme_parser_warnings_' )
-			);
-		};
-
-		/*
-		 * Convert the output into an array.
-		 * Format:
-		 * FILE: example.extension
-		 * [{.....}]
-		 *
-		 * FILE: example2.extension
-		 * [{.....}]
-		 */
-		$verdict         = true;
-		$results         = [];
-		$results_by_type = [];
-		$output          = explode( "\n", $output );
-		foreach ( array_chunk( $output, 3 ) as $file_result ) {
-			if ( ! str_starts_with( $file_result[0], 'FILE:' ) ) {
-				continue;
-			}
-
-			$filename = trim( explode( ':' , $file_result[0], 2 )[1] );
-			$json     = json_decode( $file_result[1], true );
-
-			foreach ( $json as $record ) {
-				$record['file'] = $filename;
-
-				if ( $is_ignored_code( $record['code'] ) ) {
-					continue;
-				}
-
-				$results[] = $record;
-
-				$results_by_type[ $record['type'] ] ??= [];
-				$results_by_type[ $record['type'] ][] = $record;
-
-				// Record submission stats.
-				if ( function_exists( 'bump_stats_extra' ) && 'production' === wp_get_environment_type() ) {
-					bump_stats_extra( 'plugin-check-' . $record['type'], $record['code'] );
-				}
-
-				// Determine if it failed the checks.
-				if ( $verdict && 'ERROR' === $record['type'] ) {
-					$verdict = false;
-				}
-			}
+		$result = Plugin_Scan::run_plugin_check( $this->plugin_slug, $this->plugin_root, '' /* should be stable tag */, 'new' );
+		if ( false === $result ) {
+			return $default_return;
 		}
+
+		$verdict         = $result['verdict'];
+		$results         = $result['results'];
+		$results_by_type = $result['results_by_type'];
+		$return_code     = $result['return_code'];
+		$total_time      = $result['total_time'];
 
 		// Generage the HTML for the Plugin Check output.
 		$html = sprintf(
@@ -802,7 +832,7 @@ class Upload_Handler {
 		if ( $results ) {
 			$html .= '<ul class="pc-result" style="list-style: disc">';
 			// Display errors, and then warnings.
-			foreach ( [ 'ERROR', 'ERRORS_LOW_SEVERITY', 'WARNING', 'WARNING_LOW_SEVERITY' ] as $result_type ) {
+			foreach ( [ 'ERROR', 'ERROR_LOW_SEVERITY', 'WARNING', 'WARNING_LOW_SEVERITY' ] as $result_type ) {
 				$result_set = $results_by_type[ $result_type ] ?? [];
 				if ( empty( $result_set ) ) {
 					continue;
@@ -817,14 +847,14 @@ class Upload_Handler {
 					$maybe_false_positive = __( 'This may be a false-positive, and will be manually checked by a reviewer.', 'wporg-plugins' );
 				}
 
-				foreach ( $result_set as $result ) {
+				foreach ( $result_set as $check_result ) {
 					$html .= sprintf(
 						'<li>%s <a href="%s" title="%s">%s</a>: %s</li>',
-						esc_html( $result['file'] ),
-						esc_url( $result['docs'] ?? '' ),
+						esc_html( $check_result['file'] ),
+						esc_url( $check_result['docs'] ?? '' ),
 						esc_attr( $maybe_false_positive ),
-						esc_html( "{$result_label}: {$result['code']}" ),
-						$result['message'] // Already escaped.
+						esc_html( "{$result_label}: {$check_result['code']}" ),
+						$check_result['message'] // Already escaped.
 					);
 				}
 			}
@@ -837,7 +867,7 @@ class Upload_Handler {
 		// If the upload is blocked; log it to slack.
 		if ( ! $verdict ) {
 			// Slack dm the logs.
-			$zip_name = reset( $_FILES )['name'];
+			$zip_name = reset( $_FILES )['name'] ?? '';
 			$failpass = $verdict ? ':white_check_mark: passed' : ':x: failed';
 			if ( $return_code > 1 ) { // TODO: Temporary, as we're always hitting this branch.
 				$failpass = ' :rotating_light: errored: ' . $return_code;
@@ -854,9 +884,9 @@ class Upload_Handler {
 
 			// Include a simplified / merged version of the results for review.
 			$group_by_code = [ 'ERROR' => [], 'WARNING' => [] ];
-			foreach ( $results as $result ) {
-				$group_by_code[ $result['type'] ][ $result['code'] ] ??= [];
-				$group_by_code[ $result['type'] ][ $result['code'] ][] = $result;
+			foreach ( $results as $check_result ) {
+				$group_by_code[ $check_result['type'] ][ $check_result['code'] ] ??= [];
+				$group_by_code[ $check_result['type'] ][ $check_result['code'] ][] = $check_result;
 			}
 			foreach ( $group_by_code as $type => $codes ) {
 				foreach ( $codes as $code_results ) {
@@ -878,11 +908,11 @@ class Upload_Handler {
 			notify_slack( PLUGIN_CHECK_LOGS_SLACK_CHANNEL, $text, wp_get_current_user(), true );
 		} elseif ( $return_code ) {
 			// Log plugin-check timing out.
-			$zip_name   = reset( $_FILES )['name'];
-			$output     = implode( "\n", $output );
+			$zip_name   = reset( $_FILES )['name'] ?? '';
 			$debug      = '';
-			if ( $output || $stderr ) {
-				$debug = trim( "{$output}\n===\n{$stderr}", "\n=" );
+			if ( $result['output'] || $result['stderr'] ) {
+				$output = is_string( $result['output'] ) ? $result['output'] : implode( "\n", (array) $result['output'] );
+				$debug = trim( "{$output}\n===\n{$result['stderr']}", "\n=" );
 				$debug = "\n```{$debug}```";
 			}
 			$text       = ":rotating_light: Error: {$return_code} for {$zip_name}: {$this->plugin['Name']} ({$this->plugin_slug}) took {$total_time}s{$debug}";
@@ -924,7 +954,17 @@ class Upload_Handler {
 			'post_excerpt' => $this->plugin['Description'],
 			'post_content' => esc_html( $upload_comment )
 		);
-		$attachment = media_handle_upload( 'zip_file', $post_id, $post_details );
+
+		/**
+		 * Filters the overrides passed to media_handle_upload() when saving a plugin ZIP.
+		 *
+		 * The overrides array is forwarded to wp_handle_upload(). See the
+		 * $overrides parameter of wp_handle_upload() for accepted keys.
+		 *
+		 * @param array $overrides Upload overrides.
+		 */
+		$overrides  = apply_filters( 'wporg_plugin_upload_overrides', array( 'test_form' => false ) );
+		$attachment = media_handle_upload( 'zip_file', $post_id, $post_details, $overrides );
 
 		remove_filter( 'site_option_upload_filetypes', array( $this, 'whitelist_zip_files' ) );
 		remove_filter( 'default_site_option_upload_filetypes', array( $this, 'whitelist_zip_files' ) );
@@ -983,11 +1023,57 @@ class Upload_Handler {
 			return false;
 		}
 
-		return Tools::get_helpscout_emails( $post, [ 'subject' => 'Review in Progress:', 'limit' => 1 ] );
+		return Helpscout::get_review_emails( $post, [ 'limit' => 1 ] );
 	}
 
 	/**
-	 * Update the HelpScout review email.
+	 * Locate the review conversation an upload is confirmed in: the newest one the plugins team started.
+	 *
+	 * Authors also write in under a similar subject, which starts a conversation of their own, and a sender's could
+	 * name any plugin and CC anyone. Only its helpdesk knows who started a conversation.
+	 *
+	 * @param WP_Post $post The plugin post.
+	 *
+	 * @return object|false The conversation, from WordPress.org's copy.
+	 */
+	protected static function find_team_review_email( $post ) {
+		if ( ! self::find_review_email( $post ) ) {
+			return false;
+		}
+
+		// Each is a request to its helpdesk; the newest is usually the team's.
+		foreach ( Helpscout::get_review_emails( $post ) as $review_email ) {
+			if ( $review_email->freescout ) {
+				$conversation = FreeScout_Client::get( (int) $review_email->id );
+				$failed       = is_wp_error( $conversation );
+				$qualifies    = ! $failed && 'user' === ( $conversation['createdBy']['type'] ?? '' );
+			} else {
+				$conversation = Helpscout_Client::api( '/v2/conversations/' . $review_email->id, null, 'GET', $http_response_code );
+				$failed       = 200 !== $http_response_code;
+
+				// HelpScout's stored owner can come from a subject line, so its customer has to be the author too.
+				$qualifies = ! $failed &&
+					'user' === ( $conversation->createdBy->type ?? '' ) && // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- HelpScout's field.
+					0 === strcasecmp( (string) ( $conversation->primaryCustomer->email ?? '' ), wp_get_current_user()->user_email ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- HelpScout's field.
+			}
+
+			// Without it, there's no telling whether an older one is the newest the team started.
+			if ( $failed ) {
+				trigger_error( "Review email update failed: couldn't read conversation {$review_email->id}.", E_USER_WARNING ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions, WordPress.Security.EscapeOutput.OutputNotEscaped -- Logged, not shown.
+
+				return false;
+			}
+
+			if ( $qualifies ) {
+				return $review_email;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Update the review email, in its helpdesk.
 	 *
 	 * @param WP_Post $post       The plugin post.
 	 * @param WP_Post $attachment The uploaded attachment post.
@@ -995,17 +1081,17 @@ class Upload_Handler {
 	 * @return bool True if the email was updated, false otherwise.
 	 */
 	public static function update_review_email( $post, $attachment ) {
-		$review_email = self::find_review_email( $post );
+		// Don't update the review email if the plugin author isn't the one who uploaded the ZIP.
+		if ( get_current_user_id() !== (int) $post->post_author ) {
+			return false;
+		}
+
+		$review_email = self::find_team_review_email( $post );
 		if ( ! $review_email ) {
 			return false;
 		}
 
-		// Don't update the review email if the plugin author isn't the one who uploaded the ZIP.
-		if ( $post->post_author != get_current_user_id() ) {
-			return false;
-		}
-
-		$text = "This is an automated message to confirm that we have received your updated plugin file.\n\n";
+		$text = self::UPLOAD_CONFIRMATION . "\n\n";
 		$text .= sprintf(
 			"File updated by %s, version %s.\n",
 			wp_get_current_user()->user_login,
@@ -1020,18 +1106,22 @@ class Upload_Handler {
 		// Append the ZIP URL.
 		$text .= "\n" . wp_get_attachment_url( $attachment->ID );
 
+		if ( $review_email->freescout ) {
+			return self::reply_in_freescout( (int) $review_email->id, $text );
+		}
+
 		$name = wp_get_current_user()->display_name ?: wp_get_current_user()->user_login;
 		$payload = [
 			'customer' => array_filter( [
-				'firstName' => substr( explode( ' ', $name, 2 )[0], 0, 39 ),
-				'lastName'  => trim( substr( explode( ' ', "{$name} ", 2 )[1], 0, 39 ) ),
+				'firstName' => mb_substr( explode( ' ', $name, 2 )[0], 0, 39 ),
+				'lastName'  => trim( mb_substr( explode( ' ', "{$name} ", 2 )[1], 0, 39 ) ),
 				'email'     => wp_get_current_user()->user_email,
 			] ),
 			'text'   => $text,
 			'status' => 'active',
 		];
 
-		$result = HelpScout::api(
+		$result = Helpscout_Client::api(
 			'/v2/conversations/' . $review_email->id . '/reply',
 			$payload,
 			'POST',
@@ -1041,9 +1131,38 @@ class Upload_Handler {
 		$success = ( 201 === $http_response_code );
 
 		if ( ! $success ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Written to the error log by trigger_error(), not rendered.
 			trigger_error( "Helpscout update failed: $http_response_code: " . var_export( $result, true ), E_USER_WARNING );
 		}
 
 		return $success;
+	}
+
+	/**
+	 * Replies to the author in the review conversation in FreeScout, as wordpressdotorg, and makes it active again, so the
+	 * plugins team sees there's something new to review.
+	 *
+	 * @param int    $conversation_id The review conversation's ID in FreeScout.
+	 * @param string $text            The reply, as text.
+	 * @return bool Whether it was sent.
+	 */
+	protected static function reply_in_freescout( int $conversation_id, string $text ): bool {
+		$result = FreeScout_Client::reply(
+			$conversation_id,
+			nl2br( make_clickable( esc_html( $text ) ) ),
+			array(
+				'status' => 'active',
+				'user'   => Helpdesk::FREESCOUT_USER_ID,
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DevelopmentFunctions -- Logs the failure, like the HelpScout update; not rendered.
+			trigger_error( 'FreeScout update failed: ' . $result->get_error_code() . ': ' . $result->get_error_message(), E_USER_WARNING );
+
+			return false;
+		}
+
+		return true;
 	}
 }

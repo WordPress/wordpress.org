@@ -24,7 +24,7 @@ if ( is_singular( 'page' ) ) : ?>
                         endif; ?>
 
                         <div class="contributor">
-                            <a href="#">
+                            <a href="<?php echo esc_url( 'https://profiles.wordpress.org/' . $userdata->user_nicename . '/' ); ?>">
                                 <div class="contributor-avatar float-left">
                                     <?php echo get_avatar( $contributor_id, 48 ); ?>
                                     <?php echo '<div class="revision-count">' . esc_html( $count ) . '</div>'; ?>
@@ -39,7 +39,7 @@ if ( is_singular( 'page' ) ) : ?>
 
             <?php endif; ?>
 
-            <p class="date">Updated <strong><?php echo human_time_diff( get_the_modified_time( 'U', get_queried_object_id() ) ); ?></strong> ago / Published <strong><?php echo human_time_diff( get_the_time( 'U', get_queried_object_id() ) ); ?></strong> ago</p>
+		<p class="date">Updated <strong><?php echo esc_html( human_time_diff( get_the_modified_time( 'U', get_queried_object_id() ) ) ); ?></strong> ago / Published <strong><?php echo esc_html( human_time_diff( get_the_time( 'U', get_queried_object_id() ) ) ); ?></strong> ago</p>
 
         </div>
 

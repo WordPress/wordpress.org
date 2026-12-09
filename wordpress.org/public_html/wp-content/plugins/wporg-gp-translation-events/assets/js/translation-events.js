@@ -99,6 +99,39 @@
 
 					}
 				);
+				$( document ).on(
+					'click',
+					'.load-more-events-btn',
+					function ( e ) {
+						$( this ).text('Loading...').prop('disabled', true);
+						let eventType = $( this ).data('event-type');
+						let nextPage = $( this ).data('event-next-page');
+						const url = `/events/?${encodeURIComponent(eventType)}=${encodeURIComponent(nextPage)}&format=html`;
+
+						fetch(url)
+							.then(response => {
+								if (!response.ok) {
+									throw new Error(`HTTP error! Status: ${response.status}`);
+								}
+								return response.json();
+							})
+							.then(response => {
+								const $html = $(response.data.html);
+								const $listItems = $html.find('li');
+								if ( 0 === response.data.nextPage ){
+									$(this).hide();
+								} else {
+									$(this).data('event-next-page', response.data.nextPage);
+								}
+								$(this).parent().prev('.wp-block-wporg-event-list').find('ul').append($listItems);
+								$(this).text('Load more').prop('disabled', false);
+							})
+							.catch(error => {
+								console.error('Error fetching next page:', error);
+							});
+					}
+				);
+				
 
 			}
 		);
@@ -216,10 +249,21 @@
 		}
 		function selectUserTimezone() {
 			const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-			// phpcs:disable WordPress.WhiteSpace.OperatorSpacing.NoSpaceBefore
-			// phpcs:disable WordPress.WhiteSpace.OperatorSpacing.NoSpaceAfter
-			document.querySelector( `#event-timezone option[value="${timezone}"]` ).selected = true
-			// phpcs:enable
+			const options  = Array.from( document.querySelectorAll( '#event-timezone option' ) );
+
+			// Browsers can report a legacy alias (Chrome says Asia/Calcutta for Asia/Kolkata), so fall back to comparing resolved names.
+			const option = options.find( ( timezoneOption ) => timezoneOption.value === timezone ) || options.find(
+				function ( timezoneOption ) {
+					try {
+						return Intl.DateTimeFormat( 'en', { timeZone: timezoneOption.value } ).resolvedOptions().timeZone === timezone;
+					} catch ( e ) {
+						return false;
+					}
+				}
+			);
+			if ( option ) {
+				option.selected = true;
+			}
 		}
 
 		function convertToUserLocalTime() {
@@ -236,10 +280,6 @@
 					const eventDateObj = new Date( datetime );
 					timeEl.title       = eventDateObj.toUTCString();
 					const timeContent  = timeEl.querySelector( 'span' ) ? timeEl.querySelector( 'span' ) : timeEl;
-
-					const userTimezoneOffset   = new Date().getTimezoneOffset();
-					const userTimezoneOffsetMs = userTimezoneOffset * 60 * 1000;
-					const userLocalDateTime    = new Date( eventDateObj.getTime() - userTimezoneOffsetMs );
 
 					const options = {
 						weekday: 'short',
@@ -263,13 +303,13 @@
 								options.month = 'numeric';
 							}
 						}
-						timeContent.textContent = userLocalDateTime.toLocaleTimeString( navigator.language, options );
+						timeContent.textContent = eventDateObj.toLocaleTimeString( navigator.language, options );
 					}
 
 					if ( timeEl.classList.contains( 'relative' ) ) {
 						// Display the relative time.
 						const now    = new Date();
-						let diff     = userLocalDateTime - now;
+						let diff     = eventDateObj - now;
 						let in_text  = 'in ';
 						let ago_text = '';
 						if ( diff < 0 ) {

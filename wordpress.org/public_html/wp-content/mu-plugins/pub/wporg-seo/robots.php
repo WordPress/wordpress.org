@@ -17,6 +17,8 @@ function meta_robots() {
 		$noindex = true;
 	} elseif ( ( is_tax() || is_tag() || is_category() ) && $wp_query->found_posts <= 3 ) {
 		$noindex = true;
+	} elseif ( is_home() && ! is_front_page() && ! $wp_query->found_posts ) {
+		$noindex = true;
 	}
 
 	// Allow sites to alter this
@@ -28,7 +30,7 @@ function meta_robots() {
 			$noindex = 'noindex,follow';
 		}
 
-		echo '<meta name="robots" content="' . $noindex . '" />' . "\n";
+		echo '<meta name="robots" content="' . esc_attr( $noindex ) . '" />' . "\n";
 	}
 }
 add_action( 'wp_head', __NAMESPACE__ . '\meta_robots', 10, 1 );

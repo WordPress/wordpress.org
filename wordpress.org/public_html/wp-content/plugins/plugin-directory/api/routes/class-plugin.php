@@ -1,6 +1,7 @@
 <?php
 namespace WordPressdotorg\Plugin_Directory\API\Routes;
 
+use WordPressdotorg\Plugin_Directory\Guideline_Labels;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\Plugin_i18n;
 use WordPressdotorg\Plugin_Directory\Template;
@@ -103,13 +104,17 @@ class Plugin extends Base {
 		$result['slug']    = $post->post_name;
 		$result['version'] = get_post_meta( $post_id, 'version', true ) ?: '0.0';
 
-		$result['author'] = strip_tags( get_post_meta( $post_id, 'header_author', true ) ) ?: get_user_by( 'id', $post->post_author )->display_name;
-		if ( false != ( $author_url = get_post_meta( $post_id, 'header_author_uri', true ) ) ) {
-			$result['author'] = sprintf( '<a href="%s">%s</a>', esc_url_raw( $author_url ), $result['author'] );
-		}
+		$author = get_user_by( 'id', $post->post_author );
+
+		$profile_url = $this->get_user_profile_link( $author );
+		$result['author'] = sprintf(
+			'<a href="%s">%s</a>',
+			esc_url_raw( $profile_url ),
+			$author->display_name
+		);
 
 		// Profile of the original plugin submitter
-		$result['author_profile'] = $this->get_user_profile_link( $post->post_author );
+		$result['author_profile'] = $profile_url;
 		$result['contributors']   = array();
 
 		$contributors = get_terms( array(
@@ -124,10 +129,7 @@ class Plugin extends Base {
 		}
 
 		if ( ! $contributors ) {
-			$contributors = array();
-			if ( $author = get_user_by( 'id', $post->post_author ) ) {
-				$contributors[] = $author->user_nicename;
-			}
+			$contributors = [ $author->user_nicename ];
 		}
 
 		foreach ( $contributors as $contributor ) {
@@ -183,6 +185,11 @@ class Plugin extends Base {
 
 		$_pages = preg_split( '#<!--section=(.+?)-->#', ltrim( $post->post_content ), - 1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY );
 		for ( $i = 0; $i < count( $_pages ); $i += 2 ) {
+			// The directory supplies these sections itself.
+			if ( isset( Plugin_Directory::SECTION_SHORTCODES[ $_pages[ $i ] ] ) ) {
+				continue;
+			}
+
 			$result['sections'][ $_pages[ $i ] ] = apply_filters( 'the_content', $_pages[ $i + 1 ] ?? '', $_pages[ $i ] );
 		}
 		$result['sections']['screenshots'] = ''; // placeholder to put screenshots prior to reviews at the end.
@@ -245,6 +252,18 @@ class Plugin extends Base {
 			} else {
 				$result['repository_url']         = get_post_meta( $post_id, 'external_repository_url', true ) ?: '';
 			}
+		}
+
+		$result['guideline_labels'] = array();
+		foreach ( Guideline_Labels::get( $post ) as $label ) {
+			$result['guideline_labels'][] = array(
+				'guideline' => $label['guideline'],
+				'reason'    => $label['reason'],
+				'message'   => $label['message'],
+				'url'       => $label['url'],
+				'since'     => $label['since_version'],
+				'date'      => gmdate( 'Y-m-d', $label['labeled_at'] ),
+			);
 		}
 
 		$result['donate_link'] = get_post_meta( $post_id, 'donate_link', true ) ?: '';
@@ -371,9 +390,12 @@ class Plugin extends Base {
 	 * @return string HTML blob of data.
 	 */
 	protected function get_plugin_reviews_markup( $plugin_slug ) {
-		$output = '';
-		foreach ( Tools::get_plugin_reviews( $plugin_slug, 10 ) as $review ) {
-			$output .= $this->get_plugin_reviews_markup_singular( $review );
+		$output         = '';
+		$plugin_reviews = Tools::get_plugin_reviews( $plugin_slug, 10 );
+		if ( ! empty( $plugin_reviews ) ) {
+			foreach ( $plugin_reviews as $review ) {
+				$output .= $this->get_plugin_reviews_markup_singular( $review );
+			}
 		}
 		return $output;
 	}
@@ -395,11 +417,13 @@ class Plugin extends Base {
 				<h4 class="review-title"><?php echo esc_html( $review->post_title ); ?></h4>
 				<div class="star-rating">
 				<?php
-					/* Core has .star-rating .star colour styling, which is why we use a custom wrapper and template */
-					echo Template::dashicons_stars( array(
-						'rating'   => $review->post_rating,
-						'template' => '<span class="star %1$s"></span>',
-					) );
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Core has .star-rating .star colour styling, so this uses a custom wrapper and template; dashicons_stars() returns that markup.
+					echo Template::dashicons_stars(
+						array(
+							'rating'   => (int) $review->post_rating,
+							'template' => '<span class="star %1$s" aria-hidden="true"></span>',
+						)
+					);
 				?>
 				</div>
 			</div>
@@ -409,22 +433,25 @@ class Plugin extends Base {
 				$review_author_markup         = '<a href="' . $review_author_markup_profile . '">';
 				$review_author_markup        .= get_avatar( $reviewer->ID, 16, 'monsterid' ) . '</a>';
 				$review_author_markup        .= '<a href="' . $review_author_markup_profile . '" class="reviewer-name">';
-				$review_author_markup        .= $reviewer->display_name;
+				$review_author_markup        .= esc_html( $reviewer->display_name );
 				if ( $reviewer->display_name != $reviewer->user_login ) {
-					$review_author_markup .= " <small>({$reviewer->user_login})</small>";
+					$review_author_markup .= ' <small>(' . esc_html( $reviewer->user_login ) . ')</small>';
 				}
 				$review_author_markup .= '</a>';
 
 				printf(
-					__( 'By %1$s on %2$s', 'wporg-plugins' ),
+					/* translators: 1: Review author, 2: Review date. */
+					esc_html__( 'By %1$s on %2$s', 'wporg-plugins' ),
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Star and byline markup built by Template helpers from escaped values.
 					$review_author_markup,
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Star and byline markup built by Template helpers from escaped values.
 					'<span class="review-date">' . date_i18n( get_option( 'date_format' ), strtotime( $review->post_modified ) ) . '</span>'
 				);
 				?>
 			</p>
 		</div>
 	</div>
-	<div class="review-body"><?php echo $review->post_content; ?></div>
+	<div class="review-body"><?php echo wp_kses_post( $review->post_content ); ?></div>
 </div>
 <?php
 		return ob_get_clean();
@@ -439,9 +466,11 @@ class Plugin extends Base {
 	 * @return string Them markup with `<dt>` replaced with `<h4>` and `<dd>` with `<p>`.
 	 */
 	protected function get_simplified_faq_markup( $markup ) {
+		// The readme parser gives each `<dt>` an id attribute.
+		$markup = preg_replace( '/<dt\b[^>]*>/', '<h4>', $markup );
 		$markup = str_replace(
-			array( '<dl>', '</dl>', '<dt>', '</dt>', '<h3>', '</h3>', '<dd>', '</dd>' ),
-			array( '',     '',      '<h4>', '</h4>', '',      '',     '<p>',  '</p>'  ),
+			array( '<dl>', '</dl>', '</dt>', '<h3>', '</h3>', '<dd>', '</dd>' ),
+			array( '', '', '</h4>', '', '', '<p>', '</p>' ),
 			$markup
 		);
 

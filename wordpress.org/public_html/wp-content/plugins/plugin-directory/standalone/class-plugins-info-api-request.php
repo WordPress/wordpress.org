@@ -46,6 +46,7 @@ class Plugins_Info_API_Request {
 		'repository_url'         => false,
 		'support_url'            => false,
 		'commercial_support_url' => false,
+		'guideline_labels'       => false,
 	);
 
 	static $plugins_info_fields_defaults = array(
@@ -85,6 +86,7 @@ class Plugins_Info_API_Request {
 		'repository_url'         => true,
 		'support_url'            => true,
 		'commercial_support_url' => true,
+		'guideline_labels'       => true,
 	);
 
 	static $query_plugins_fields_defaults = array(
@@ -146,11 +148,13 @@ class Plugins_Info_API_Request {
 		$args = (object) $args;
 
 		if ( ! empty( $args->locale ) ) {
-			$this->locale = $args->locale; // TODO: sanitize?
+			$this->locale = $args->locale;
 		}
+
 		if ( ! empty( $args->fields ) ) {
 			$this->requested_fields = $this->parse_requested_fields( $args->fields );
 		}
+		
 		unset( $args->locale, $args->fields );
 
 		$this->args = $args;
@@ -169,6 +173,10 @@ class Plugins_Info_API_Request {
 
 	public function __unset( $field ) {
 		unset( $this->args->{$field} );
+	}
+
+	public function __isset( $field ) {
+		return isset( $this->args->{$field} );
 	}
 
 	public function get_expected_fields( $method ) {
@@ -216,6 +224,11 @@ class Plugins_Info_API_Request {
 		$requested_fields = array();
 		foreach ( $fields as $field => $include ) {
 			if ( is_int( $field ) ) {
+				// A list entry is the field name, so skip one that isn't a string (like `fields[0][]=x`).
+				if ( ! is_string( $include ) ) {
+					continue;
+				}
+
 				$field   = $include;
 				$include = true;
 				if ( '-' == substr( $field, 0, 1 ) ) {
@@ -316,10 +329,6 @@ class Plugins_Info_API_Request {
 				return false;
 			}
 
-			if ( ! is_string( $this->locale ) ) {
-				return false;
-			}
-
 		} else if ( 'plugin_information' === $method ) {
 			if ( empty( $this->args->slug ) && empty( $this->args->slugs ) ) {
 				return false;
@@ -329,9 +338,26 @@ class Plugins_Info_API_Request {
 				return false;
 			}
 
-			if ( ! is_string( $this->locale ) ) {
-				return false;
+			// Each entry of `slugs` is trim()'d, so a nested one (like `slugs[foo][slug]=foo`) fatals.
+			if ( isset( $this->args->slugs ) && is_array( $this->args->slugs ) ) {
+				foreach ( $this->args->slugs as $slug ) {
+					if ( is_array( $slug ) || is_object( $slug ) ) {
+						return false;
+					}
+				}
 			}
+		}
+
+		/*
+		 * Validate the locale is in an expected supported format, for all endpoints.
+		 *
+		 * Note: Do not validate the locale is valid, as this will cause the endpoints to not
+		 *       fail for WordPress sites with malformed WPLOCALE constants on their site.
+		 *       By only validating it's a string, we're ensuring that only non-WordPress clients
+		 *       should ever hit a block due to invalid passed data.
+		 */
+		if ( ! is_string( $this->locale ) ) {
+			return false;
 		}
 
 		return true;

@@ -32,6 +32,21 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 	class WPOrg_Profiles_Activity_Handler {
 
 		/**
+		 * @var WPOrg_Profiles_Activity_Handler|null
+		 */
+		protected static $instance = null;
+
+		/**
+		 * Returns the shared instance, constructing it on first call.
+		 *
+		 * Used by both the bootstrap at the bottom of this file and by the
+		 * CLI queue processor to avoid duplicate hook registration.
+		 */
+		public static function get_instance() {
+			return self::$instance ??= new self();
+		}
+
+		/**
 		 * Constructor.
 		 */
 		public function __construct() {
@@ -56,9 +71,18 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * @return WP_User|false WP_User object on success, false on failure.
 		 */
 		protected static function get_user( $username ) {
-			if ( is_numeric( $username ) && ( absint( $username ) == $username ) ) {
+			if ( empty( $username ) ) {
+				return false;
+			}
+
+			$user = false;
+
+			// Only positive whole numbers that fit an integer are IDs; "123e0" is numeric too, but is a login.
+			if ( ( is_int( $username ) && $username > 0 ) || ( is_string( $username ) && ctype_digit( $username ) && ltrim( $username, '0' ) === (string) (int) $username ) ) {
 				$user = get_user_by( 'id', $username );
-			} else {
+			}
+		   
+			if ( ! $user ) {
 				$user = get_user_by( 'login', $username );
 			}
 
@@ -73,7 +97,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * Actions to run on the 'plugins_loaded' filter.
 		 */
 		public function plugins_loaded() {
-			add_action( 'wp_ajax_nopriv_wporg_handle_activity', array( $this, 'handle_activity' ) );
+			add_action( 'wp_ajax_nopriv_wporg_handle_activity', array( $this, 'ajax_handle_activity' ) );
 		}
 
 		/**
@@ -147,135 +171,159 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		}
 
 		/**
-		 * Checks that required POST arguments are defined and have a value.
+		 * Checks that required arguments are defined and have a value.
 		 *
-		 * Ends request and reports on any missing arguments, if necessary.
-		 *
-		 * @param array $args The array of required POST arguments.
+		 * @param array $args The array of required argument names.
+		 * @param array $data The request data to check against.
+		 * @return true|WP_Error True if all arguments are present, WP_Error listing the missing ones otherwise.
 		 */
-		protected function require_args( $args ) {
+		protected function require_args( $args, array $data ) {
 			$missing = array();
 
 			foreach ( $args as $arg ) {
-				if ( empty( $_POST[ $arg ] ) ) {
+				if ( empty( $data[ $arg ] ) ) {
 					$missing[] = $arg;
 				}
 			}
 
 			if ( $missing ) {
-				die( '-1 Required argument(s) are missing: ' . implode( ', ', $missing ) );
+				return new WP_Error( 'missing_args', 'Required argument(s) are missing: ' . implode( ', ', $missing ), array( 'status' => 400 ) );
+			}
+
+			return true;
+		}
+
+		/**
+		 * AJAX wrapper for handle_activity().
+		 *
+		 * Validates the request, delegates to handle_activity(), and dies with the result.
+		 */
+		public function ajax_handle_activity() {
+			// Failure messages echo request data, so keep the response non-scriptable.
+			header( 'Content-Type: text/plain; charset=utf-8' );
+
+			try {
+				do_action( 'wporg_profiles_before_handle_activity' );
+
+				if ( true !== apply_filters( 'wporg_is_valid_activity_request', false ) ) {
+					status_header( 400 );
+					die( '-1 Not a valid activity request' );
+				}
+
+				$result = $this->handle_activity( wp_unslash( $_POST ) );
+
+				if ( is_wp_error( $result ) ) {
+					$status = $result->get_error_data()['status'] ?? 500;
+					status_header( $status );
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text API response, or written to the error log.
+					trigger_error( $result->get_error_message(), E_USER_WARNING );
+					// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text API response, or written to the error log.
+					die( '-1 ' . $result->get_error_message() );
+				}
+
+				die( '1' );
+			} catch ( Exception $exception ) {
+				status_header( 500 );
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text API response, or written to the error log.
+				trigger_error( $exception->getMessage(), E_USER_WARNING );
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text API response, or written to the error log.
+				die( '-1 ' . $exception->getMessage() );
 			}
 		}
 
 		/**
-		 * Primary AJAX handler.
+		 * Primary handler for activity requests.
 		 *
 		 * Funnels incoming requests to appropriate sub-handler based on
-		 * $_POST['source'] value.
+		 * $data['source'] value.
 		 *
-		 * By default (and for security), this does nothing. The filter
-		 * 'wporg_is_valid_activity_request' must be hooked in order to provide
-		 * the appropriate validity checks on the request to permit the incoming
-		 * activity notification to be handled.
-		 *
-		 * TODO: Make this a generic handler and require sub-handlers to
-		 * register themselves.
+		 * @param array $data The request data.
+		 * @return true|WP_Error
 		 */
-		public function handle_activity() {
-			try {
-				/*
-				 * This is useful for testing on your sandbox.
-				 *
-				 * e.g., Edit `$_POST['user_id']` so that activity goes to a test account rather than a real one.
-				 */
-				do_action( 'wporg_profiles_before_handle_activity' );
-
-				// Return error if not a valid activity request.
-				if ( true !== apply_filters( 'wporg_is_valid_activity_request', false ) ) {
-					throw new Exception( '-1 Not a valid activity request' );
-				}
-
-				// Return error if activities are not enabled.
-				if ( ! bp_is_active( 'activity' ) ) {
-					throw new Exception( '-1 Activity component not activated' );
-				}
-
-				$source = sanitize_text_field( $_POST['source'] ?? $_POST['component'] );
-
-				// The original `action` was the `admin-ajax.php` action, which is no longer needed.
-				// Renaming this allows simple handlers to pass the sanitized $_POST directly to `bp_activity_add()`.
-				$_POST['action'] = $_POST['message'] ?? '';
-
-				// Slack and GlotPress sometimes include user IDs in a different location, and they always use
-				// `sanitize_activity()`, which checks for a valid user ID. Checking here too adds complexity and
-				// is unnecessary.
-				if ( ! in_array( $source, array( 'slack', 'glotpress' ), true ) ) {
-					if ( empty( $_POST['user'] ) && empty( $_POST['user_id'] ) ) {
-						throw new Exception( '-1 No user specified.' );
-					}
-				}
-
-				// Disable default BP moderation
-				remove_action( 'bp_activity_before_save', 'bp_activity_check_moderation_keys', 2 );
-				remove_action( 'bp_activity_before_save', 'bp_activity_check_blacklist_keys',  2 );
-
-				// Disable requirement that user have a display_name set
-				remove_filter( 'bp_activity_before_save', 'bporg_activity_requires_display_name' );
-
-				// If an activity doesn't require special logic, then `add_activity()` can be called directly. Compare
-				// Learn and Slack to see the difference.
-				switch ( $source ) {
-					case 'forum':
-						$activity_id = $this->handle_forum_activity();
-						break;
-					case 'learn':
-						$activity_id = bp_activity_add( $this->sanitize_activity( $_POST ) );
-						break;
-					case 'glotpress':
-						$activity_id = $this->handle_glotpress_activity( $_POST );
-						break;
-					case 'plugin':
-						$activity_id = $this->handle_plugin_activity();
-						break;
-					case 'theme':
-						$activity_id = $this->handle_theme_activity();
-						break;
-					case 'trac':
-						$activity_id = $this->handle_trac_activity();
-						break;
-					case 'wordcamp':
-						$activity_id = $this->handle_wordcamp_activity();
-						break;
-					case 'wordpress':
-						$activity_id = $this->handle_wordpress_activity();
-						break;
-					case 'slack':
-						$activity_id = $this->handle_slack_activity();
-						break;
-					default:
-						throw new Exception( '-1 Unrecognized activity source' );
-						break;
-				}
-
-				if ( is_wp_error( $activity_id ) ) {
-					throw new Exception( '-1 Unable to save activity: ' . $activity_id->get_error_message() );
-				} elseif ( str_starts_with( $activity_id, '-1' ) ) {
-					throw new Exception( $activity_id );
-				} elseif ( false === $activity_id || intval( $activity_id ) <= 0 ) {
-					throw new Exception( '-1 Unable to save activity' );
-				} else {
-					$this->maybe_update_last_activity();
-				}
-
-				$response = '1';
-
-			} catch ( Exception $exception ) {
-				trigger_error( $exception->getMessage(), E_USER_WARNING );
-
-				$response = $exception->getMessage();
+		public function handle_activity( array $data ) {
+			if ( ! bp_is_active( 'activity' ) ) {
+				return new WP_Error( 'activity_inactive', 'Activity component not activated', [ 'status' => 500 ] );
 			}
 
-			die( $response );
+			$source = sanitize_text_field( $data['source'] ?? $data['component'] );
+
+			// The original `action` was the `admin-ajax.php` action, which is no longer needed.
+			// Renaming this allows simple handlers to pass the sanitized data directly to `bp_activity_add()`.
+			$data['action'] = $data['message'] ?? '';
+
+			// Slack and GlotPress sometimes include user IDs in a different location, and they always use
+			// `sanitize_activity()`, which checks for a valid user ID. Checking here too adds complexity and
+			// is unnecessary.
+			if ( ! in_array( $source, array( 'slack', 'glotpress' ), true ) ) {
+				if ( empty( $data['user'] ) && empty( $data['user_id'] ) ) {
+					return new WP_Error( 'no_user', 'No user specified.', [ 'status' => 400 ] );
+				}
+			}
+
+			// Disable default BP moderation
+			remove_action( 'bp_activity_before_save', 'bp_activity_check_moderation_keys', 2 );
+			remove_action( 'bp_activity_before_save', 'bp_activity_check_blacklist_keys',  2 );
+
+			// Disable requirement that user have a display_name set
+			remove_filter( 'bp_activity_before_save', 'bporg_activity_requires_display_name' );
+
+			// If an activity doesn't require special logic, then `add_activity()` can be called directly. Compare
+			// Learn and Slack to see the difference.
+			switch ( $source ) {
+				case 'forum':
+					$activity_id = $this->handle_forum_activity( $data );
+					break;
+				case 'generic':
+				case 'learn':
+					$activity_id = bp_activity_add( $this->sanitize_activity( $data ) );
+					break;
+				case 'glotpress':
+					$activity_id = $this->handle_glotpress_activity( $data );
+					break;
+				case 'plugin':
+					$activity_id = $this->handle_plugin_activity( $data );
+					break;
+				case 'theme':
+					$activity_id = $this->handle_theme_activity( $data );
+					break;
+				case 'trac':
+					$activity_id = $this->handle_trac_activity( $data );
+					break;
+				case 'wordcamp':
+					$activity_id = $this->handle_wordcamp_activity( $data );
+					break;
+				case 'groups':
+					$activity_id = $this->handle_groups_activity( $data );
+					break;
+				case 'wordpress':
+					$activity_id = $this->handle_wordpress_activity( $data );
+					break;
+				case 'slack':
+					$activity_id = $this->handle_slack_activity( $data );
+					break;
+				default:
+					return new WP_Error( 'unknown_source', 'Unrecognized activity source', [ 'status' => 400 ] );
+			}
+
+			if ( is_wp_error( $activity_id ) ) {
+				// Keep the handler's status, so client errors aren't reported as 500s.
+				return new WP_Error(
+					'activity_failed',
+					'Unable to save activity: ' . $activity_id->get_error_message(),
+					[ 'status' => $activity_id->get_error_data()['status'] ?? 500 ]
+				);
+			} elseif ( is_string( $activity_id ) && str_starts_with( $activity_id, '-1' ) ) {
+				return new WP_Error( 'activity_failed', $activity_id, [ 'status' => 500 ] );
+			} elseif ( false === $activity_id || intval( $activity_id ) <= 0 ) {
+				return new WP_Error( 'activity_failed', 'Unable to save activity', [ 'status' => 500 ] );
+			}
+
+			// Organizers add event speakers and hosts, so a groups activity says nothing about when the user was last active.
+			if ( 'groups' !== $source ) {
+				$this->maybe_update_last_activity( $data );
+			}
+
+			return true;
 		}
 
 		/**
@@ -283,14 +331,13 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * Adds/Updates user meta to track last activity.
 		 *
 		 */
-		public static function maybe_update_last_activity() {
+		public static function maybe_update_last_activity( array $data = array() ) {
 
-			$user = self::get_user( $_POST['user'] );
-			
+			$user = self::get_user( $data['user'] ?? ( $data['user_id'] ?? 0 ) );
 			if ( ! $user ) {
 				return;
 			}
-			
+
 			$user_activity_cache_key = 'wporg-user-activity-logger-' . $user->ID;
 
 			// Adds some caching to avoid unnecessary updates since we only store day.
@@ -309,7 +356,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		}
 
 		/**
-		 * Sanitize `$_POST` args intended for `bp_activity_add()`.
+		 * Sanitize request args intended for `bp_activity_add()`.
 		 *
 		 * @throws Exception
 		 */
@@ -332,8 +379,10 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			$activity = array_intersect_key( $activity, $defaults );
 			$activity = array_merge( $defaults, $activity );
 
+			// Escaping `content` keeps it from being reinterpreted as block markup after BuddyPress unslashes it on output.
 			$filters = array(
-				'wp_kses_data'        => array( 'action', 'content' ),
+				'wp_kses_data'        => array( 'action' ),
+				'esc_html'            => array( 'content' ),
 				'sanitize_text_field' => array( 'component', 'type' ),
 				'intval'              => array( 'user_id', 'item_id', 'secondary_item_id' ),
 				'sanitize_url'        => array( 'primary_link' ),
@@ -348,6 +397,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			$user = self::get_user( $activity['user_id'] );
 
 			if ( ! $user ) {
+				// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Plain-text API response; the interpolated user ID is intval()'d above.
 				throw new Exception( '-1 Activity reported for unrecognized user ID: ' . $activity['user_id'] );
 			}
 
@@ -363,102 +413,118 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * Recognized activities:
 		 *  - Creating new topic
 		 *  - Replying to a topic
+		 *  - Editing a topic or reply
 		 *  - Removing a topic
 		 *  - Removing a topic reply
 		 */
-		private function handle_forum_activity() {
-			$user = self::get_user( $_POST['user'] );
+		private function handle_forum_activity( array $data ) {
+			$user = self::get_user( $data['user'] );
 			$type = '';
 
 			// Check for valid user.
 			if ( ! $user ) {
-				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $_POST['user'] );
+				return new WP_Error( 'unknown_user', 'Activity reported for unrecognized user : ' . sanitize_text_field( $data['user'] ), array( 'status' => 400 ) );
 			}
 
 			// Check for valid forum activities.
 			$activities = array(
 				'create-topic' => 'forum_topic_create',
+				'update-topic' => 'forum_topic_update',
 				'remove-topic' => 'forum_topic_remove',
 				'create-reply' => 'forum_reply_create',
+				'update-reply' => 'forum_reply_update',
 				'remove-reply' => 'forum_reply_remove',
 			);
-			if ( ! empty( $_POST['activity'] ) && ! empty( $activities[ $_POST['activity'] ] ) ) {
-				$type = $activities[ $_POST['activity'] ];
+			if ( ! empty( $data['activity'] ) && ! empty( $activities[ $data['activity'] ] ) ) {
+				$type = $activities[ $data['activity'] ];
 			} else {
-				return '-1 Unrecognized forum activity.';
+				return new WP_Error( 'unknown_activity', 'Unrecognized forum activity.', array( 'status' => 400 ) );
 			}
 
 			// Check for required args.
 			$required_args = array( 'forum_id' );
-			if ( in_array( $type, array( 'forum_topic_create', 'forum_reply_create' ) ) ) {
-				$required_args[] = 'message';
-				$required_args[] = 'url';
-				$required_args   = array_merge( $required_args, array( 'title', 'site', 'message', 'url' ) );
+			if ( in_array( $type, array( 'forum_topic_create', 'forum_topic_update', 'forum_reply_create', 'forum_reply_update' ) ) ) {
+				$required_args = array_merge( $required_args, array( 'title', 'site', 'url' ) );
 			}
-			if ( in_array( $type, array( 'forum_topic_create', 'forum_topic_remove' ) ) ) {
+			if ( in_array( $type, array( 'forum_topic_create', 'forum_topic_update', 'forum_topic_remove' ) ) ) {
 				$required_args[] = 'topic_id';
 			} else {
 				$required_args[] = 'post_id';
 			}
-			$this->require_args( $required_args );
+
+			$has_required_args = $this->require_args( $required_args, $data );
+			if ( is_wp_error( $has_required_args ) ) {
+				return $has_required_args;
+			}
 
 			// Determine 'item_id' value based on context.
-			$item_id = in_array( $type, array( 'forum_topic_create', 'forum_topic_remove' ) ) ?
-				intval( $_POST['topic_id'] ) :
-				intval( $_POST['post_id'] );
+			$item_id = in_array( $type, array( 'forum_topic_create', 'forum_topic_update', 'forum_topic_remove' ) ) ?
+				intval( $data['topic_id'] ) :
+				intval( $data['post_id'] );
 
 			// Find an existing activity uniquely identified by the reported criteria.
 			// For a creation, this prevents duplication and permits a previously
 			// trashed/spammed/unapproved activity to be restored.
+			// For an edit, this is the activity whose excerpt gets refreshed.
 			// For a removal, this is used to find the activity to mark it as spam.
 			// Note: It's unlikely, but possible, that this is a non-unique request.
 			$args = array(
 				'user_id'           => $user->ID,
 				'component'         => 'forums',
-				'type'              => str_replace( 'remove', 'create', $type ),
+				'type'              => str_replace( array( 'update', 'remove' ), 'create', $type ),
 				'item_id'           => $item_id,
-				'secondary_item_id' => intval( $_POST['forum_id'] ),
+				'secondary_item_id' => intval( $data['forum_id'] ),
 			);
 			$activity_id  = bp_activity_get_activity_id( $args );
 			$activity_obj = $activity_id ? new BP_Activity_Activity( $activity_id ) : false;
 
-			// Record the creation of a topic or reply.
-			if ( in_array( $type, array( 'forum_topic_create', 'forum_reply_create' ) ) ) {
-				if ( $activity_obj ) {
-					bp_activity_mark_as_ham( $activity_obj, 'by_source' );
-					$activity_obj->save();
-
-					return true;
-				}
-
+			// Record the creation or edit of a topic or reply.
+			if ( in_array( $type, array( 'forum_topic_create', 'forum_topic_update', 'forum_reply_create', 'forum_reply_update' ) ) ) {
 				// Action message for topic creation.
-				if ( 'forum_topic_create' === $type ) {
+				if ( in_array( $type, array( 'forum_topic_create', 'forum_topic_update' ) ) ) {
 					$action = sprintf(
 						'Created a topic, <i><a href="%s">%s</a></i>, on the site %s',
-						esc_url( $_POST['url'] ),
-						esc_html( $_POST['title'] ),
-						esc_html( $_POST['site'] )
+						esc_url( $data['url'] ),
+						esc_html( $data['title'] ),
+						esc_html( $data['site'] )
 					);
 
 				} else {
 					 // Action message for reply creation.
 					$action = sprintf(
 						'Posted a <a href="%s">reply</a> to <i>%s</i>, on the site %s',
-						esc_url( $_POST['url'] ),
-						esc_html( $_POST['title'] ),
-						esc_html( $_POST['site'] )
+						esc_url( $data['url'] ),
+						esc_html( $data['title'] ),
+						esc_html( $data['site'] )
 					);
+				}
+
+				if ( $activity_obj ) {
+					if ( in_array( $type, array( 'forum_topic_create', 'forum_reply_create' ) ) ) {
+						bp_activity_mark_as_ham( $activity_obj, 'by_source' );
+					}
+
+					// Keep the excerpt in sync with the post's current content.
+					$activity_obj->action  = $action;
+					$activity_obj->content = esc_html( $data['message'] ?? '' );
+
+					return $activity_obj->save();
+				}
+
+				// Edits never add an activity, nor do topics and replies without an excerpt, such as quote-only ones.
+				if ( in_array( $type, array( 'forum_topic_update', 'forum_reply_update' ) ) || empty( $data['message'] ) ) {
+					return true;
 				}
 
 				$args = array(
 					'user_id'           => $user->ID,
 					'action'            => $action,
-					'content'           => esc_html( $_POST['message'] ),
-					'primary_link'      => esc_url( $_POST['url'] ),
+					'content'           => esc_html( $data['message'] ),
+					'primary_link'      => esc_url( $data['url'] ),
 					'component'         => 'forums',
 					'type'              => $type,
 					'item_id'           => $item_id,
-					'secondary_item_id' => intval( $_POST['forum_id'] ),
+					'secondary_item_id' => intval( $data['forum_id'] ),
 					'hide_sitewide'     => false,
 				);
 
@@ -469,7 +535,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				if ( ! $activity_obj ) {
 					// Verbose error on development environments.
 					if ( 'production' != wp_get_environment_type() ) {
-						return '-1 Activity not previously reported.';
+						return new WP_Error( 'unknown_activity_item', 'Activity not previously reported.', array( 'status' => 404 ) );
 					}
 
 					// Don't need to worry about this on production.
@@ -489,25 +555,25 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * Recognized activities:
 		 *  - Creating new plugin
 		 */
-		private function handle_plugin_activity() {
-			$user = self::get_user( $_POST['user'] );
+		private function handle_plugin_activity( array $data ) {
+			$user = self::get_user( $data['user'] );
 
 			if ( ! $user ) {
-				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $_POST['user'] );
+				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $data['user'] );
 			}
 
 			$args = array(
 				'user_id'           => $user->ID,
 				'action'            => sprintf(
 					'Released a new plugin, <a href="%s">%s</a>',
-					esc_url( $_POST['url'] ),
-					$_POST['title']
+					esc_url( $data['url'] ),
+					esc_html( $data['title'] )
 				),
 				'content'           => '',
-				'primary_link'      => $_POST['url'],
+				'primary_link'      => sanitize_url( $data['url'] ),
 				'component'         => 'plugins',
 				'type'              => 'plugin_create',
-				'item_id'           => intval( $_POST['plugin_id'] ),
+				'item_id'           => intval( $data['plugin_id'] ),
 				'secondary_item_id' => false,
 				'hide_sitewide'     => false,
 			);
@@ -521,25 +587,25 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * Recognized activities:
 		 *  - Creating new theme
 		 */
-		private function handle_theme_activity() {
-			$user = self::get_user( $_POST['user'] );
+		private function handle_theme_activity( array $data ) {
+			$user = self::get_user( $data['user'] );
 
 			if ( ! $user ) {
-				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $_POST['user'] );
+				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $data['user'] );
 			}
 
 			$args = array(
 				'user_id'           => $user->ID,
 				'action'            => sprintf(
 					'Released a new theme, <a href="%s">%s</a>',
-					esc_url( $_POST['url'] ),
-					$_POST['title']
+					esc_url( $data['url'] ),
+					esc_html( $data['title'] )
 				),
 				'content'           => '',
-				'primary_link'      => $_POST['url'],
+				'primary_link'      => sanitize_url( $data['url'] ),
 				'component'         => 'themes',
 				'type'              => 'theme_create',
-				'item_id'           => intval( $_POST['theme_id'] ),
+				'item_id'           => intval( $data['theme_id'] ),
 				'secondary_item_id' => false,
 				'hide_sitewide'     => false,
 			);
@@ -556,37 +622,37 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 *  - Making a commit
 		 *  - Receiving props on a commit
 		 */
-		private function handle_trac_activity() {
-			$user = self::get_user( $_POST['user'] );
+		private function handle_trac_activity( array $data ) {
+			$user = self::get_user( $data['user'] );
 
 			if ( ! $user ) {
-				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $_POST['user'] );
+				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $data['user'] );
 			}
 
-			if ( ! empty( $_POST['description'] ) ) {
+			if ( ! empty( $data['description'] ) ) {
 
 				$args = array(
 					'user_id'           => $user->ID,
-					'action'            => sprintf( 'Created a new ticket in %s Trac', $_POST['trac'] ),
-					'content'           => $_POST['title'],
+					'action'            => sprintf( 'Created a new ticket in %s Trac', esc_html( $data['trac'] ) ),
+					'content'           => esc_html( $data['title'] ),
 					'component'         => 'tracs',
 					'type'              => 'trac_ticket_create',
-					'item_id'           => intval( $_POST['id'] ),
+					'item_id'           => intval( $data['id'] ),
 					'secondary_item_id' => false,
 					'hide_sitewide'     => false,
 				);
 
 				return bp_activity_add( $args );
 
-			} elseif ( ! empty( $_POST['comment'] ) ) {
+			} elseif ( ! empty( $data['comment'] ) ) {
 
 				$args = array(
 					'user_id'           => $user->ID,
-					'action'            => sprintf( 'Posted a reply to <i>%s</i> in %s Trac', $_POST['title'], $_POST['trac'] ),
-					'content'           => $_POST['comment'],
+					'action'            => sprintf( 'Posted a reply to <i>%s</i> in %s Trac', esc_html( $data['title'] ), esc_html( $data['trac'] ) ),
+					'content'           => esc_html( $data['comment'] ),
 					'component'         => 'tracs',
 					'type'              => 'trac_comment_create',
-					'item_id'           => intval( $_POST['id'] ),
+					'item_id'           => intval( $data['id'] ),
 					'secondary_item_id' => false,
 					'hide_sitewide'     => false,
 				);
@@ -598,11 +664,11 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				// Record commit to committer's activity stream
 				$args = array(
 					'user_id'           => $user->ID,
-					'action'            => sprintf( 'Committed [%s] to %s Trac', $_POST['changeset'], $_POST['trac'] ),
-					'content'           => $_POST['message'],
+					'action'            => sprintf( 'Committed [%s] to %s Trac', esc_html( $data['changeset'] ), esc_html( $data['trac'] ) ),
+					'content'           => esc_html( $data['message'] ),
 					'component'         => 'tracs',
 					'type'              => 'trac_commit_create',
-					'item_id'           => intval( $_POST['changeset'] ),
+					'item_id'           => intval( $data['changeset'] ),
 					'secondary_item_id' => false,
 					'hide_sitewide'     => false,
 				);
@@ -611,7 +677,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 				// Record props for each listed user
 				$regex = '/props\s+((?:(?:\w+\b(?<!\bfixes))(?:[,][ ]*)?)+)/i';
-				preg_match_all( $regex, $_POST['message'], $matches );
+				preg_match_all( $regex, $data['message'], $matches );
 				$usernames = explode( ',', $matches[1][0] );
 				$usernames = array_map( 'trim', $usernames );
 				$usernames = array_filter( $usernames );
@@ -622,11 +688,11 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 					}
 					$args = array(
 						'user_id'           => $user->ID,
-						'action'            => sprintf( 'Received props in %s', $_POST['trac'] ),
-						'content'           => $_POST['message'],
+						'action'            => sprintf( 'Received props in %s', esc_html( $data['trac'] ) ),
+						'content'           => esc_html( $data['message'] ),
 						'component'         => 'tracs',
 						'type'              => 'trac_props_mention',
-						'item_id'           => intval( $_POST['changeset'] ),
+						'item_id'           => intval( $data['changeset'] ),
 						'secondary_item_id' => false,
 						'hide_sitewide'     => false,
 					);
@@ -640,86 +706,70 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		/**
 		 * Handles incoming activities for WordCamp.
 		 */
-		private function handle_wordcamp_activity() {
-			$user = self::get_user( $_POST['user'] );
+		private function handle_wordcamp_activity( array $data ) {
+			$user = self::get_user( $data['user'] );
 			$type = '';
 
 			if ( ! $user ) {
-				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $_POST['user'] );
+				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $data['user'] );
 			}
 
-			if ( isset( $_POST['speaker_id'] ) && ! empty( $_POST['speaker_id'] ) ) {
+			if ( isset( $data['speaker_id'] ) && ! empty( $data['speaker_id'] ) ) {
 				$type    = 'wordcamp_speaker_add';
-				$item_id = $_POST['speaker_id'];
+				$item_id = $data['speaker_id'];
 
-				if ( isset( $_POST['wordcamp_date'] ) && ! empty( $_POST['wordcamp_date'] ) ) {
-					$action = sprintf(
-						'Confirmed as a speaker for <a href="%s">%s</a>',
-						esc_url( $_POST['url'] ),
-						$_POST['wordcamp_name']
-					);
-				} else {
-					$action = sprintf(
-						'Confirmed as a speaker for <a href="%s">%s</a>',
-						esc_url( $_POST['url'] ),
-						$_POST['wordcamp_name']
-					);
-				}
+				$action = sprintf(
+					'Confirmed as a speaker for <a href="%s">%s</a>',
+					esc_url( $data['url'] ),
+					esc_html( $data['wordcamp_name'] )
+				);
 
-			} elseif ( isset( $_POST['organizer_id'] ) && ! empty( $_POST['organizer_id'] ) ) {
+			} elseif ( isset( $data['organizer_id'] ) && ! empty( $data['organizer_id'] ) ) {
 				$type    = 'wordcamp_organizer_add';
-				$item_id = $_POST['organizer_id'];
+				$item_id = $data['organizer_id'];
 
-				if ( isset( $_POST['wordcamp_date'] ) && ! empty( $_POST['wordcamp_date'] ) ) {
-					$action = sprintf(
-						'Joined the organizing team for <a href="%s">%s</a>',
-						esc_url( $_POST['url'] ),
-						$_POST['wordcamp_name']
-					);
-				} else {
-					$action = sprintf(
-						'Joined the organizing team for <a href="%s">%s</a>',
-						esc_url( $_POST['url'] ),
-						$_POST['wordcamp_name']
-					);
-				}
+				$action = sprintf(
+					'Joined the organizing team for <a href="%s">%s</a>',
+					esc_url( $data['url'] ),
+					esc_html( $data['wordcamp_name'] )
+				);
 
-			} elseif ( isset( $_POST['type'] ) && 'mentor_assign' === $_POST['type'] ) {
+			} elseif ( isset( $data['type'] ) && 'mentor_assign' === $data['type'] ) {
 				$type          = 'wordcamp_mentor_assign';
-				$item_id       = absint( $_POST['wordcamp_id'] );
-				$wordcamp_name = sanitize_text_field( $_POST['wordcamp_name'] );
+				$item_id       = absint( $data['wordcamp_id'] );
+				$wordcamp_name = sanitize_text_field( $data['wordcamp_name'] );
 
-				if ( empty( $_POST['url'] ) ) {
+				if ( empty( $data['url'] ) ) {
 					$action = 'Started mentoring ' . $wordcamp_name;
 				} else {
 					$action = sprintf(
 						'Started mentoring <a href="%s">%s</a>',
-						sanitize_url( $_POST['url'] ),
+						sanitize_url( $data['url'] ),
 						$wordcamp_name
 					);
 				}
 
-			} elseif ( isset( $_POST['attendee_id'] ) && ! empty( $_POST['attendee_id'] ) ) {
-				$item_id = $_POST['attendee_id'];
+			} elseif ( isset( $data['attendee_id'] ) && ! empty( $data['attendee_id'] ) ) {
+				$item_id = $data['attendee_id'];
 
-				if ( 'attendee_registered' == $_POST['activity_type'] ) {
+				if ( 'attendee_registered' == $data['activity_type'] ) {
 					$type = 'wordcamp_attendee_add';
 
 					$action = sprintf(
 						'Registered to attend <a href="%s">%s</a>',
-						esc_url( $_POST['url'] ),
-						$_POST['wordcamp_name']
+						esc_url( $data['url'] ),
+						esc_html( $data['wordcamp_name'] )
 					);
 
-				} elseif ( 'attendee_checked_in' == $_POST['activity_type'] ) {
+				} elseif ( 'attendee_checked_in' == $data['activity_type'] ) {
 					$type  = 'wordcamp_attendee_checked_in';
-					$order = absint( $_POST['checked_in_count'] );
+					$order = absint( $data['checked_in_count'] );
 
 					$action = sprintf(
 						'Is the %s person to arrive at <a href="%s">%s</a>',
 						$this->append_ordinal_suffix( $order ),
-						esc_url( $_POST['url'] ),
-						$_POST['wordcamp_name']
+						esc_url( $data['url'] ),
+						esc_html( $data['wordcamp_name'] )
 					);
 				}
 			}
@@ -732,11 +782,11 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				'user_id'           => $user->ID,
 				'action'            => $action,
 				'content'           => '',
-				'primary_link'      => $_POST['url'] ?? '',
+				'primary_link'      => sanitize_url( $data['url'] ?? '' ),
 				'component'         => 'wordcamp',
 				'type'              => $type,
 				'item_id'           => intval( $item_id ),
-				'secondary_item_id' => intval( $_POST['wordcamp_id'] ),
+				'secondary_item_id' => intval( $data['wordcamp_id'] ),
 				'hide_sitewide'     => false,
 			);
 
@@ -773,31 +823,172 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		}
 
 		/**
-		 * Handles incoming activities for a WordPress install.
+		 * Handles incoming activities for WordPress Groups events on events.wordpress.org.
+		 *
+		 * One activity is kept per user, role, event and group. `add` creates it, or refreshes
+		 * and restores an existing one. `remove` marks it as spam, so a later `add` can restore it.
+		 *
+		 * Speakers and hosts are sent once the event has ended, so the activity is dated after it.
+		 * A restored activity is dated when it's restored, the same as a new one. A recurring
+		 * series sends its speakers and hosts once, after its first date.
+		 *
+		 * Recognized roles:
+		 *  - speaker
+		 *  - host
+		 *
+		 * @param array $data The request data.
+		 * @return int|bool|WP_Error The activity ID or true on success.
 		 */
-		private function handle_wordpress_activity() {
-			$user = self::get_user( $_POST['user'] );
-			$content      = $_POST['content'];
-			$primary_link = sanitize_url( $_POST['url'] );
+		private function handle_groups_activity( array $data ) {
+			// Volunteers are reserved for later.
+			$types = array(
+				'speaker' => 'group_speaker_add',
+				'host'    => 'group_host_add',
+			);
 
-			if ( ! $user ) {
-				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $_POST['user'] );
+			// Names the role, not an action, so it doesn't claim the event happened.
+			$labels = array(
+				'speaker' => array( 'Speaker at', 'Speaker at the recurring event' ),
+				'host'    => array( 'Host of', 'Host of the recurring event' ),
+			);
+
+			foreach ( array( 'user', 'command', 'role', 'event_id', 'group_id', 'event_title', 'group_name', 'url', 'group_url', 'recurring' ) as $key ) {
+				if ( isset( $data[ $key ] ) && ! is_scalar( $data[ $key ] ) ) {
+					return new WP_Error( 'invalid_arg', 'Invalid argument: ' . $key, array( 'status' => 400 ) );
+				}
 			}
 
-			if ( isset( $_POST['comment_id'] ) && ! empty( $_POST['comment_id'] ) ) {
+			$user = self::get_user( $data['user'] ?? '' );
+			if ( ! $user ) {
+				return new WP_Error( 'unknown_user', 'Activity reported for unrecognized user: ' . sanitize_text_field( $data['user'] ?? '' ), array( 'status' => 400 ) );
+			}
+
+			$command = $data['command'] ?? '';
+			if ( ! in_array( $command, array( 'add', 'remove' ), true ) ) {
+				return new WP_Error( 'unknown_command', 'Unrecognized groups command.', array( 'status' => 400 ) );
+			}
+
+			$role = (string) ( $data['role'] ?? '' );
+			if ( ! isset( $types[ $role ] ) ) {
+				return new WP_Error( 'unknown_role', 'Unrecognized groups role.', array( 'status' => 400 ) );
+			}
+
+			$required_args = array( 'event_id', 'group_id' );
+			if ( 'add' === $command ) {
+				$required_args = array_merge( $required_args, array( 'event_title', 'group_name', 'url', 'group_url' ) );
+			}
+
+			$has_required_args = $this->require_args( $required_args, $data );
+			if ( is_wp_error( $has_required_args ) ) {
+				return $has_required_args;
+			}
+
+			$event_id = absint( $data['event_id'] );
+			$group_id = absint( $data['group_id'] );
+			if ( ! $event_id || ! $group_id ) {
+				return new WP_Error( 'invalid_ids', 'The event and group IDs must be positive integers.', array( 'status' => 400 ) );
+			}
+
+			// The type, event and group identify the activity, so a removed one can be found and restored.
+			$args = array(
+				'user_id'           => $user->ID,
+				'component'         => 'community-events',
+				'type'              => $types[ $role ],
+				'item_id'           => $event_id,
+				'secondary_item_id' => $group_id,
+			);
+
+			$activity_id  = bp_activity_get_activity_id( $args );
+			$activity_obj = $activity_id ? new BP_Activity_Activity( $activity_id ) : false;
+
+			if ( 'remove' === $command ) {
+				// Nothing to remove. The sender retries errors, so this isn't one.
+				if ( ! $activity_obj ) {
+					return true;
+				}
+
+				bp_activity_mark_as_spam( $activity_obj, 'by_source' );
+
+				return $activity_obj->save();
+			}
+
+			$url       = sanitize_url( $data['url'] );
+			$group_url = sanitize_url( $data['group_url'] );
+
+			foreach ( array( $url, $group_url ) as $link ) {
+				$scheme = wp_parse_url( $link, PHP_URL_SCHEME );
+				$host   = wp_parse_url( $link, PHP_URL_HOST );
+
+				if ( ! in_array( $scheme, array( 'http', 'https' ), true ) || 'events.wordpress.org' !== strtolower( (string) $host ) ) {
+					return new WP_Error( 'invalid_url', 'Groups URLs must be on events.wordpress.org.', array( 'status' => 400 ) );
+				}
+			}
+
+			$action = sprintf(
+				'%s <a href="%s">%s</a> with <a href="%s">%s</a>',
+				$labels[ $role ][ empty( $data['recurring'] ) ? 0 : 1 ],
+				esc_url( $url ),
+				esc_html( $data['event_title'] ),
+				esc_url( $group_url ),
+				esc_html( $data['group_name'] )
+			);
+
+			if ( $activity_obj ) {
+				$was_removed = (bool) $activity_obj->is_spam;
+
+				bp_activity_mark_as_ham( $activity_obj, 'by_source' );
+
+				if ( $was_removed ) {
+					$activity_obj->date_recorded = bp_core_current_time();
+				}
+
+				// The event or group may have been renamed or moved since the activity was recorded.
+				$activity_obj->action       = $action;
+				$activity_obj->primary_link = $url;
+
+				return $activity_obj->save();
+			}
+
+			return bp_activity_add(
+				array_merge(
+					$args,
+					array(
+						'action'        => $action,
+						'content'       => '',
+						'primary_link'  => $url,
+						'hide_sitewide' => false,
+						'error_type'    => 'wp_error',
+					)
+				)
+			);
+		}
+
+		/**
+		 * Handles incoming activities for a WordPress install.
+		 */
+		private function handle_wordpress_activity( array $data ) {
+			$user = self::get_user( $data['user'] );
+			$content      = esc_html( $data['content'] );
+			$primary_link = sanitize_url( $data['url'] );
+
+			if ( ! $user ) {
+				return '-1 Activity reported for unrecognized user : ' . sanitize_text_field( $data['user'] );
+			}
+
+			if ( isset( $data['comment_id'] ) && ! empty( $data['comment_id'] ) ) {
 				$type    = 'blog_comment_create';
-				$item_id = $_POST['comment_id'];
+				$item_id = $data['comment_id'];
 				$action  = sprintf(
 					'Wrote a <a href="%s">comment</a> on the post <i>%s</i>, on the site %s',
-					esc_url( $_POST['url'] ),
-					$_POST['title'],
-					$_POST['blog']
+					esc_url( $data['url'] ),
+					esc_html( $data['title'] ),
+					esc_html( $data['blog'] )
 				);
-			} elseif ( isset( $_POST['type'] ) && 'new' === $_POST['type'] ) {
+			} elseif ( isset( $data['type'] ) && 'new' === $data['type'] ) {
 				$type    = 'blog_post_create';
-				$item_id = $_POST['post_id'];
+				$item_id = $data['post_id'];
 
-				switch ( $_POST['post_type'] ) {
+				switch ( $data['post_type'] ) {
 					case 'wporg_workshop':
 						$post_type = 'workshop';
 						break;
@@ -811,7 +1002,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 						break;
 
 					case 'handbook':
-					case str_contains( $_POST['post_type'], '-handbook' ):
+					case str_contains( $data['post_type'], '-handbook' ):
 						$post_type = 'handbook page';
 						break;
 
@@ -822,29 +1013,43 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				$action = sprintf(
 					'Wrote a new %s, <i><a href="%s">%s</a></i>, on the site %s',
 					$post_type,
-					esc_url( $_POST['url'] ),
-					$_POST['title'],
-					$_POST['blog']
+					esc_url( $data['url'] ),
+					esc_html( $data['title'] ),
+					esc_html( $data['blog'] )
 				);
-			} elseif ( isset( $_POST['type'] ) && 'update' === $_POST['type'] ) {
+			} elseif ( isset( $data['type'] ) && 'update' === $data['type'] ) {
 				// Handbooks are currently the only post type that send notifications of updates.
 				$type    = 'blog_handbook_update';
-				$item_id = $_POST['post_id'];
+				$item_id = $data['post_id'];
 				$action  = ''; // Will be set by `digest_bump()`
 				$content = false;
-				$primary_link = sanitize_url( $_POST['blog_url'] ); // To group digest entries by site.
+				$primary_link = sanitize_url( $data['blog_url'] ); // To group digest entries by site.
 
-				$singular = sprintf(
-					'Updated a handbook page on <a href="%s">%s</a>.',
-					sanitize_url( $_POST['blog_url'] ),
-					sanitize_text_field( $_POST['blog'] )
-				);
+				if ( ! empty( $data['url'] ) && ! empty( $data['title'] ) ) {
+					// Link the page itself while the digest holds a single update (#8228).
+					$singular = sprintf(
+						'Updated the handbook page <i><a href="%s">%s</a></i> on <a href="%s">%s</a>.',
+						esc_url( $data['url'] ),
+						sanitize_text_field( $data['title'] ),
+						sanitize_url( $data['blog_url'] ),
+						sanitize_text_field( $data['blog'] )
+					);
+					// `digest_bump()` runs this through sprintf(); escape literal
+					// percent signs from encoded URLs or titles.
+					$singular = str_replace( '%', '%%', $singular );
+				} else {
+					$singular = sprintf(
+						'Updated a handbook page on <a href="%s">%s</a>.',
+						sanitize_url( $data['blog_url'] ),
+						sanitize_text_field( $data['blog'] )
+					);
+				}
 
 				$plural = sprintf(
 					'Made %s updates to handbook pages on <a href="%s">%s</a>.',
-					'%d',
-					sanitize_url( $_POST['blog_url'] ),
-					sanitize_text_field( $_POST['blog'] )
+					'%s',
+					sanitize_url( $data['blog_url'] ),
+					sanitize_text_field( $data['blog'] )
 				);
 			}
 
@@ -877,8 +1082,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 *
 		 * @return bool|string `true` if all activities are added, string error message if any of them fail.
 		 */
-		protected function handle_slack_activity() {
-			$activity_type  = sanitize_text_field( $_POST['activity'] );
+		protected function handle_slack_activity( array $data ) {
+			$activity_type  = sanitize_text_field( $data['activity'] );
 			$user_case_args = array();
 			$errors         = '';
 
@@ -890,7 +1095,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			switch ( $activity_type ) {
 				case 'props_given':
-					$user_case_args = $this->handle_props_given( $_POST );
+					$user_case_args = $this->handle_props_given( $data );
 					break;
 
 				default:
@@ -929,9 +1134,10 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			);
 
 			$action_received = sprintf(
-				'<a href="%1$s">Received props</a> from <a href="https://profiles.wordpress.org/%2$s/">@%2$s</a> in <a href="https://make.wordpress.org/chat/">Slack</a>',
+				'<a href="%1$s">Received props</a> from <a href="%2$s">@%3$s</a> in <a href="https://make.wordpress.org/chat/">Slack</a>',
 				esc_url_raw( $url ),
-				$giver_username,
+				esc_url( 'https://profiles.wordpress.org/' . rawurlencode( $giver_username ) . '/' ),
+				esc_html( $giver_username ),
 			);
 
 			$user_case_args[] = array(
@@ -974,6 +1180,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			foreach ( $activities as $activity ) {
 				$bump        = intval( $activity['bump'] ?? 1 );
+				$project  = $this->get_glotpress_project( $activity );
 				$activity = $this->sanitize_activity( $activity );
 
 				switch ( $activity['type'] ) {
@@ -990,8 +1197,20 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 						break;
 				}
 
-				$singular    = $action . ' %d string on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
-				$plural      = $action . ' %d strings on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
+				// Keep the projects from earlier today, so the digest can list all of them.
+				$digest_id = $this->get_digest_id( $activity );
+				$projects  = $digest_id ? ( bp_activity_get_meta( $digest_id, 'digest_projects', true ) ?: array() ) : array();
+
+				// Sub-projects of one project can link to different pages, so group them by the project and keep the first link.
+				if ( $project ) {
+					$projects[ $project['key'] ?: $project['url'] ] ??= $project;
+				}
+
+				// `digest_bump()` runs this through sprintf(); escape literal percent signs from names or URLs.
+				$where = $projects ? str_replace( '%', '%%', ' for ' . $this->format_glotpress_projects( $projects ) ) : '';
+
+				$singular    = $action . ' %s string' . $where . ' on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
+				$plural      = $action . ' %s strings' . $where . ' on <a href="https://translate.wordpress.org">translate.wordpress.org</a>.';
 				$activity_id = $this->digest_bump( $activity, $bump, $singular, $plural );
 
 				if ( is_wp_error( $activity_id ) ) {
@@ -1000,10 +1219,58 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 						$activity['user_id'],
 						$activity_id->get_error_message()
 					);
+				} elseif ( $project && $activity_id ) {
+					bp_activity_update_meta( $activity_id, 'digest_projects', $projects );
 				}
 			}
 
 			return $errors ?: true;
+		}
+
+		/**
+		 * Get the project of a translation activity, before `sanitize_activity()` drops its fields.
+		 *
+		 * @param array $activity The activity from translate.w.org.
+		 * @return array Empty if the activity has no project.
+		 */
+		protected function get_glotpress_project( array $activity ): array {
+			$project = array(
+				'name'   => sanitize_text_field( $activity['project_name'] ?? '' ),
+				'key'    => sanitize_text_field( $activity['project_key'] ?? '' ),
+				'url'    => sanitize_url( $activity['project_url'] ?? '' ),
+				'locale' => sanitize_text_field( $activity['project_locale'] ?? '' ),
+			);
+
+			return $project['name'] && $project['url'] ? $project : array();
+		}
+
+		/**
+		 * List the projects of a translation digest, like "A, B, C, and 2 more".
+		 *
+		 * @param array $projects Each with a `name`, `url` and `locale`.
+		 * @return string The linked project names.
+		 */
+		protected function format_glotpress_projects( array $projects ): string {
+			// Name the locale only when the projects span more than one, like formal and informal German.
+			$show_locale = count( array_unique( array_column( $projects, 'locale' ) ) ) > 1;
+			$links       = array();
+
+			foreach ( array_slice( $projects, 0, 3 ) as $project ) {
+				$name    = $show_locale && $project['locale'] ? $project['name'] . ' in ' . $project['locale'] : $project['name'];
+				$links[] = sprintf( '<a href="%s">%s</a>', esc_url( $project['url'] ), esc_html( $name ) );
+			}
+
+			if ( count( $projects ) > 3 ) {
+				$links[] = ( count( $projects ) - 3 ) . ' more';
+			}
+
+			$last = array_pop( $links );
+
+			if ( ! $links ) {
+				return $last;
+			}
+
+			return implode( ', ', $links ) . ( count( $links ) > 1 ? ',' : '' ) . ' and ' . $last;
 		}
 
 		/**
@@ -1029,52 +1296,13 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			// Also done in `sanitize_activity()`, but callers aren't guaranteed to use that.
 			$new_activity['error_type'] = 'wp_error';
 
-			$args = array(
-				'fields'   => 'ids',
-				'per_page' => 1,
-
-				'date_query' => array(
-					array(
-						'after' => date( 'Y-m-d H:i:s', strtotime( 'today midnight' ) ),
-					),
-				),
-
-				'filter_query' => array(
-					array(
-						'column'   => 'component',
-						'value'    => $new_activity['component'],
-						'relation' => 'AND',
-					),
-					array(
-						'column'   => 'type',
-						'value'    => $new_activity['type'],
-						'relation' => 'AND',
-					),
-					array(
-						'column'   => 'user_id',
-						'value'    => $new_activity['user_id'],
-						'relation' => 'AND',
-					),
-				),
-			);
-
-			if ( $group_by_site ) {
-				$args['filter_query'][] = array(
-					array(
-						'column'   => 'primary_link',
-						'value'    => $new_activity['primary_link'],
-						'relation' => 'AND',
-					),
-				);
-			}
-
-			$stored_activity_id = bp_activity_get( $args )['activities'][0] ?? false;
+			$stored_activity_id = $this->get_digest_id( $new_activity, $group_by_site );
 			$current_count      = (int) bp_activity_get_meta( $stored_activity_id, 'digest_count', true );
 			$new_total          = $current_count + $bump;
 
 			$new_action = sprintf(
 				_n( $action_singular, $action_plural, $new_total ),
-				$new_total
+				number_format_i18n( $new_total )
 			);
 
 			if ( $stored_activity_id ) {
@@ -1095,9 +1323,50 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			return $activity_id;
 		}
+
+		/**
+		 * Get today's digest entry for an activity.
+		 *
+		 * @param array $new_activity  The activity.
+		 * @param bool  $group_by_site See `digest_bump()`.
+		 * @return int|false The activity ID, or false if there's no entry yet.
+		 */
+		protected function get_digest_id( array $new_activity, bool $group_by_site = false ) {
+			$columns = array( 'component', 'type', 'user_id' );
+
+			if ( $group_by_site ) {
+				$columns[] = 'primary_link';
+			}
+
+			$filter_query = array();
+
+			foreach ( $columns as $column ) {
+				$filter_query[] = array(
+					'column'   => $column,
+					'value'    => $new_activity[ $column ],
+					'relation' => 'AND',
+				);
+			}
+
+			$digest = bp_activity_get(
+				array(
+					'fields'       => 'ids',
+					'per_page'     => 1,
+					'date_query'   => array(
+						array(
+							'after' => gmdate( 'Y-m-d H:i:s', strtotime( 'today midnight' ) ),
+						),
+					),
+					'filter_query' => $filter_query,
+				)
+			);
+
+			return $digest['activities'][0] ?? false;
+		}
 	} /* /class WPOrg_Profiles_Activity_Handler */
 } /* if class_exists */
 
 if ( class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
-	new WPOrg_Profiles_Activity_Handler();
+	WPOrg_Profiles_Activity_Handler::get_instance();
 }
+

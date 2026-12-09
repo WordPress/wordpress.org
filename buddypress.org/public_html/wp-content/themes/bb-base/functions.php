@@ -54,7 +54,7 @@ if ( bb_base_is_codex() ) {
 function bb_base_register_stylesheets() {
 
 	// Version of CSS
-	$version = '202412180001';
+	$version = '202611200055';
 
 	// Base theme styling
 	wp_enqueue_style( 'bb-base',   get_template_directory_uri()   . '/style.css', false,                         $version, 'screen' );
@@ -72,14 +72,19 @@ function bb_base_register_stylesheets() {
 }
 add_action( 'wp_enqueue_scripts', 'bb_base_register_stylesheets' );
 
+function bb_base_register_scripts() {
+	wp_enqueue_script( 'bb-base-mobile-menu', get_template_directory_uri() . '/js/mobile-menu.js', array(), '202611180001', true );
+}
+add_action( 'wp_enqueue_scripts', 'bb_base_register_scripts' );
+
 function bb_base_topic_search_form() {
 ?>
 
 	<form role="search" method="get" id="searchform" action="">
 		<div>
-			<h2><?php _e( 'Forum Search', 'bborg'); ?></h2>
-			<label class="screen-reader-text hidden" for="ts"><?php _e( 'Search for:', 'bborg' ); ?></label>
-			<input type="text" value="<?php echo bb_base_topic_search_query(); ?>" name="ts" id="ts" placeholder="<?php esc_attr_e( 'Search', 'bborg' ); ?>" />
+			<h2><?php esc_html_e( 'Forum Search', 'bborg' ); ?></h2>
+			<label class="screen-reader-text hidden" for="ts"><?php esc_html_e( 'Search for:', 'bborg' ); ?></label>
+			<input type="text" value="<?php echo esc_attr( bb_base_topic_search_query() ); ?>" name="ts" id="ts" placeholder="<?php esc_attr_e( 'Search', 'bborg' ); ?>" />
 		</div>
 	</form>
 
@@ -91,9 +96,9 @@ function bb_base_reply_search_form() {
 
 	<form role="search" method="get" id="searchform" action="">
 		<div>
-			<h2><?php _e( 'Reply Search', 'bborg'); ?></h2>
-			<label class="screen-reader-text hidden" for="rs"><?php _e( 'Search for:', 'bborg' ); ?></label>
-			<input type="text" value="<?php echo bb_base_reply_search_query(); ?>" name="rs" id="rs" placeholder="<?php esc_attr_e( 'Search', 'bborg' ); ?>" />
+			<h2><?php esc_html_e( 'Reply Search', 'bborg' ); ?></h2>
+			<label class="screen-reader-text hidden" for="rs"><?php esc_html_e( 'Search for:', 'bborg' ); ?></label>
+			<input type="text" value="<?php echo esc_attr( bb_base_reply_search_query() ); ?>" name="rs" id="rs" placeholder="<?php esc_attr_e( 'Search', 'bborg' ); ?>" />
 		</div>
 	</form>
 
@@ -105,9 +110,9 @@ function bb_base_plugin_search_form() {
 
 	<form role="search" method="get" id="searchform" action="">
 		<div>
-			<h2><?php _e( 'Plugin Search', 'bborg'); ?></h2>
-			<label class="screen-reader-text hidden" for="ps"><?php _e( 'Search for:', 'bborg' ); ?></label>
-			<input type="text" value="<?php echo bb_base_plugin_search_query(); ?>" name="ps" id="ts" placeholder="<?php esc_attr_e( 'Search', 'bborg' ); ?>" />
+			<h2><?php esc_html_e( 'Plugin Search', 'bborg' ); ?></h2>
+			<label class="screen-reader-text hidden" for="ps"><?php esc_html_e( 'Search for:', 'bborg' ); ?></label>
+			<input type="text" value="<?php echo esc_attr( bb_base_plugin_search_query() ); ?>" name="ps" id="ts" placeholder="<?php esc_attr_e( 'Search', 'bborg' ); ?>" />
 		</div>
 	</form>
 
@@ -130,7 +135,7 @@ function bb_base_topic_search_query( $escaped = true ) {
 
 function bb_base_reply_search_query( $escaped = true ) {
 
-	if ( empty( $_GET['rs'] ) ) {
+	if ( empty( $_GET['rs'] ) || ! is_scalar( $_GET['rs'] ) ) {
 		return false;
 	}
 
@@ -176,32 +181,43 @@ function bb_base_single_topic_description() {
 	?>
 
 	<li class="topic-forum"><?php
-		/* translators: %s: forum title */
-		printf( __( 'In: %s', 'bborg' ),
-			sprintf( '<a href="%s">%s</a>',
+		printf(
+			/* translators: %s: Forum title. */
+			esc_html__( 'In: %s', 'bborg' ),
+			sprintf(
+				'<a href="%s">%s</a>',
 				esc_url( bbp_get_forum_permalink( bbp_get_topic_forum_id() ) ),
-				bbp_get_topic_forum_title()
+				esc_html( bbp_get_topic_forum_title() )
 			)
 		);
 	?></li>
 	<?php if ( !empty( $reply_count ) ) : ?>
-		<li class="reply-count"><?php echo $reply_count; ?></li>
+		<li class="reply-count"><?php echo wp_kses_post( $reply_count ); ?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $voice_count ) ) : ?>
-		<li class="voice-count"><?php echo $voice_count; ?></li>
+		<li class="voice-count"><?php echo esc_html( $voice_count ); ?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $last_reply  ) ) : ?>
 		<li class="topic-freshness-author"><?php
-			/* translators: %s: reply author link */
-			printf( __( 'Last voice: %s', 'bborg' ),
-				bbp_get_author_link( array( 'type' => 'name', 'post_id' => $last_reply, 'size' => '15' ) )
+			printf(
+				/* translators: %s: Reply author link. */
+				esc_html__( 'Last voice: %s', 'bborg' ),
+				wp_kses_post(
+					bbp_get_author_link(
+						array(
+							'type'    => 'name',
+							'post_id' => $last_reply,
+							'size'    => '15',
+						)
+					)
+				)
 			);
 		?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $time_since  ) ) : ?>
 		<li class="topic-freshness-time"><?php
 			/* translators: %s: date/time link to the latest post */
-			printf( __( 'About %s', 'bborg' ), $time_since );
+			printf( esc_html__( 'About %s', 'bborg' ), wp_kses_post( $time_since ) );
 		?></li>
 	<?php endif; ?>
 	<?php if ( is_user_logged_in() ) : ?>
@@ -242,33 +258,43 @@ function bb_base_single_forum_description() {
 
 	<?php if ( bbp_get_forum_parent_id() ) : ?>
 		<li class="topic-parent"><?php
-			/* translators: %s: forum title */
-			printf( __( 'In: %s', 'bborg' ),
-				sprintf( '<a href="%s">%s</a>',
+			printf(
+				/* translators: %s: Forum title. */
+				esc_html__( 'In: %s', 'bborg' ),
+				sprintf(
+					'<a href="%s">%s</a>',
 					esc_url( bbp_get_forum_permalink( bbp_get_forum_parent_id() ) ),
-					bbp_get_forum_title( bbp_get_forum_parent_id() )
+					esc_html( bbp_get_forum_title( bbp_get_forum_parent_id() ) )
 				)
 			);
 		?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $topic_count ) ) : ?>
-		<li class="topic-count"><?php echo $topic_text; ?></li>
+		<li class="topic-count"><?php echo wp_kses_post( $topic_text ); ?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $reply_count ) ) : ?>
-		<li class="reply-count"><?php echo $reply_text; ?></li>
+		<li class="reply-count"><?php echo esc_html( $reply_text ); ?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $last_active  ) ) : ?>
 		<li class="forum-freshness-author"><?php
-			/* translators: %s: post author link */
-			printf( __( 'Last voice: %s', 'bborg' ),
-				bbp_get_author_link( array( 'type' => 'name', 'post_id' => $last_active ) )
+			printf(
+				/* translators: %s: Post author link. */
+				esc_html__( 'Last voice: %s', 'bborg' ),
+				wp_kses_post(
+					bbp_get_author_link(
+						array(
+							'type'    => 'name',
+							'post_id' => $last_active,
+						)
+					)
+				)
 			);
 		?></li>
 	<?php endif; ?>
 	<?php if ( !empty( $time_since  ) ) : ?>
 		<li class="forum-freshness-time"><?php
 			/* translators: %s: date/time link to the latest post */
-			printf( __( 'About %s', 'bborg' ), $time_since );
+			printf( esc_html__( 'About %s', 'bborg' ), wp_kses_post( $time_since ) );
 		?></li>
 	<?php endif; ?>
 	<?php if ( is_user_logged_in() ) : ?>
@@ -352,36 +378,36 @@ function bb_base_get_plugin_rating_html( $rating = false, $num_ratings = 0 ) {
 	$rating_html = '
 	<span class="star-holder" title="' . esc_attr( sprintf( _n( '(based on %s rating)', '(based on %s ratings)', $num_ratings ), number_format_i18n( $num_ratings ) ) ) . '">';
 
-	$star1 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('1 stars') . '" />';
-	$star2 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('2 stars') . '" />';
-	$star3 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('3 stars') . '" />';
-	$star4 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('4 stars') . '" />';
-	$star5 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . __('5 stars') . '" />';
+	$star1 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '1 stars' ) . '" />';
+	$star2 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '2 stars' ) . '" />';
+	$star3 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '3 stars' ) . '" />';
+	$star4 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '4 stars' ) . '" />';
+	$star5 = '<img src="' . $bb_base_uri . '/images/star_off.png' . '" alt="' . esc_attr__( '5 stars' ) . '" />';
 
 	if ( $rating <= 7 )
-		$star1 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('1 stars') . '" />';
+		$star1 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '1 stars' ) . '" />';
 	else if ( $rating >= 20 )
-		$star1 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('1 stars') . '" />';
+		$star1 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '1 stars' ) . '" />';
 
 	if ( $rating > 20 && $rating <= 27 )
-		$star2 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('2 stars') . '" />';
+		$star2 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '2 stars' ) . '" />';
 	else if ( $rating >= 40 )
-		$star2 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('2 stars') . '" />';
+		$star2 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '2 stars' ) . '" />';
 
 	if ( $rating > 40 && $rating <= 47 )
-		$star3 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('3 stars') . '" />';
+		$star3 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '3 stars' ) . '" />';
 	else if ( $rating >= 60 )
-		$star3 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('3 stars') . '" />';
+		$star3 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '3 stars' ) . '" />';
 
 	if ( $rating > 60 && $rating <= 67 )
-		$star4 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('4 stars') . '" />';
+		$star4 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '4 stars' ) . '" />';
 	else if ( $rating >= 80 )
-		$star4 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('4 stars') . '" />';
+		$star4 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '4 stars' ) . '" />';
 
 	if ( $rating > 80 && $rating <= 87 )
-		$star5 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . __('5 stars') . '" />';
+		$star5 = '<img src="' . $bb_base_uri . '/images/star_half.png' . '" alt="' . esc_attr__( '5 stars' ) . '" />';
 	else if ( $rating >= 93 )
-		$star5 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . __('5 stars') . '" />';
+		$star5 = '<img src="' . $bb_base_uri . '/images/star.png' . '" alt="' . esc_attr__( '5 stars' ) . '" />';
 
 	$rating_html .= '<span class="star star1">' . $star1 . '</span>';
 	$rating_html .= '<span class="star star2">' . $star2 . '</span>';
@@ -403,6 +429,7 @@ function bb_base_get_plugin_rating_html( $rating = false, $num_ratings = 0 ) {
  * @return void
  */
 function bb_base_homepage_topics( $args = false ) {
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered bbPress loop-topics template part; escaping would print the rendered markup.
 	echo bb_base_get_homepage_topics( $args );
 }
 
@@ -418,7 +445,10 @@ function bb_base_get_homepage_topics( $args = false ) {
 	// Transient settings
 	$expiration    = MINUTE_IN_SECONDS * 5;
 	$transient_key = 'bb_base_homepage_topics';
-	$output        = get_transient( $transient_key );
+
+	// Logged-in viewers and requests with parameters get their own topic lists, so only plain anonymous renders are shared.
+	$cacheable = ! is_user_logged_in() && ! $_GET && ! $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- Only checks whether the request carries any input.
+	$output    = $cacheable ? get_transient( $transient_key ) : false;
 
 	// No transient found, so query for topics again
 	if ( false === $output ) {
@@ -440,7 +470,9 @@ function bb_base_get_homepage_topics( $args = false ) {
 		}
 
 		// Set the transient
-		set_transient( $transient_key, $output, $expiration );
+		if ( $cacheable ) {
+			set_transient( $transient_key, $output, $expiration );
+		}
 	}
 
 	// Return the output
@@ -470,6 +502,7 @@ add_action( 'bbp_clean_post_cache', 'bb_base_purge_homepage_topics' );
  * @return void
  */
 function bb_base_support_topics() {
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Buffered bbPress content-archive-topic template part; escaping would print the rendered markup.
 	echo bb_base_get_support_topics();
 }
 
@@ -485,7 +518,10 @@ function bb_base_get_support_topics() {
 	// Transient settings
 	$expiration    = MINUTE_IN_SECONDS * 5;
 	$transient_key = 'bb_base_support_topics';
-	$output        = get_transient( $transient_key );
+
+	// Logged-in viewers and requests with parameters get their own topic lists, so only plain anonymous renders are shared.
+	$cacheable = ! is_user_logged_in() && ! $_GET && ! $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- Only checks whether the request carries any input.
+	$output    = $cacheable ? get_transient( $transient_key ) : false;
 
 	// No transient found, so query for topics again
 	if ( false === $output ) {
@@ -494,7 +530,9 @@ function bb_base_get_support_topics() {
 		$output = bbp_buffer_template_part( 'content', 'archive-topic', false );
 
 		// Set the transient
-		set_transient( $transient_key, $output, $expiration );
+		if ( $cacheable ) {
+			set_transient( $transient_key, $output, $expiration );
+		}
 	}
 
 	// Return the output

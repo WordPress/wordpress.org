@@ -10,7 +10,13 @@ $table_headings = [
 ];
 
 gp_title( sprintf( __( '%s &lt; GlotPress' ), esc_html( $project->name ) ) );
-gp_breadcrumb_project( $project );
+// The Plugins archive redirects to the homepage, so its crumb is merged into the project name.
+gp_breadcrumb(
+	array(
+		gp_link_get( gp_url( '/projects' ), __( 'Projects', 'glotpress' ) ),
+		'Plugins: ' . esc_html( $project->name ),
+	)
+);
 
 gp_enqueue_script( 'common' );
 gp_enqueue_script( 'tablesorter' );
@@ -19,16 +25,16 @@ gp_tmpl_header();
 ?>
 
 <div class="project-header">
-	<p class="project-description"><?php echo apply_filters( 'project_description', $project->description, $project ); ?></p>
+	<p class="project-description"><?php echo wporg_kses_description( apply_filters( 'project_description', $project->description, $project ) ); ?></p>
 
 	<div class="project-box">
 		<div class="project-box-header">
 			<div class="project-icon">
-				<?php echo $project->icon; ?>
+				<?php echo $icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Icon producers escape their markup; preserve responsive image attributes. ?>
 			</div>
 
 			<ul class="project-meta">
-				<li class="project-name"><?php echo $project->name; ?> <?php echo $edit_link; ?></li>
+				<li class="project-name"><?php echo esc_html( $project->name ); ?> <?php echo wp_kses_post( $edit_link ); ?></li>
 			</ul>
 		</div>
 
@@ -63,7 +69,7 @@ gp_tmpl_header();
 		<thead>
 			<tr>
 				<?php foreach ( $table_headings as $key => $heading ) : ?>
-				<th class="col-<?php echo $key; ?>"><?php echo $heading; ?></th>
+				<th class="col-<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $heading ); ?></th>
 				<?php endforeach; ?>
 			</tr>
 		</thead>
@@ -108,7 +114,7 @@ gp_tmpl_header();
 
 									endif;
 
-									echo '<td data-column-title="' . esc_attr( $table_headings[ $subproject_slug ] ) . '" data-sort-value="' . esc_attr( $percent ) . '" class="percent' . $percent_class .'">'. gp_link_get( $link_url, $link_text ) . '</td>';
+									echo '<td data-column-title="' . esc_attr( $table_headings[ $subproject_slug ] ) . '" data-sort-value="' . esc_attr( $percent ) . '" class="percent' . esc_attr( $percent_class ) . '">' . wp_kses_post( gp_link_get( $link_url, $link_text ) ) . '</td>';
 								else :
 									echo '<td class="none" data-column-title="" data-sort-value="-1">&mdash;</td>';
 								endif;
@@ -127,7 +133,9 @@ gp_tmpl_header();
 	</table>
 </div>
 
-<script type="text/javascript">
+<?php
+wp_print_inline_script_tag(
+	<<<'JS'
 jQuery( function( $ ) {
 	$( '#stats-table' ).tablesorter( {
 		theme: 'wporg-translate',
@@ -143,6 +151,8 @@ jQuery( function( $ ) {
 		$( this ).parent( '.projects-dropdown' ).toggleClass( 'open' );
 	});
 });
-</script>
+JS
+);
+?>
 
 <?php gp_tmpl_footer();

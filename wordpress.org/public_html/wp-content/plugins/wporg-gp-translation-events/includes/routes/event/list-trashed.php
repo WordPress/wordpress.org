@@ -2,7 +2,7 @@
 
 namespace Wporg\TranslationEvents\Routes\Event;
 
-use Wporg\TranslationEvents\Event\Event_Repository_Interface;
+use Wporg\TranslationEvents\Event\Event_Repository;
 use Wporg\TranslationEvents\Routes\Route;
 use Wporg\TranslationEvents\Translation_Events;
 
@@ -10,7 +10,12 @@ use Wporg\TranslationEvents\Translation_Events;
  * Displays the page that shows the list of trashed events.
  */
 class List_Trashed_Route extends Route {
-	private Event_Repository_Interface $event_repository;
+	/**
+	 * Event repository.
+	 *
+	 * @var Event_Repository
+	 */
+	private Event_Repository $event_repository;
 
 	public function __construct() {
 		parent::__construct();
@@ -33,7 +38,7 @@ class List_Trashed_Route extends Route {
 		if ( isset( $_GET['page'] ) ) {
 			$value = sanitize_text_field( wp_unslash( $_GET['page'] ) );
 			if ( is_numeric( $value ) ) {
-				$current_page = (int) $value;
+				$current_page = max( 1, (int) $value );
 			}
 		}
 		// phpcs:enable

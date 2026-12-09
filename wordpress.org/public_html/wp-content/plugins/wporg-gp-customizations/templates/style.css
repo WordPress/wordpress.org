@@ -250,7 +250,7 @@ p.site-title a {
 }
 
 .site-description {
-	color: rgba(255, 255, 255, 0.8);
+	color: rgba(255, 255, 255, 0.9);
 	font-size: 1.25rem;
 	font-weight: 300;
 	margin: -0.4rem auto 2rem;
@@ -316,8 +316,9 @@ p.site-title a {
 }
 
 .navigation-main a {
-	color: rgba(255, 255, 255, 0.8);
+	color: rgba(255, 255, 255, 0.9);
 	font-size: 14px;
+	text-decoration: none;
 }
 
 .wporg-make .site-title a:before,
@@ -397,6 +398,12 @@ body.wporg-make #headline h2 a:before {
 	.navigation-main ul li.current-menu-item a:after,
 	.navigation-main ul li.current-menu-item:hover a:after {
 		display: none;
+	}
+
+	.navigation-main ul li:hover > a,
+	.navigation-main ul li.current-menu-item a,
+	.navigation-main ul li.current-menu-item:hover a {
+		text-decoration: underline;
 	}
 }
 
@@ -1751,6 +1758,13 @@ ul.projects-dropdown li > a > span {
 	border-top: none;
 }
 
+.sort-bar form {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 5px;
+}
+
 .sort-bar label {
 	font-size: 12px;
 	line-height: 14px;
@@ -2264,7 +2278,6 @@ ul.ct-legend {
 
 .translations-unique {
 	margin: 5px;
-	padding-left: 0.5rem;
 }
 
 .translations-unique .space {
@@ -2273,15 +2286,20 @@ ul.ct-legend {
 	opacity: .5;
 }
 
-ul.translations-unique > li {
+.translations-unique > ul {
+	padding-left: 0.5rem;
+}
+
+.translations-unique > ul > li {
 	margin-top: 0.5rem;
 }
 
 #translations-overview.notice.wporg-notice-warning li {
 	font-size: 15px;
 }
+
 #translations-overview button.is-primary.consistency-update-form-submit {
-	margin: 0.2rem 0 0.2rem -0.5rem;
+	margin: 0.2rem 0;
 }
 
 .paging a {
@@ -2293,7 +2311,10 @@ ul.translations-unique > li {
 .editor .translation,
 span.context,
 table.translations td.original,
-table.translations td.translation {
+table.translations td.translation,
+.consistency-table td,
+.consistency-table th,
+.translations-unique li {
 	word-break: normal;
 	word-wrap: break-word;
 	overflow-wrap: break-word;
@@ -2481,7 +2502,7 @@ table.translations tr.editor td {
 	}
 }
 
-.editor-panel__left .panel-header {
+.editor-panel__left .panel-header, .editor-panel__right {
 	position: -webkit-sticky;
 	position: sticky;
 	top: 0;
@@ -2496,7 +2517,7 @@ table.translations tr.editor td {
 @media screen and (min-width: 890px) {
 	.admin-bar .editor-panel__left .panel-header,
 	.admin-bar .editor-panel__right {
-		top: calc( var(--wp-global-header-height) + var(--wp-admin--admin-bar--height) );
+		top: calc( var(--wp-admin--admin-bar--height) );
 	}
 }
 

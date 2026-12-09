@@ -15,14 +15,49 @@ class Trac implements User {
 	protected $commit_username;
 	protected $ticket_username;
 
+	// Set dynamically per-Trac in __construct(); declared explicitly to
+	// avoid the PHP 8.2+ deprecation notice for implicit dynamic properties.
+	protected $trac;
+	protected $name;
+
 	// 'title', 'fields', 'description'
 	protected $primary_channel_ticket_format = 'description';
+
+	/**
+	 * How much of the commit message to post to the primary channel.
+	 *
+	 * 'full' posts the whole commit message, 'summary' only its first line.
+	 *
+	 * @var string
+	 */
+	protected $primary_channel_commit_format = 'full';
 
 	protected $bypass_primary_channel_for_commit_filter_matches = false;
 	protected $bypass_primary_channel_for_ticket_filter_matches = false;
 
 	protected $commit_path_filters = array();
 	protected $ticket_component_filters = array();
+
+	/**
+	 * Workflow keywords that cause ticket updates to be piped to particular channels.
+	 *
+	 * @var array
+	 */
+	protected $ticket_keyword_filters = array();
+
+	/**
+	 * Maps Trac components (or commit message prefixes) to component specific channels.
+	 *
+	 * Notifications for a component go to that channel's -firehose, -newtickets and -commits
+	 * channels, not to the channel itself. This includes commits that $commit_path_filters
+	 * sends to one of these channels.
+	 *
+	 * A value can be one channel, or an array of channels for a component that belongs to
+	 * more than one area. Components with an empty value have no component channels.
+	 *
+	 * @var array
+	 */
+	protected $component_channels = array();
 
 	protected $color = '#0073aa';
 	protected $icon  = ':wordpress:';
@@ -238,6 +273,24 @@ class Trac implements User {
 			}
 		}
 
+		// The component must be followed by a word boundary, so "AI" doesn't match "AIX".
+		foreach ( array_keys( $this->component_channels ) as $component ) {
+			if ( preg_match( '/^' . preg_quote( $component, '/' ) . '\b/i', $log_text ) ) {
+				foreach ( $this->get_component_base_channels( $component ) as $channel ) {
+					$channels[ $channel ] = true;
+				}
+			}
+		}
+
+		// Commits for a component go to its -commits and -firehose channels rather than the component channel itself.
+		foreach ( $this->get_all_component_base_channels() as $channel ) {
+			if ( ! empty( $channels[ $channel ] ) ) {
+				unset( $channels[ $channel ] );
+				$channels[ $channel . '-commits' ]  = true;
+				$channels[ $channel . '-firehose' ] = true;
+			}
+		}
+
 		if ( $this->firehose_channel ) {
 			$channels[ $this->firehose_channel ] = true;
 		}
@@ -256,7 +309,7 @@ class Trac implements User {
 			$channels[ $this->tickets_channel ] = true;
 		}
 
-		// Component and focuses are needed for the component filters.
+		// Component, focuses, and keywords are needed for the channel filters.
 		if ( $ticket instanceof Ticket  ) {
 			$ticket->fetch();
 		}
@@ -273,6 +326,20 @@ class Trac implements User {
 			}
 		}
 
+		if ( isset( $ticket->keywords ) ) {
+			foreach ( preg_split( '/\s+/', $ticket->keywords, -1, PREG_SPLIT_NO_EMPTY ) as $keyword ) {
+				$channels = array_merge( $channels, array_fill_keys( $this->get_keyword_channels( $keyword ), true ) );
+			}
+		}
+
+		// New tickets in a component with channels go to each channel's -newtickets and -firehose channels.
+		if ( isset( $ticket->component ) ) {
+			foreach ( $this->get_component_base_channels( $ticket->component ) as $channel ) {
+				$channels[ $channel . '-newtickets' ] = true;
+				$channels[ $channel . '-firehose' ]   = true;
+			}
+		}
+
 		if ( $this->firehose_channel ) {
 			$channels[ $this->firehose_channel ] = true;
 		}
@@ -284,11 +351,96 @@ class Trac implements User {
 		return $this->firehose_channel;
 	}
 
+	/**
+	 * Gets the firehose channels for a component.
+	 *
+	 * @param string $component Trac component name.
+	 * @return string[] Channel names. Empty if the component has no channels.
+	 */
+	public function get_component_firehose_channels( $component ) {
+		return array_map(
+			function ( $channel ) {
+				return $channel . '-firehose';
+			},
+			$this->get_component_base_channels( $component )
+		);
+	}
+
+	/**
+	 * Gets the component specific channels a component maps to, without a suffix.
+	 *
+	 * @param string $component Trac component name, or commit message prefix.
+	 * @return string[] Channel names. Empty if the component has no channels.
+	 */
+	protected function get_component_base_channels( $component ) {
+		if ( empty( $this->component_channels[ $component ] ) ) {
+			return array();
+		}
+		return array_values( array_filter( (array) $this->component_channels[ $component ] ) );
+	}
+
+	/**
+	 * Gets every component specific channel, without a suffix.
+	 *
+	 * @return string[] Channel names.
+	 */
+	protected function get_all_component_base_channels() {
+		$channels = array();
+		foreach ( array_keys( $this->component_channels ) as $component ) {
+			$channels = array_merge( $channels, $this->get_component_base_channels( $component ) );
+		}
+		return array_unique( $channels );
+	}
+
+	/**
+	 * Gets the channels a ticket update should be posted to when a workflow keyword is added.
+	 *
+	 * @param string $keyword Workflow keyword added to the ticket.
+	 * @return string[] Channel names.
+	 */
+	public function get_keyword_channels( $keyword ) {
+		if ( isset( $this->ticket_keyword_filters[ $keyword ] ) ) {
+			$channel = $this->ticket_keyword_filters[ $keyword ];
+			return is_array( $channel ) ? array_keys( array_filter( $channel ) ) : array( $channel );
+		}
+		return array();
+	}
+
 	function get_ticket_format( $channel ) {
 		if ( $channel === $this->primary_channel ) {
 			return $this->primary_channel_ticket_format;
 		}
 		return 'description';
+	}
+
+	/**
+	 * Gets how much of the commit message to post to a channel.
+	 *
+	 * @param string $channel Channel name.
+	 * @return string 'full' or 'summary'.
+	 */
+	public function get_commit_format( $channel ) {
+		if ( $channel === $this->primary_channel ) {
+			return $this->primary_channel_commit_format;
+		}
+		return 'full';
+	}
+
+	/**
+	 * Stop message text people typed from being read as Slack markup.
+	 *
+	 * Escapes only & and <, the two characters mrkdwn needs to build a link or a
+	 * broadcast. > is left alone so quoted replies still render as blockquotes, and
+	 * unlike htmlspecialchars() this can't turn a mis-encoded body into an empty string.
+	 *
+	 * Text placed inside a <url|label> link needs > escaped as well, or it closes the
+	 * link early; those few call sites use htmlspecialchars() with ENT_SUBSTITUTE.
+	 *
+	 * @param string $text Text to escape.
+	 * @return string
+	 */
+	public static function escape_for_slack( $text ) {
+		return str_replace( array( '&', '<' ), array( '&amp;', '&lt;' ), $text );
 	}
 
 	static function format_for_slack( $text ) {

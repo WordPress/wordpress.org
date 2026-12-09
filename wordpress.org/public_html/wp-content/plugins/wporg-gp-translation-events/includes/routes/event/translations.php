@@ -8,14 +8,19 @@ use GP_Original;
 use Translation_Entry;
 use Wporg\TranslationEvents\Routes\Route;
 use Wporg\TranslationEvents\Translation_Events;
-use Wporg\TranslationEvents\Event\Event_Repository_Interface;
+use Wporg\TranslationEvents\Event\Event_Repository;
 use Wporg\TranslationEvents\Templates;
 
 /**
  * Displays the event translations page.
  */
 class Translations_Route extends Route {
-	private Event_Repository_Interface $event_repository;
+	/**
+	 * Event repository.
+	 *
+	 * @var Event_Repository
+	 */
+	private Event_Repository $event_repository;
 
 	public function __construct() {
 		parent::__construct();
@@ -31,6 +36,11 @@ class Translations_Route extends Route {
 		$event = $this->event_repository->get_event( $event->ID );
 		if ( ! $event ) {
 			$this->die_with_404();
+		}
+
+		if ( ! current_user_can( 'view_translation_event', $event->id() ) ) {
+			$this->die_with_error( esc_html__( 'You are not authorized to view this page.', 'gp-translation-events' ), 403 );
+			return; // Pre-4.1 GlotPress falls through here under GP_Route::$fake_request.
 		}
 
 		global $wpdb, $gp_table_prefix;
@@ -64,6 +74,9 @@ class Translations_Route extends Route {
 		$editor_options = array();
 
 		foreach ( $translation_sets as $ts ) {
+			// Same rule as GP_Translation::for_translation(): hidden originals are for project writers only.
+			$priority_where = $this->can( 'write', 'project', $ts->project_id ) ? '' : 'AND o.priority > -2';
+
 			$rows = $wpdb->get_results(
 				$wpdb->prepare(
 					"
@@ -83,6 +96,7 @@ class Translations_Route extends Route {
 					AND t.translation_set_id = %d
 					AND t.user_id = ea.user_id
 					AND t.status LIKE %s
+					{$priority_where}
 					",
 					$event->id(),
 					$ts->translation_set_id,

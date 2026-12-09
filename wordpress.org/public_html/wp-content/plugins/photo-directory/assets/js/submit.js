@@ -50,6 +50,11 @@ function photoSubmitInit() {
 	}
 
 	const photo_upload_field = document.getElementById('ug_photo');
+	const descriptionField   = photo_upload_form.querySelector( 'textarea[name="post_content"]' );
+
+	if ( descriptionField ) {
+		photoBindDescriptionWordCount( descriptionField );
+	}
 
 	if ( photo_upload_field ) {
 		// Add custom validation for upload file size.
@@ -57,6 +62,8 @@ function photoSubmitInit() {
 			photoShowFileErrors( photo_upload_field );
 		} );
 	}
+
+	photoInitFilePreviewDialog();
 
 	// Disable jQuery Validation, if still in use.
 	if ( window.jQuery && window.jQuery.validator ) {
@@ -66,6 +73,11 @@ function photoSubmitInit() {
 	// Show/remove error when any form field value is changed.
 	photoGetInputFields( photo_upload_form ).forEach( (input, i) => {
 		input.addEventListener( 'change', e => {
+			if ( e.target === descriptionField ) {
+				// Keep a visible word-count error in sync instead of clearing it on blur.
+				photoSyncDescriptionWordCount( descriptionField, true );
+				return;
+			}
 			photoRemoveFieldError( e.target );
 		} );
 	} );
@@ -84,6 +96,10 @@ function photoSubmitInit() {
 		// Disable submit button.
 		photoSetSubmitButtonDisabled( photo_upload_form, true );
 
+		if ( descriptionField ) {
+			photoSyncDescriptionWordCount( descriptionField, false );
+		}
+
 		// Show errors for fields that aren't the file input.
 		photoShowFieldErrors( photo_upload_form );
 
@@ -100,6 +116,93 @@ function photoSubmitInit() {
 		return false;
 	} );
 
+}
+
+/**
+ * Estimates the number of words in a photo description.
+ *
+ * A word is a run of letters or numbers. An apostrophe or hyphen stays inside
+ * the word when it joins two such runs, as in "don't" or "close-up". Other
+ * punctuation separates words. HTML markup and entities are not processed, so
+ * the client may count more words than the server.
+ *
+ * NOTE: The server performs the definitive count and may still reject a
+ * description that passes here. This deliberately simple check gives people
+ * earlier feedback for ordinary English prose.
+ *
+ * @param {string} text Description text.
+ * @return {number}
+ */
+function photoCountDescriptionWords( text ) {
+	if ( 'string' !== typeof text ) {
+		return 0;
+	}
+
+	const words = text.match( /[\p{L}\p{N}]+(?:['\u2019-][\p{L}\p{N}]+)*/gu );
+
+	return words ? words.length : 0;
+}
+
+/**
+ * Applies the description word-count constraint.
+ *
+ * @param {HTMLTextAreaElement} field Description field.
+ * @param {boolean} refreshVisibleError Whether to update an error already on screen.
+ * @return {number} Current number of words.
+ */
+function photoSyncDescriptionWordCount( field, refreshVisibleError ) {
+	const count = photoCountDescriptionWords( field.value );
+	const minimum = Number( PhotoDir.min_description_words );
+
+	if ( Number.isFinite( minimum ) && count < minimum ) {
+		field.setCustomValidity( PhotoDir.err_description_too_short || '' );
+	} else {
+		field.setCustomValidity( '' );
+	}
+
+	if ( ! refreshVisibleError ) {
+		return count;
+	}
+
+	const visibleError = field.parentNode.querySelector( '.' + PhotoDir.error_class );
+	if ( ! visibleError ) {
+		return count;
+	}
+
+	let nextMessage = '';
+	if ( field.validity.valueMissing ) {
+		nextMessage = PhotoDir.err_field_required;
+	} else if ( field.validationMessage ) {
+		nextMessage = field.validationMessage;
+	}
+
+	if ( ! nextMessage ) {
+		photoRemoveFieldError( field );
+	} else if ( visibleError.textContent !== nextMessage ) {
+		photoShowFieldError( field );
+	}
+
+	return count;
+}
+
+/**
+ * Watches the description field.
+ *
+ * @param {HTMLTextAreaElement} field Description field.
+ */
+function photoBindDescriptionWordCount( field ) {
+	field.addEventListener( 'input', () => {
+		photoSyncDescriptionWordCount( field, true );
+	} );
+
+	// A too-short description is already invalid, so the browser does not fire
+	// submit. Show the inline error from the field's invalid event instead.
+	field.addEventListener( 'invalid', ( event ) => {
+		event.preventDefault();
+		photoShowFieldError( field );
+	} );
+
+	photoSyncDescriptionWordCount( field, false );
 }
 
 /**
@@ -193,6 +296,131 @@ function photoShowFieldError( field ) {
 }
 
 /**
+ * Scroll position to restore after the photo preview dialog closes.
+ *
+ * @type {{ x: number, y: number }|null}
+ */
+let photoPreviewScrollPosition = null;
+
+/**
+ * Initializes the expandable photo preview dialog.
+ */
+function photoInitFilePreviewDialog() {
+	const previewButton = document.getElementById( 'ug_photo_preview_button' );
+	const dialog = document.getElementById( 'ug_photo_preview_dialog' );
+
+	if ( ! previewButton || ! dialog || typeof dialog.showModal !== 'function' ) {
+		return;
+	}
+
+	previewButton.addEventListener( 'click', () => {
+		const previewImg = document.getElementById( 'ug_photo_preview' );
+		const largeImg = document.getElementById( 'ug_photo_preview_large' );
+
+		if ( ! previewImg || ! previewImg.src || ! largeImg ) {
+			return;
+		}
+
+		largeImg.src = previewImg.src;
+		largeImg.alt = previewImg.alt;
+
+		// Native dialog focus restoration can jump the page; remember scroll to put it back.
+		photoPreviewScrollPosition = {
+			x: window.scrollX,
+			y: window.scrollY,
+		};
+
+		dialog.showModal();
+	} );
+
+	dialog.addEventListener( 'close', () => {
+		if ( ! photoPreviewScrollPosition ) {
+			return;
+		}
+
+		const { x, y } = photoPreviewScrollPosition;
+		photoPreviewScrollPosition = null;
+
+		// Restore after the browser finishes its own focus/scroll handling.
+		requestAnimationFrame( () => {
+			window.scrollTo( x, y );
+		} );
+	} );
+
+	const closeButton = dialog.querySelector( '.ugc-photo-preview-dialog__close' );
+	if ( closeButton ) {
+		closeButton.addEventListener( 'click', () => {
+			dialog.close();
+		} );
+	}
+
+	// Close when the backdrop (the dialog element itself) is clicked.
+	dialog.addEventListener( 'click', ( e ) => {
+		if ( e.target === dialog ) {
+			dialog.close();
+		}
+	} );
+}
+
+/**
+ * Shows a local thumbnail preview of the selected photo.
+ *
+ * @param {string} dataUrl - Data URL of the selected image.
+ * @param {string} fileName - Selected file name, used for the image alt text.
+ */
+function photoShowFilePreview( dataUrl, fileName ) {
+	const previewWrap = document.getElementById( 'ug_photo_preview_wrap' );
+	const previewImg = document.getElementById( 'ug_photo_preview' );
+	const largeImg = document.getElementById( 'ug_photo_preview_large' );
+
+	if ( ! previewWrap || ! previewImg ) {
+		return;
+	}
+
+	const alt = fileName
+		? PhotoDir.preview_alt + ': ' + fileName
+		: PhotoDir.preview_alt;
+
+	previewImg.src = dataUrl;
+	previewImg.alt = alt;
+
+	if ( largeImg ) {
+		largeImg.src = dataUrl;
+		largeImg.alt = alt;
+	}
+
+	previewWrap.hidden = false;
+}
+
+/**
+ * Clears and hides the local photo preview.
+ */
+function photoClearFilePreview() {
+	const previewWrap = document.getElementById( 'ug_photo_preview_wrap' );
+	const previewImg = document.getElementById( 'ug_photo_preview' );
+	const largeImg = document.getElementById( 'ug_photo_preview_large' );
+	const dialog = document.getElementById( 'ug_photo_preview_dialog' );
+
+	if ( ! previewWrap || ! previewImg ) {
+		return;
+	}
+
+	if ( dialog && dialog.open ) {
+		dialog.close();
+	}
+
+	previewImg.removeAttribute( 'src' );
+	previewImg.alt = PhotoDir.preview_alt;
+
+	if ( largeImg ) {
+		largeImg.removeAttribute( 'src' );
+		largeImg.alt = '';
+	}
+
+	previewWrap.hidden = true;
+}
+
+/**
  * Validates a file upload against multiple criteria.
  *
  * @param {HTMLElement} field - The HTML file input field element.
@@ -202,8 +430,9 @@ async function photoCheckFileValidations( field ) {
 	let error = false;
 
 	// Check if no file chosen.
-	if ( ! error ) {
-		error = field.validity.valueMissing;
+	if ( ! field.files.length ) {
+		photoClearFilePreview();
+		return field.validity.valueMissing;
 	}
 
 	// Check for duplicate file name.
@@ -219,44 +448,103 @@ async function photoCheckFileValidations( field ) {
 		error = photoCheckFileSize( field );
 	}
 
-	// Check for file dimension error.
-	if ( ! error ) {
+	// Always load the selected file for a local preview. Dimension checks run
+	// only when earlier validations passed.
+	const shouldCheckDimensions = ! error;
+	if ( shouldCheckDimensions ) {
 		// Hack: Wait for file dimensions check to complete before
 		// determining true validity. Once it has done so, it will
 		// potentially trigger submit if warranted.
 		field.setCustomValidity( PhotoDir.msg_validating_dimensions );
 		error = true;
-		photoCheckFileDimensions( field );
 	}
+
+	photoLoadSelectedFile( field, shouldCheckDimensions );
 
 	return error;
 }
 
 /**
- * Checks if the file selected via the file input field object is within an
- * acceptable file dimension range and sets custom validity message accordingly.
+ * Active FileReader for the photo preview / dimension check, if any.
+ *
+ * @type {FileReader|null}
+ */
+let photoFileReader = null;
+
+/**
+ * Handles failure to read or decode the selected photo.
+ *
+ * @param {HTMLElement} field - The HTML file input field element.
+ * @param {File} file - The file that was being processed.
+ * @param {Boolean} checkDimensions - Whether dimension validation was in progress.
+ */
+function photoHandleSelectedFileLoadFailure( field, file, checkDimensions ) {
+	if ( field.files.item( 0 ) !== file ) {
+		return;
+	}
+
+	photoClearFilePreview();
+
+	if ( ! checkDimensions ) {
+		return;
+	}
+
+	field.setCustomValidity( PhotoDir.err_file_unreadable );
+	photoShowFileError( field );
+}
+
+/**
+ * Loads the selected file via FileReader for preview and optional dimension checks.
  *
  * An appropriate error message is defined if the file is too long or too short.
  * If there is no file selected, or the file is of sufficient size, then any
  * existing custom validity message is cleared.
  *
  * @param {HTMLElement} field - The HTML file input field element.
- * @return {Promise} Promise where result is true if file dimensions are invalid, else false.
+ * @param {Boolean} checkDimensions - Whether to validate image dimensions after load.
+ * @return {Boolean} True if a file was loaded, else false.
  */
-function photoCheckFileDimensions( field ) {
+function photoLoadSelectedFile( field, checkDimensions ) {
 	const MIN_SIZE = PhotoDir.min_file_dimension; // In px.
 	const MAX_SIZE = PhotoDir.max_file_dimension; // In px.
+
+	// Abort any in-flight read from a previous selection.
+	if ( photoFileReader ) {
+		photoFileReader.abort();
+		photoFileReader = null;
+	}
 
 	const files = field.files;
 
 	if ( files.length > 0 ) {
 		const reader = new FileReader();
+		const file = files.item( 0 );
 
-		reader.addEventListener( 'load', async (e) => {
+		photoFileReader = reader;
+
+		reader.addEventListener( 'load', (e) => {
+			if ( photoFileReader === reader ) {
+				photoFileReader = null;
+			}
+
+			if ( field.files.item( 0 ) !== file ) {
+				return;
+			}
+
+			photoShowFilePreview( e.target.result, file.name );
+
+			if ( ! checkDimensions ) {
+				return;
+			}
+
 			const img = new Image();
 			img.src = e.target.result;
 
 			img.decode().then( () => {
+				if ( field.files.item( 0 ) !== file ) {
+					return;
+				}
+
 				let file_width = img.width;
 				let file_height = img.height;
 
@@ -270,17 +558,37 @@ function photoCheckFileDimensions( field ) {
 				}
 
 				photoShowFileError( field );
+			} ).catch( () => {
+				photoHandleSelectedFileLoadFailure( field, file, checkDimensions );
 			} );
-		}, false );
+		} );
 
-		reader.readAsDataURL( files.item( 0 ) );
+		reader.addEventListener( 'error', () => {
+			if ( photoFileReader === reader ) {
+				photoFileReader = null;
+			}
 
-		// Return true. This will be rectified once the actual image dimensions are checked.
+			photoHandleSelectedFileLoadFailure( field, file, checkDimensions );
+		} );
+
+		reader.addEventListener( 'abort', () => {
+			if ( photoFileReader === reader ) {
+				photoFileReader = null;
+			}
+		} );
+
+		reader.readAsDataURL( file );
+
 		return true;
 	}
 
-	// No custom constraint violation.
-	field.setCustomValidity( '' );
+	photoClearFilePreview();
+
+	if ( checkDimensions ) {
+		// No custom constraint violation.
+		field.setCustomValidity( '' );
+	}
+
 	return false;
 }
 

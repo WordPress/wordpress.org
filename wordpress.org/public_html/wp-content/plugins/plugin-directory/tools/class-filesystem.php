@@ -68,6 +68,9 @@ class Filesystem {
 		exec( "chmod -R 755 {$esc_directory}" );
 		exec( "find {$esc_directory} -type f -exec chmod 644 {} \;" );
 
+		// Keep only files and directories. Runs after the permissions fix, as a read-only directory can't be emptied.
+		exec( "find {$esc_directory} -not -type f -not -type d -delete" ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Archives are handled with command line tools.
+
 		// Remove unwanted Mac files.
 		exec( "find {$esc_directory} \( -path '*/__MACOSX*' -o -path '*/.DS_Store' \) -delete" );
 
@@ -121,6 +124,8 @@ class Filesystem {
 		$files = array();
 		foreach ( $filtered as $file ) {
 			if ( in_array( $file->getFilename(), [ '.', '..' ] ) ) {
+				continue;
+			} elseif ( $file->isLink() ) {
 				continue;
 			} elseif ( 'files' === $type && ! $file->isFile() ) {
 				continue;

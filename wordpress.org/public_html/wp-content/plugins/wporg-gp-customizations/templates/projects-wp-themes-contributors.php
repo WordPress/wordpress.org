@@ -14,16 +14,16 @@ gp_enqueue_script( 'chartist' );
 gp_tmpl_header();
 ?>
 <div class="project-header">
-	<p class="project-description"><?php echo apply_filters( 'project_description', $project->description, $project ); ?></p>
+	<p class="project-description"><?php echo wporg_kses_description( apply_filters( 'project_description', $project->description, $project ) ); ?></p>
 
 	<div class="project-box">
 		<div class="project-box-header">
 			<div class="project-icon">
-				<?php echo $project->icon; ?>
+				<?php echo wp_kses_post( $icon ); ?>
 			</div>
 
 			<ul class="project-meta">
-				<li class="project-name"><?php echo $project->name; ?> <?php echo $edit_link; ?></li>
+				<li class="project-name"><?php echo esc_html( $project->name ); ?> <?php echo wp_kses_post( $edit_link ); ?></li>
 			</ul>
 		</div>
 
@@ -69,8 +69,8 @@ gp_tmpl_header();
 			foreach ( $data['editors'] as $editor ) {
 				$editors_list[] = sprintf(
 					'<a href="https://profiles.wordpress.org/%s/">%s</a>',
-					$editor->nicename,
-					$editor->display_name ? $editor->display_name : $editor->nicename
+					esc_attr( $editor->nicename ),
+					esc_html( $editor->display_name ? $editor->display_name : $editor->nicename )
 				);
 			}
 
@@ -82,8 +82,8 @@ gp_tmpl_header();
 			foreach ( $data['contributors'] as $contributor ) {
 				$contributor_list[] = sprintf(
 					'<a href="https://profiles.wordpress.org/%s/">%s</a>',
-					$contributor->nicename,
-					$contributor->display_name ? $contributor->display_name : $contributor->nicename
+					esc_attr( $contributor->nicename ),
+					esc_html( $contributor->display_name ? $contributor->display_name : $contributor->nicename )
 				);
 			}
 
@@ -98,11 +98,12 @@ gp_tmpl_header();
 					<p><strong>Contributors:</strong> %s</p>
 				</div>',
 				$has_editors ? ' has-editors' : ' no-editors',
-				$locale->english_name,
-				sprintf( _n( '%s person', '%s persons', $data['count'] ), number_format_i18n( $data['count'] ) ),
-				$locale->wp_locale,
-				wp_sprintf( '%l', $editors_list ),
-				wp_sprintf( '%l', $contributor_list )
+				esc_html( $locale->english_name ),
+				/* translators: %s: Number of people. */
+				sprintf( esc_html( _n( '%s person', '%s persons', $data['count'] ) ), esc_html( number_format_i18n( $data['count'] ) ) ),
+				esc_html( $locale->wp_locale ),
+				wp_kses_post( wp_sprintf( '%l', $editors_list ) ),
+				wp_kses_post( wp_sprintf( '%l', $contributor_list ) )
 			);
 		}
 		echo '</div>';
@@ -112,7 +113,10 @@ gp_tmpl_header();
 	?>
 </div>
 
-<script type="text/javascript">
+<?php
+wp_print_inline_script_tag(
+	sprintf(
+		<<<'JS'
 jQuery( function( $ ) {
 	$( '.projects-dropdown > li' ).on( 'click', function() {
 		$( this ).parent( '.projects-dropdown' ).toggleClass( 'open' );
@@ -148,8 +152,8 @@ jQuery( function( $ ) {
 });
 
 new Chartist.Line('.ct-chart-contributors', {
-	labels: <?php echo json_encode( $chart_data['labels'] ); ?>,
-	series: <?php echo json_encode( $chart_data['series'] ); ?>
+	labels: %s,
+	series: %s
 }, {
 	lineSmooth: Chartist.Interpolation.simple({
 		divisor: 2
@@ -177,11 +181,16 @@ new Chartist.Line('.ct-chart-contributors', {
 	['screen and (max-width: 500px)', {
 		axisX: {
 			labelInterpolationFnc: function( value, index ) {
-				return index % 2 === 0 ? value : null;
+				return index %% 2 === 0 ? value : null;
 			}
 		}
 	}]
 ]);
-</script>
+JS,
+		wp_json_encode( $chart_data['labels'] ),
+		wp_json_encode( $chart_data['series'] )
+	)
+);
+?>
 
 <?php gp_tmpl_footer();

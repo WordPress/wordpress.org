@@ -1,12 +1,29 @@
 <?php
+/**
+ * WordPress.org Events API endpoint: upcoming events near a given location.
+ *
+ * This is a standalone, unauthenticated, stateless API endpoint: WordPress is not loaded,
+ * so request data is never slashed, and there is no session or nonce infrastructure.
+ *
+ * phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput.MissingUnslash
+ *
+ * @package WordPressdotorg\API\Events
+ */
+
 namespace Dotorg\API\Events;
 use stdClass;
 
 /**
  * Main entry point
+ *
+ * @global string             $cache_group Object cache group.
+ * @global int                $cache_life  Object cache lifetime, in seconds.
+ * @global false|array|string $location    The location found for the request.
+ * @global array              $response    The response sent to the client.
  */
 function main() {
-	global $cache_group, $cache_life;
+	// Note: $location and $response are included for use in wrapping APIs which utilise this.
+	global $cache_group, $cache_life, $location, $response;
 
 	validate_request();
 
@@ -126,32 +143,71 @@ function parse_request() {
 	$location_args = array( 'restrict_by_country' => false );
 
 	// If a precise location is known, use a GET request. The values here should come from the `location` key of the result of a POST request.
-	if ( isset( $_GET['latitude'], $_GET['longitude'] ) ) {
-		$location_args['latitude']  = $_GET['latitude'];
+	if (
+		isset( $_GET['latitude'], $_GET['longitude'] ) &&
+		is_numeric( $_GET['latitude'] ) && is_numeric( $_GET['longitude'] )
+	) {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- is_numeric()-checked above; kept as strings because core compares the echoed values with ===.
+		$location_args['latitude'] = $_GET['latitude'];
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- is_numeric()-checked above; kept as strings because core compares the echoed values with ===.
 		$location_args['longitude'] = $_GET['longitude'];
 	}
 
-	if ( isset( $_GET['country'] ) ) {
-		$location_args['country']             = $_GET['country'];
+	if ( isset( $_GET['country'] ) && '' !== $_GET['country'] ) {
+		// An ISO 3166-1 alpha-2 country code, which is what events are stored with.
+		$country = filter_var(
+			$_GET['country'],
+			FILTER_VALIDATE_REGEXP,
+			array( 'options' => array( 'regexp' => '/^[a-z]{2}\z/i' ) )
+		);
+
+		if ( false === $country ) {
+			send_bad_request( 'country must be an ISO 3166-1 alpha-2 country code.' );
+		}
+
+		$location_args['country']             = $country;
 		$location_args['restrict_by_country'] = true;
 	}
 
 	// If a precise location is not known, create a POST request with a bunch of data which can be used to determine a precise location for future GET requests.
 	if ( isset( $_POST['location_data'] ) ) {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Scalar-checked in validate_request(); DB access is prepared, output is JSON-encoded.
 		$location_args = $_POST['location_data'];
 	}
 
 	// Simplified parameters for lookup by location (city) name, with optional timezone and locale params for extra context.
 	if ( isset( $_REQUEST['location'] ) ) {
-		$location_args['location_name'] = trim( $_REQUEST['location'] );
+		$location_args['location_name'] = trim(
+			filter_var( $_REQUEST['location'], FILTER_UNSAFE_RAW, FILTER_FLAG_STRIP_LOW )
+		);
 	}
 
 	if ( isset( $_REQUEST['timezone'] ) ) {
-		$location_args['timezone'] = $_REQUEST['timezone'];
+		// An IANA timezone identifier, e.g. `America/New_York` or `Etc/GMT+5`.
+		$location_args['timezone'] = filter_var(
+			$_REQUEST['timezone'],
+			FILTER_VALIDATE_REGEXP,
+			array(
+				'options' => array(
+					'regexp'  => '#^[A-Za-z0-9/_+-]{1,50}\z#',
+					'default' => '',
+				),
+			)
+		);
 	}
 
 	if ( isset( $_REQUEST['locale'] ) ) {
-		$location_args['locale'] = $_REQUEST['locale'];
+		// A locale identifier, e.g. `en_US` or `pt_PT_ao90`.
+		$location_args['locale'] = filter_var(
+			$_REQUEST['locale'],
+			FILTER_VALIDATE_REGEXP,
+			array(
+				'options' => array(
+					'regexp'  => '/^[A-Za-z0-9_-]{2,20}\z/',
+					'default' => '',
+				),
+			)
+		);
 	}
 
 	if ( isset( $_REQUEST['ip'] ) ) {
@@ -166,7 +222,7 @@ function parse_request() {
 			FILTER_FLAG_IPV4 | FILTER_FLAG_IPV6 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE
 		);
 
-		$location_args['ip'] = $public_ip ? $public_ip : $_SERVER['REMOTE_ADDR'];
+		$location_args['ip'] = $public_ip ? $public_ip : (string) filter_var( $_SERVER['REMOTE_ADDR'] ?? '', FILTER_VALIDATE_IP );
 	}
 
 	return $location_args;
@@ -191,21 +247,61 @@ function validate_request() {
 		'ip',
 	];
 
+	$get_only = array( 'latitude', 'longitude', 'country' );
+
 	foreach ( $must_be_strings as $field ) {
-		if ( isset( $_GET[ $field ] ) && ! is_scalar( $_GET[ $field ] ) ) {
-			header( $_SERVER['SERVER_PROTOCOL'] . ' 400 Bad Request', true, 400 );
-			die( '{"error":"Bad request.","reason":"' . $field . ' must be of type string."}' );
+		// Check the superglobal that `parse_request()` reads the field from.
+		$source = in_array( $field, $get_only, true ) ? $_GET : $_REQUEST;
+
+		if ( isset( $source[ $field ] ) && ! is_scalar( $source[ $field ] ) ) {
+			send_bad_request( $field . ' must be of type string.' );
 		}
 	}
 
+	if ( isset( $_POST['location_data'] ) && ! is_array( $_POST['location_data'] ) ) {
+		send_bad_request( 'location_data must be an array.' );
+	}
+
 	if ( ! empty( $_POST['location_data'] ) ) {
-		foreach ( $_POST['location_data'] as $field => $value ) {
+		// phpcs:ignore WordPress.Security -- Public unauthenticated endpoint; the values are only validated here, never used or output.
+		foreach ( $_POST['location_data'] as $key => $value ) {
 			if ( ! is_scalar( $value ) ) {
-				header( $_SERVER['SERVER_PROTOCOL'] . ' 400 Bad Request', true, 400 );
-				die( '{"error":"Bad request.","reason":"' . $field . ' must be of type string."}' );
+				// The key is omitted from the message because it is unsanitized request input.
+				send_bad_request( 'location_data values must be of type string.' );
+			}
+
+			// An invalid code would otherwise skip the country filter in `get_events()`.
+			if ( 'country' === $key && '' !== (string) $value && ! preg_match( '/^[a-z]{2}\z/i', (string) $value ) ) {
+				send_bad_request( 'country must be an ISO 3166-1 alpha-2 country code.' );
 			}
 		}
 	}
+}
+
+/**
+ * Send a 400 Bad Request response and halt.
+ *
+ * The `Content-Type` is set explicitly, because the header that `send_response()` sets is only
+ * reached on the success path, and PHP would otherwise default this body to `text/html`.
+ *
+ * `wp_json_encode()` is intentionally not used here; it is loaded by `bootstrap()`, which has
+ * not run yet when `validate_request()` rejects a request.
+ *
+ * @param string $reason The reason the request was rejected. Must not contain any unescaped
+ *                       request input.
+ */
+function send_bad_request( $reason ) {
+	$body = array(
+		'error'  => 'Bad request.',
+		'reason' => $reason,
+	);
+
+	http_response_code( 400 );
+	header( 'Content-Type: application/json; charset=UTF-8' );
+	header( 'X-Content-Type-Options: nosniff' );
+
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- No WP loaded.
+	die( json_encode( $body ) );
 }
 
 /**
@@ -222,19 +318,25 @@ function build_response( $location, $location_args ) {
 	$events = array();
 	$error  = null;
 
+	// Define defaults if not set in the request.
+	$location_args += array( 'restrict_by_country' => false );
+
 	if ( 'temp-request-throttled' === $location ) {
 		$location = array();
 		$error    = 'temp-request-throttled';
 	}
 
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for prefix/substring comparisons, never output or stored.
+	$user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
+
 	if ( $location ) {
 		$event_args = array(
-			'is_client_core' => is_client_core( $_SERVER['HTTP_USER_AGENT'] ),
+			'is_client_core'      => is_client_core( $user_agent ),
 			'restrict_by_country' => $location_args['restrict_by_country'],
 		);
 
-		if ( isset( $_REQUEST['number'] ) ) {
-			$event_args['number'] = $_REQUEST['number'];
+		if ( isset( $_REQUEST['number'] ) && is_numeric( $_REQUEST['number'] ) ) {
+			$event_args['number'] = (int) $_REQUEST['number'];
 		}
 
 		if ( ! empty( $location['latitude'] ) ) {
@@ -260,13 +362,13 @@ function build_response( $location, $location_args ) {
 		$events = maybe_add_regional_wordcamps(
 			$events,
 			get_regional_wordcamp_data(),
-			$_SERVER['HTTP_USER_AGENT'],
+			$user_agent,
 			time(),
 			$location
 		);
 
-		$events = pin_next_online_wordcamp( $events, $_SERVER['HTTP_USER_AGENT'], time(), $location['country'] ?? '' );
-		$events = pin_next_workshop_discussion_group( $events, $_SERVER['HTTP_USER_AGENT'] );
+		$events = pin_next_online_wordcamp( $events, $user_agent, time(), $location['country'] ?? '' );
+		$events = pin_next_workshop_discussion_group( $events, $user_agent );
 		$events = pin_one_off_events( $events, time() );
 		$events = remove_duplicate_events( $events );
 
@@ -296,17 +398,17 @@ function build_response( $location, $location_args ) {
  * There isn't a good way to do that, though, so plugins will still get unexpected results.
  * They can set a custom user agent to get the raw data, though.
  *
- * @param string $user_agent
+ * @param string $user_agent Optional. The user agent to check. Defaults to the current request's user agent.
  *
  * @return bool
  */
-function is_client_core( $user_agent ) {
-	// This doesn't simply return the value of `strpos()` because `0` means `true` in this context
-	if ( false === strpos( $user_agent, 'WordPress/' ) ) {
-		return false;
+function is_client_core( $user_agent = null ) {
+	if ( null === $user_agent ) {
+		// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for a prefix comparison, never output or stored.
+		$user_agent = $_SERVER['HTTP_USER_AGENT'] ?? '';
 	}
 
-	return true;
+	return str_starts_with( $user_agent, 'WordPress/' );
 }
 
 /**
@@ -325,6 +427,9 @@ function send_response( $response, $ttl ) {
 
 /**
  * Guess the location based on a city inside the given input
+ *
+ * @global string $cache_group Object cache group.
+ * @global int    $cache_life  Object cache lifetime, in seconds.
  *
  * @param string $location_name
  * @param string $timezone
@@ -380,6 +485,8 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
 
 /**
  * Look for the given location in the Geonames database
+ *
+ * @global \wpdb $wpdb WordPress database abstraction object.
  *
  * @param string $location_name
  * @param string $timezone
@@ -454,6 +561,10 @@ function guess_location_from_geonames( $location_name, $timezone, $country, $wil
  *
  * NOTE: The location that is found here cannot be returned to the client.
  *       See `rebuild_location_from_geonames()`.
+ *
+ * @global \wpdb  $wpdb        WordPress database abstraction object.
+ * @global string $cache_group Object cache group.
+ * @global int    $cache_life  Object cache lifetime, in seconds.
  *
  * @param string $dotted_ip
  *
@@ -697,7 +808,7 @@ function get_country_code_from_locale( $locale ) {
 		return null;
 	}
 
-	preg_match( '/^[a-z]+[-_]([a-z]+)$/i', $locale, $match );
+	preg_match( '/^[a-z]+[-_]([a-z]+)\z/i', $locale, $match );
 
 	$country_code = $match[1] ?? null;
 
@@ -712,6 +823,9 @@ function get_country_code_from_locale( $locale ) {
  * majority of them.
  *
  * Currently, this only works with English names because that's the only data we have.
+ *
+ * @global string $cache_group Object cache group.
+ * @global int    $cache_life  Object cache lifetime, in seconds.
  *
  * @param string $location_name
  *
@@ -775,9 +889,10 @@ function guess_location_from_country( $location_name ) {
 	return $country;
 }
 
-
 /**
  * Get the country that corresponds to the given country name
+ *
+ * @global \wpdb $wpdb WordPress database abstraction object.
  *
  * @param string $country_name
  *
@@ -807,6 +922,10 @@ function get_country_from_name( $country_name ) {
 /**
  * Get upcoming events for the requested location.
  *
+ * @global \wpdb  $wpdb        WordPress database abstraction object.
+ * @global int    $cache_life  Object cache lifetime, in seconds.
+ * @global string $cache_group Object cache group.
+ *
  * @param array $args
  *
  * @return array
@@ -814,12 +933,18 @@ function get_country_from_name( $country_name ) {
 function get_events( $args = array() ) {
 	global $wpdb, $cache_life, $cache_group;
 
-	// Sort to ensure consistent cache keys.
-	ksort( $args );
+	// Define defaults if not set in the request.
+	$args += array(
+		'is_client_core'      => false,
+		'restrict_by_country' => false,
+		'number'              => 10,
+	);
 
 	// number should be between 0 and 100, with a default of 10.
-	$args['number'] = $args['number'] ?? 10;
 	$args['number'] = max( 0, min( $args['number'], 100 ) );
+
+	// Sort to ensure consistent cache keys.
+	ksort( $args );
 
 	// Distances in kilometers
 	$event_distances = array(
@@ -879,7 +1004,7 @@ function get_events( $args = array() ) {
 	}
 
 	// Allow queries for limiting to specific countries.
-	if ( $args['restrict_by_country'] && ! empty( $args['country'] ) && preg_match( '![a-z]{2}!i', $args['country'] ) ) {
+	if ( $args['restrict_by_country'] && ! empty( $args['country'] ) && preg_match( '/^[a-z]{2}\z/i', $args['country'] ) ) {
 		$wheres[]     = '`country` = %s';
 		$sql_values[] = $args['country'];
 	}
@@ -1000,6 +1125,8 @@ function should_stick_wordcamp( $request_args, $raw_events ) {
  * need to have more advanced notice of when they're occurring. In a city with an active meetup, the camp
  * might not show up in the Events Widget until a week or two before it happens, which isn't enough time.
  *
+ * @global \wpdb $wpdb WordPress database abstraction object.
+ *
  * @param array $request_args
  * @param int   $distance
  *
@@ -1050,7 +1177,7 @@ function build_sticky_wordcamp_query( $request_args, $distance ) {
 	}
 
 	// Allow queries for limiting to specific countries.
-	if ( $request_args['restrict_by_country'] && ! empty( $request_args['country'] ) && preg_match( '![a-z]{2}!i', $request_args['country'] ) ) {
+	if ( $request_args['restrict_by_country'] && ! empty( $request_args['country'] ) && preg_match( '/^[a-z]{2}\z/i', $request_args['country'] ) ) {
 		$where[]  = '`country` = %s';
 		$values[] = $request_args['country'];
 	}
@@ -1084,6 +1211,8 @@ function build_sticky_wordcamp_query( $request_args, $distance ) {
  *
  * Externalizing this makes it easier to test the `maybe_add_regional_wordcamps` function.
  *
+ * TODO: Figure out a way to automate this, as the current manual process is not sustainable.
+ *
  * @return array
  */
 function get_regional_wordcamp_data() {
@@ -1101,19 +1230,19 @@ function get_regional_wordcamp_data() {
 			'event' => array(
 				'type'       => 'wordcamp',
 				'title'      => 'WordCamp Asia',
-				'url'        => 'https://asia.wordcamp.org/2024/',
+				'url'        => 'https://asia.wordcamp.org/2027/',
 				'meetup'     => '',
 				'meetup_url' => '',
-				'date'       => '2024-03-07 00:00:00',
-				'end_date'   => '2024-03-09 00:00:00',
-				'start_unix_timestamp' => strtotime( '2024-03-07 00:00:00' ) - 8 * HOUR_IN_SECONDS,
-				'end_unix_timestamp'   => strtotime( '2024-03-09 00:00:00' ) - 8 * HOUR_IN_SECONDS,
+				'date'       => '2027-04-09 00:00:00',
+				'end_date'   => '2027-04-11 00:00:00',
+				'start_unix_timestamp' => strtotime( '2027-04-09 00:00:00' ) - 8 * HOUR_IN_SECONDS,
+				'end_unix_timestamp'   => strtotime( '2027-04-11 00:00:00' ) - 8 * HOUR_IN_SECONDS,
 
 				'location' => array(
-					'location'  => 'Taipei, Taiwan',
-					'country'   => 'TW',
-					'latitude'  => 25.0333949,
-					'longitude' => 121.5661024,
+					'location'  => 'Penang, Malaysia',
+					'country'   => 'MY',
+					'latitude'  => 5.4163568,
+					'longitude' => 100.3327612,
 				),
 			),
 		),
@@ -1155,19 +1284,19 @@ function get_regional_wordcamp_data() {
 			'event' => array(
 				'type'       => 'wordcamp',
 				'title'      => 'WordCamp Europe',
-				'url'        => 'https://europe.wordcamp.org/2022/',
+				'url'        => 'https://europe.wordcamp.org/2027/',
 				'meetup'     => '',
 				'meetup_url' => '',
-				'date'                 => '2022-06-02 00:00:00',
-				'end_date'             => '2022-06-04 00:00:00',
-				'start_unix_timestamp' => strtotime( '2022-06-02 00:00:00' ) - 1 * HOUR_IN_SECONDS,
-				'end_unix_timestamp'   => strtotime( '2022-06-04 00:00:00' ) - 1 * HOUR_IN_SECONDS,
+				'date'                 => '2027-05-27 00:00:00',
+				'end_date'             => '2027-05-29 00:00:00',
+				'start_unix_timestamp' => strtotime( '2027-05-27 00:00:00' ) - 2 * HOUR_IN_SECONDS,
+				'end_unix_timestamp'   => strtotime( '2027-05-29 00:00:00' ) - 2 * HOUR_IN_SECONDS,
 
 				'location' => array(
-					'location'  => 'Porto',
-					'country'   => 'PT',
-					'latitude'  => 41.147,
-					'longitude' => -8.625,
+					'location'  => 'Málaga',
+					'country'   => 'ES',
+					'latitude'  => 36.720131,
+					'longitude' => -4.475438,
 				),
 			),
 		),
@@ -1182,22 +1311,25 @@ function get_regional_wordcamp_data() {
 			'event' => array(
 				'type'       => 'wordcamp',
 				'title'      => 'WordCamp US',
-				'url'        => 'https://us.wordcamp.org/2021/',
+				'url'        => 'https://us.wordcamp.org/2026/',
 				'meetup'     => '',
 				'meetup_url' => '',
-				'date'       => '2021-10-01 00:00:00',
-				'end_date'   => '2021-10-02 00:00:00',
-				'start_unix_timestamp' => strtotime( '2021-10-01 00:00:00' ) - 5 * HOUR_IN_SECONDS,
-				'end_unix_timestamp'   => strtotime( '2021-10-02 00:00:00' ) - 5 * HOUR_IN_SECONDS,
+				// Local time
+				'date'       => '2026-08-16 09:00:00',
+				'end_date'   => '2026-08-19 17:00:00',
+				// GMT which due to local being GMT-7, GMT is ahead by 7h.
+				'start_unix_timestamp' => strtotime( '2026-08-16 09:00:00' ) + 7 * HOUR_IN_SECONDS,
+				'end_unix_timestamp'   => strtotime( '2026-08-19 17:00:00' ) + 7 * HOUR_IN_SECONDS,
 
 				'location' => array(
-					'location'  => 'Online',
+					'location'  => 'Phoenix, Arizona',
 					'country'   => 'US',
-					'latitude'  => 38.6532135,
-					'longitude' => -90.3136733,
+					'latitude'  => 33.4483771,
+					'longitude' => -112.0740373,
 				),
 			),
 		),
+
 	);
 
 	return $events;
@@ -1219,8 +1351,8 @@ function get_iso_3166_2_country_codes( $continent = '' ) {
 		'africa' => array(
 			'AO', 'BF', 'BI', 'BJ', 'BW', 'CD', 'CF', 'CG', 'CI', 'CM', 'CV', 'DJ', 'DZ', 'EG', 'EH', 'ER', 'ET',
 			'GA', 'GH', 'GM', 'GN', 'GQ', 'GW', 'KE', 'KM', 'LR', 'LS', 'LY', 'MA', 'MG', 'ML', 'MR', 'MU', 'MW',
-			'MZ', 'NA', 'NE', 'NG', 'RE', 'RW', 'SC', 'SD', 'SH', 'SL', 'SN', 'SO', 'ST', 'SZ', 'TD', 'TG', 'TN',
-			'TZ', 'UG', 'YT', 'ZA', 'ZM', 'ZW',
+			'MZ', 'NA', 'NE', 'NG', 'RE', 'RW', 'SC', 'SD', 'SH', 'SL', 'SN', 'SO', 'SS', 'ST', 'SZ', 'TD', 'TG',
+			'TN', 'TZ', 'UG', 'YT', 'ZA', 'ZM', 'ZW',
 		),
 
 		'asia' => array(
@@ -1305,6 +1437,16 @@ function maybe_add_regional_wordcamps( $local_events, $region_data, $user_agent,
 			if ( ! empty( $location['country'] ) && strtoupper( $data['event']['location']['country'] ) === strtoupper( $location['country'] ) ) {
 				$regional_wordcamps[] = $data['event'];
 			}
+		}
+
+		// Special case: Show WordCamp Europe to all of europe until it's over.
+		if (
+			'europe' === $region &&
+			! empty( $location['country'] ) &&
+			$current_time <= $data['event']['end_unix_timestamp'] &&
+			in_array( strtoupper( $location['country'] ), $data['regional_countries'], true )
+		) {
+			$regional_wordcamps[] = $data['event'];
 		}
 
 		// After the promo ends, the event will just be displayed to everyone in the normal search radius (2 weeks
@@ -1412,6 +1554,10 @@ function is_wp15_event( $title ) {
 /**
  * Pin the next upcoming online WordCamp to the Events Widget.
  *
+ * @global \wpdb  $wpdb        WordPress database abstraction object.
+ * @global string $cache_group Object cache group.
+ * @global int    $cache_life  Object cache lifetime, in seconds.
+ *
  * @param array  $events
  * @param string $user_agent
  * @param int    $current_time
@@ -1516,6 +1662,10 @@ function pin_next_online_wordcamp( $events, $user_agent, $current_time, $user_co
 
 /**
  * Pin upcoming learn.wordpress.org discussion groups to the Events Widget.
+ *
+ * @global \wpdb  $wpdb        WordPress database abstraction object.
+ * @global string $cache_group Object cache group.
+ * @global int    $cache_life  Object cache lifetime, in seconds.
  *
  * @param array  $events
  * @param string $user_agent
@@ -1709,4 +1859,6 @@ function get_bounded_coordinates( $lat, $lon, $distance_in_km = 50 ) {
 	);
 }
 
-main();
+if ( ! defined( 'WPORG_RUNNING_TESTS' ) || ! WPORG_RUNNING_TESTS ) {
+	main();
+}

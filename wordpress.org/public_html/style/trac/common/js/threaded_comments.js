@@ -14,7 +14,7 @@
    children. Likewise, when switching away from 'threaded' to a linear
    order, the changes without comments need to be hidden again.
  */
-jQuery(document).ready(function($){
+jQuery(function($){
   var comments = null;
   var order = null;
   var form = $("#prefs");
@@ -98,7 +98,7 @@ jQuery(document).ready(function($){
         });
         if (children.length) {
           var ul = $('<ul class="children"></ul>').appendTo(this);
-          children.appendTo(ul).wrap('<li class="child">');
+          children.appendTo(ul).wrap('<li class="child"></li>');
         }
       });
     }

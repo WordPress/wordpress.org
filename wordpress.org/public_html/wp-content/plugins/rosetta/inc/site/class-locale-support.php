@@ -39,6 +39,15 @@ class Locale_Support implements Site {
 	 */
 	public function register_events() {
 		add_action( 'bbp_loaded', [ $this, 'initialize_bbpress_customizations' ] );
+
+		add_filter(
+			'option_stats_options',
+			static function ( $options ) {
+				$options          = is_array( $options ) ? $options : [];
+				$options['roles'] = [ 'administrator', 'helphub_manager', 'helphub_editor' ];
+				return $options;
+			}
+		);
 	}
 
 	/**
@@ -150,11 +159,11 @@ class Locale_Support implements Site {
 	 */
 	public function limit_editable_roles( $roles ) {
 		if ( ! is_super_admin() ) {
-			return [
+			return array_filter( [
 				'subscriber'      => $roles['subscriber'],
-				'helphub_manager' => $roles['helphub_manager'],
-				'helphub_editor'  => $roles['helphub_editor'],
-			];
+				'helphub_manager' => $roles['helphub_manager'] ?? false,
+				'helphub_editor'  => $roles['helphub_editor'] ?? false,
+			] );
 		}
 
 		$roles = array_intersect_key( $roles, array_flip( [ 'subscriber', 'administrator', 'helphub_manager', 'helphub_editor' ] ) );

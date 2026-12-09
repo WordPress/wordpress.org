@@ -49,18 +49,21 @@ class Deepl extends Pretranslation {
 			return false;
 		}
 
+		$options = array(
+			'timeout' => 20,
+			'headers' => array(
+				'Content-Type'  => 'application/json',
+				'Authorization' => 'DeepL-Auth-Key ' . $deepl_api_key,
+			),
+			'body' => wp_json_encode( array(
+				'text'        => array( $original->singular ),
+				'target_lang' => $target_lang,
+				'formality'   => $this->get_language_formality( $target_lang, $translation_set->slug ),
+			)),
+		);
 		$deepl_response = wp_remote_post(
 			$deepl_url,
-			array(
-				'timeout' => 20,
-				'body'    => array(
-					'auth_key'    => $deepl_api_key,
-					'text'        => $original->singular,
-					'source_lang' => 'EN',
-					'target_lang' => $target_lang,
-					'formality'   => $this->get_language_formality( $target_lang, $locale->slug ),
-				),
-			),
+			$options
 		);
 		if ( is_wp_error( $deepl_response ) ) {
 			return false;
@@ -90,12 +93,30 @@ class Deepl extends Pretranslation {
 			'cs'    => 'CS',
 			'da'    => 'DA',
 			'de'    => 'DE',
+			'de-ch' => 'DE-CH',
 			'el'    => 'EL',
+			'el-po' => '', // DeepL only writes monotonic Greek.
 			'en-gb' => 'EN-GB',
 			'es'    => 'ES',
+			'es-ar' => 'ES-419',
+			'es-cl' => 'ES-419',
+			'es-co' => 'ES-419',
+			'es-cr' => 'ES-419',
+			'es-do' => 'ES-419',
+			'es-ec' => 'ES-419',
+			'es-gt' => 'ES-419',
+			'es-hn' => 'ES-419',
+			'es-mx' => 'ES-419',
+			'es-pa' => 'ES-419',
+			'es-pe' => 'ES-419',
+			'es-pr' => 'ES-419',
+			'es-us' => 'ES-419',
+			'es-uy' => 'ES-419',
+			'es-ve' => 'ES-419',
 			'et'    => 'ET',
 			'fi'    => 'FI',
 			'fr'    => 'FR',
+			'fr-ca' => 'FR-CA',
 			'hu'    => 'HU',
 			'id'    => 'ID',
 			'it'    => 'IT',
@@ -116,9 +137,18 @@ class Deepl extends Pretranslation {
 			'tr'    => 'TR',
 			'uk'    => 'UK',
 			'zh-cn' => 'ZH',
+			'zh-hk' => 'ZH-HANT',
+			'zh-sg' => 'ZH',
+			'zh-tw' => 'ZH-HANT',
 		);
 		if ( array_key_exists( $locale, $available_locales ) ) {
 			return $available_locales[ $locale ];
+		}
+
+		// Other regional variants use their base language, e.g. de-at gets DE.
+		$base_locale = explode( '-', $locale )[0];
+		if ( array_key_exists( $base_locale, $available_locales ) ) {
+			return $available_locales[ $base_locale ];
 		}
 
 		return '';
@@ -138,6 +168,7 @@ class Deepl extends Pretranslation {
 			'CS'    => 'prefer_less',
 			'DA'    => 'prefer_less',
 			'DE'    => 'prefer_less',
+			'DE-CH' => 'prefer_more',
 			'EL'    => 'prefer_more',
 			'EN-GB' => 'prefer_less',
 			'ES'    => 'prefer_less',
@@ -169,8 +200,17 @@ class Deepl extends Pretranslation {
 		if ( ( 'DE' === $locale || 'NL' === $locale ) && 'formal' === $set_slug ) {
 			return 'prefer_more';
 		}
+		if ( 'DE-CH' === $locale && 'informal' === $set_slug ) {
+			return 'prefer_less';
+		}
 		if ( array_key_exists( $locale, $lang_informality ) ) {
 			return $lang_informality[ $locale ];
+		}
+
+		// Regional targets like ES-419 and FR-CA share their base language's register.
+		$base_locale = explode( '-', $locale )[0];
+		if ( array_key_exists( $base_locale, $lang_informality ) ) {
+			return $lang_informality[ $base_locale ];
 		}
 
 		return 'default';

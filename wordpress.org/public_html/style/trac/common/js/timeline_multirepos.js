@@ -1,4 +1,4 @@
-jQuery(document).ready(function($){
+jQuery(function($){
   var $cset_filter = $("input[name=changeset]");
   var $repo_list = $("input[name^=repo-]");
   var show_message = _("Show all repositories");
@@ -27,7 +27,7 @@ jQuery(document).ready(function($){
   }
 
   // Show/hide all repositories.
-  var $repolist_expander = $("<span />", {
+  var $repolist_expander = $("<span>", {
     "class": "expander",
     "title": show_message
   }).click(toggleExpander);

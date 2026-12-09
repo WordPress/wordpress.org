@@ -9,12 +9,11 @@ gp_tmpl_header();
 
 <p>Analyze translation consistency across projects. The result is limited to 500 translations.</p>
 
-
 <form action="/consistency" method="get" class="consistency-form">
 	<p class="consistency-fields">
 		<span class="consistency-field">
 			<label for="original">Original</label>
-			<input id="original" type="text" name="search" required value="<?php echo esc_html( $search ); ?>" class="consistency-form-search" placeholder="Enter original to search for&hellip;">
+			<input id="original" type="text" name="search" required value="<?php echo gp_esc_attr_with_entities( $search ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- gp_esc_attr_with_entities() escapes the value for an attribute and double-encodes existing entities so they render literally. ?>" class="consistency-form-search" placeholder="Enter original to search for&hellip;">
 		</span>
 
 		<span class="consistency-field">
@@ -23,20 +22,17 @@ gp_tmpl_header();
 			$locale_options = [
 				'' => 'Select a locale',
 			];
-			$sets_to_hide = array(
+			$sets_to_hide   = array(
 				'ca/valencia',
-				'nl/formal/default',
+				'de/informal',
 				'en/formal',
 				'en/default',
 				'fr/formal',
-				'de/formal/default',
-				'de-ch/info/default',
-				'pt/ao90/default',
 				'sr/latin',
-				'sr/latin/latin',
 			);
-			$sets = array_diff_key( $sets, array_flip( $sets_to_hide ) );
-			$locale_options = array_merge( $locale_options, $sets );
+			$sets           = array_diff_key( $sets, array_flip( $sets_to_hide ) );
+			$locale_options = $locale_options + $sets;
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- GlotPress escapes select attributes and option labels.
 			echo gp_select(
 				'set',
 				$locale_options,
@@ -56,6 +52,7 @@ gp_tmpl_header();
 				'' => 'All Projects',
 			];
 			$project_options = $project_options + $projects;
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- GlotPress escapes select attributes and option labels.
 			echo gp_select(
 				'project',
 				$project_options,
@@ -81,134 +78,160 @@ gp_tmpl_header();
 </form>
 
 <?php
+// Messages from a bulk update. $notice_message is escaped HTML built by the route; it is never read from the request.
+$bulk_update_messages = '';
+if ( ! empty( $error_message ) ) {
+	if ( 1 === count( $error_message ) ) {
+		$bulk_update_messages .= '<div class="error"><p>There is an error: ' . esc_html( $error_message[0] ) . '</p></div>';
+	} else {
+		$bulk_update_messages .= '<div class="error"><p>There are some errors:</p><ul>';
+		foreach ( $error_message as $bulk_update_error ) {
+			$bulk_update_messages .= '<li>' . esc_html( $bulk_update_error ) . '</li>';
+		}
+		$bulk_update_messages .= '</ul></div>';
+	}
+}
+if ( $notice_message ) {
+	$bulk_update_messages .= '<div class="notice bulk-update-notice"><p>' . $notice_message . '</p></div>';
+}
+
 if ( $performed_search && ! $results ) {
 	echo '<div class="notice"><p>No results were found.</p></div>';
+	echo $bulk_update_messages; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 
 } elseif ( $performed_search && $results ) {
 	$translations_unique_count  = count( $translations_unique );
 	$has_different_translations = $translations_unique_count > 1;
 	if ( ! $has_different_translations ) {
-		echo '<div class="notice">';
-		echo '<p>All originals have the same translations.</p>';
-		if ( $notice_message ) {
-			// esc_html() is not needed here because $notice_message is already escaped.
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo '<p>' . $notice_message . '</p>';
-		}
-		echo '</div>'; // .notice
+		echo '<div class="notice"><p>All originals have the same translations.</p></div>';
+		echo $bulk_update_messages; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 	} else {
 		if ( $is_current_user_gte_for_locale ) {
 			echo '<form action="/consistency/" method="post" class="bulk-update-form">';
-			echo '<input type="hidden" name="nonce" value="' . wp_create_nonce( 'bulk-update-consistency' ) . '">';
-			echo '<input type="hidden" name="set" value="' . esc_translation( $set ) . '">';
-			echo '<input type="hidden" name="search" value="' . esc_html( $search ) . '">';
-			echo '<input type="hidden" name="search_case_sensitive" value="' . esc_translation( $search_case_sensitive ) . '">';
-			echo '<input type="hidden" name="project" value="' . esc_translation( $project ) . '">';
+			echo '<input type="hidden" name="nonce" value="' . esc_attr( wp_create_nonce( 'bulk-update-consistency' ) ) . '">';
+			echo '<input type="hidden" name="set" value="' . esc_attr( $set ) . '">';
+			echo '<input type="hidden" name="search" value="' . gp_esc_attr_with_entities( $search ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- gp_esc_attr_with_entities() escapes the value for an attribute.
+			echo '<input type="hidden" name="search_case_sensitive" value="' . esc_attr( $search_case_sensitive ? '1' : '' ) . '">';
+			echo '<input type="hidden" name="project" value="' . esc_attr( $project ) . '">';
 		}
-		echo '<div id="translations-overview" class="notice wporg-notice-warning"><p>There are ' . $translations_unique_count . ' different translations. <a id="toggle-translations-unique" href="#show">Hide</a></p>';
-		echo '<div class="translations-unique">';
-		if ( ! empty( $error_message ) ) {
-			if ( 1 == count( $error_message ) ) {
-				echo '<div class="error"><p>There is an error: ' . esc_html( $error_message[0] ) . '</p></div>';
-			} else {
-				echo '<div class="error">There are some errors:<ul>';
-				foreach ( $error_message as $error ) {
-					echo '<li>' . esc_html( $error ) . '</li>';
-				}
-				echo '</ul></div>';
-			}
-		}
-		if ( $notice_message ) {
-			// esc_html() is not needed here because $notice_message is already escaped.
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-			echo '<div class="notice"><p>' . $notice_message . '</p></div>';
-		}
+
+		// GTEs get the list open, since it holds the bulk update form.
+		printf(
+			'<div id="translations-overview" class="notice wporg-notice-warning"><p>There are %s different translations. <a id="toggle-translations-unique" href="#show">%s</a></p>',
+			esc_html( $translations_unique_count ),
+			esc_html( $is_current_user_gte_for_locale ? 'Hide' : 'View' )
+		);
+		echo $bulk_update_messages; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+		echo '<div class="translations-unique' . ( $is_current_user_gte_for_locale ? '' : ' hidden' ) . '">';
 		if ( $is_current_user_gte_for_locale ) {
 			echo '<p>To make bulk updates:</p>';
-			echo '<ol class="bulk-update-notice">';
+			echo '<ol class="bulk-update-instructions">';
 			echo '<li>Check the translations you want to update.</li>';
 			echo '<li>Select the translation you want to use as replacement.</li>';
 			echo '<li>Click the "Update translations" button.</li>';
 			echo '</ol>';
 		}
-		echo '<ul class="translations-unique">';
+		echo '<ul>';
 		foreach ( $translations_unique_counts as $translation => $count ) {
+			$translation_hash = md5( $translation );
 			printf(
 				'<li>%s <small>(%s)</small> <a class="anchor-jumper with-tooltip" aria-label="Go to translation" href="#%s">&darr;</a>',
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities so the translation renders exactly as written.
 				str_replace( ' ', '<span class="space"> </span>', esc_translation( $translation ) ),
-				1 === $count ? $count . ' time' : $count . ' times',
-				esc_attr( 't-' . md5( $translation ) )
+				esc_html( 1 === $count ? $count . ' time' : $count . ' times' ),
+				esc_attr( 't-' . $translation_hash )
 			);
 			if ( $is_current_user_gte_for_locale ) {
-				echo '<small>Update with: </small>';
-				echo '<select name="translation[' . esc_html( $translation ) . ']" id="replace-' . esc_html( $translation ) . '">';
-				echo '<option value="wporg-bulk-update-do-not-update">Don\'t update this translation</option>';
+				echo ' <label for="' . esc_attr( 'replace-' . $translation_hash ) . '"><small>Update with:</small></label> ';
+				echo '<select name="' . esc_attr( 'translation[' . $translation_hash . ']' ) . '" id="' . esc_attr( 'replace-' . $translation_hash ) . '">';
+				echo '<option value="">Don&#8217;t update this translation</option>';
 				foreach ( $translations_unique as $unique_translation ) {
-					if ( $unique_translation === $translation ) {
+					if ( $unique_translation === (string) $translation ) {
 						continue;
 					}
-					echo '<option value="' . esc_attr( $unique_translation ) . '">' . esc_html( $unique_translation ) . '</option>';
+					echo '<option value="' . esc_attr( md5( $unique_translation ) ) . '">' . esc_translation( $unique_translation ) . '</option>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities.
 				}
 				echo '</select>';
 			}
 			echo '</li>';
 		}
-		echo '</ul>'; // .translations-unique
+		echo '</ul>';
 		if ( $is_current_user_gte_for_locale ) {
 			echo '<button type="submit" class="button is-primary consistency-update-form-submit">Update translations</button>';
 		}
-		echo '</form>'; // .bulk-update-form
 		echo '</div>'; // .translations-unique
 		echo '</div>'; // #translations-overview
+		if ( $is_current_user_gte_for_locale ) {
+			echo '</form>'; // .bulk-update-form
+		}
 	}
 
+	$results_by_translation = [];
+	foreach ( $results as $row ) {
+		$results_by_translation[ $row->translation ][] = $row;
+	}
+
+	$project_cache = [];
 	?>
 	<table class="gp-table consistency-table">
 		<thead>
-			<th>Original</th>
-			<th>Translation</th>
+			<tr>
+				<th>Original</th>
+				<th>Translation</th>
+			</tr>
 		</thead>
 		<tbody>
 		<?php
-		$translations = array_keys( $translations_unique_counts );
-		foreach ( $translations as $translation_index => $translation ) {
-			$prev_arrow = '';
-			$next_arrow = '';
+		foreach ( $translations_unique as $translation_index => $translation ) {
+			$prev_translation = $translations_unique[ $translation_index - 1 ] ?? false;
+			$next_translation = $translations_unique[ $translation_index + 1 ] ?? false;
 
-			$prev_translation = $translations[ $translation_index - 1 ] ?? false;
-			$next_translation = $translations[ $translation_index + 1 ] ?? false;
+			$prev_arrow = false !== $prev_translation
+				? '<a class="anchor-jumper with-tooltip" aria-label="Go to previous translation" href="' . esc_attr( '#t-' . md5( $prev_translation ) ) . '">&uarr;</a>'
+				: '';
 
-			if ( ! $prev_translation ) {
-				$next_arrow = '<a class="anchor-jumper with-tooltip" aria-label="Go to next translation" href="' . esc_attr( '#t-' . md5( $next_translation ) ) . '">&darr;</a>';
-			} elseif ( ! $next_translation ) {
-				$prev_arrow = '<a class="anchor-jumper with-tooltip" aria-label="Go to previous translation" href="' . esc_attr( '#t-' . md5( $prev_translation ) ) . '">&uarr;</a>';
-			} else {
-				$prev_arrow = '<a class="anchor-jumper with-tooltip" aria-label="Go to previous translation" href="' . esc_attr( '#t-' . md5( $prev_translation ) ) . '">&uarr;</a>';
-				$next_arrow = '<a class="anchor-jumper with-tooltip" aria-label="Go to next translation" href="' . esc_attr( '#t-' . md5( $next_translation ) ) . '">&darr;</a>';
-			}
+			$next_arrow = false !== $next_translation
+				? '<a class="anchor-jumper with-tooltip" aria-label="Go to next translation" href="' . esc_attr( '#t-' . md5( $next_translation ) ) . '">&darr;</a>'
+				: '';
 
 			printf(
-				'<tr id="%s" class="new-translation"><th colspan="2"><strong>%s</strong> %s %s</th></tr>',
+				'<tr id="%s" class="new-translation"><th colspan="2" scope="rowgroup"><strong>%s</strong> %s %s</th></tr>',
 				esc_attr( 't-' . md5( $translation ) ),
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities so the translation renders exactly as written.
 				esc_translation( $translation ),
-				$next_arrow,
-				$prev_arrow
+				wp_kses_post( $next_arrow ),
+				wp_kses_post( $prev_arrow )
 			);
 
-			foreach ( $results as $result ) {
-				if ( $result->translation != $translation ) {
-					continue;
+			$matching_results = $results_by_translation[ $translation ] ?? [];
+
+			foreach ( $matching_results as $result ) {
+				if ( ! isset( $project_cache[ $result->project_id ] ) ) {
+					$p_name      = $result->project_name;
+					$p_parent_id = $result->project_parent_id;
+					$top_parent  = null;
+					$is_active   = true;
+
+					while ( $p_parent_id ) {
+						$parent_project = GP::$project->get( $p_parent_id );
+						if ( ! $parent_project ) {
+							break;
+						}
+
+						$top_parent  = $parent_project;
+						$p_parent_id = $parent_project->parent_project_id;
+						$p_name      = "{$parent_project->name} - {$p_name}";
+						$is_active   = $is_active && $parent_project->active;
+					}
+
+					$project_cache[ $result->project_id ] = [
+						'name'      => $p_name,
+						'is_active' => $is_active,
+						'css_class' => isset( $top_parent->name ) ? sanitize_title( 'project-' . $top_parent->name ) : '',
+					];
 				}
 
-				$project_name      = $result->project_name;
-				$parent_project_id = $result->project_parent_id;
-				$is_active = $result->active;
-				while ( $parent_project_id ) {
-					$parent_project    = GP::$project->get( $parent_project_id );
-					$parent_project_id = $parent_project->parent_project_id;
-					$project_name = "{$parent_project->name} - {$project_name}";
-					$is_active = $is_active && $parent_project->active;
-				}
+				$cached_project = $project_cache[ $result->project_id ];
 
 				$original_context = '';
 				if ( $result->original_context ) {
@@ -218,7 +241,7 @@ if ( $performed_search && ! $results ) {
 					);
 				}
 
-				if( $is_active ) {
+				if ( $cached_project['is_active'] ) {
 					$active_text = '';
 				} else {
 					$active_text = sprintf(
@@ -227,32 +250,39 @@ if ( $performed_search && ! $results ) {
 					);
 				}
 
+				$project_url = sprintf( '/projects/%s/%s/', $result->project_path, $set );
+				$source_url  = sprintf(
+					'/projects/%s/%s/?filters[status]=either&filters[original_id]=%d&filters[translation_id]=%d',
+					$result->project_path,
+					$set,
+					(int) $result->original_id,
+					(int) $result->translation_id
+				);
+
 				printf(
 					'<tr class="%s"><td>%s</td><td>%s</td></tr>',
-					isset( $parent_project->name ) ? sanitize_title( 'project-' . $parent_project->name ) : '',
+					esc_attr( $cached_project['css_class'] ),
 					sprintf(
 						'<div class="string">%s%s</div>
-						<div class="meta">Project: <a href="/projects/%s/%s/">%s</a>%s</div>',
+						<div class="meta">Project: <a href="%s">%s</a>%s</div>',
+						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities so the translation renders exactly as written.
 						esc_translation( $result->original_singular ),
-						$original_context,
-						$result->project_path,
-						$set,
-						$project_name,
-						$active_text
-				),
+						wp_kses_post( $original_context ),
+						esc_url( $project_url ),
+						esc_html( $cached_project['name'] ),
+						wp_kses_post( $active_text )
+					),
 					sprintf(
 						'<div class="string%s">%s</div>
 						<div class="meta">
-							<a href="/projects/%s/%s/?filters[status]=either&filters[original_id]=%d&filters[translation_id]=%d">Source</a> |
+							<a href="%s">Source</a> |
 							Added: %s
 						</div>',
 						$locale_is_rtl ? ' rtl' : '',
+						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities so the translation renders exactly as written.
 						esc_translation( $result->translation ),
-						$result->project_path,
-						$set,
-						$result->original_id,
-						$result->translation_id,
-						$result->translation_added
+						esc_url( $source_url ),
+						esc_html( $result->translation_added )
 					)
 				);
 			}
@@ -264,18 +294,20 @@ if ( $performed_search && ! $results ) {
 }
 ?>
 
-	<script>
-		jQuery(document).ready(function ($) {
-			$('#toggle-translations-unique').on('click', function (event) {
-				event.preventDefault();
-				$('div.translations-unique').toggleClass('hidden');
-				if ( 'View' === $('#toggle-translations-unique').text() ) {
-					$('#toggle-translations-unique').text('Hide');
-				} else {
-					$('#toggle-translations-unique').text('View');
-				}
-			});
+<?php
+wp_print_inline_script_tag(
+	<<<'JS'
+	jQuery( document ).ready( function( $ ) {
+		$( '#toggle-translations-unique' ).on( 'click', function( event ) {
+			event.preventDefault();
+			var $list = $( '.translations-unique' );
+			$list.toggleClass( 'hidden' );
+			$( this ).text( $list.hasClass( 'hidden' ) ? 'View' : 'Hide' );
 		});
-	</script>
+
+	});
+	JS
+);
+?>
 
 <?php gp_tmpl_footer();

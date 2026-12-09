@@ -24,7 +24,7 @@ class SVN {
 		$esc_url = escapeshellarg( $url );
 
 		$options[]   = 'non-interactive';
-		if ( empty( $options['username'] ) ) {
+		if ( empty( $options['username'] ) && defined( 'PLUGIN_SVN_MANAGEMENT_USER' ) ) {
 			$options['username'] = PLUGIN_SVN_MANAGEMENT_USER;
 			$options['password'] = PLUGIN_SVN_MANAGEMENT_PASS;
 		}
@@ -74,9 +74,17 @@ class SVN {
 	public static function import( $path, $url, $message, $options = array() ) {
 		$options[] = 'non-interactive';
 		$options['m'] = $message;
-		if ( empty( $options['username'] ) ) {
+		if ( empty( $options['username'] ) && defined( 'PLUGIN_SVN_MANAGEMENT_USER' ) ) {
 			$options['username'] = PLUGIN_SVN_MANAGEMENT_USER;
 			$options['password'] = PLUGIN_SVN_MANAGEMENT_PASS;
+		}
+
+		if ( empty( $options['username'] ) ) {
+			return [
+				'result'   => false,
+				'revision' => false,
+				'errors'   => [ 'No SVN credentials configured.' ],
+			];
 		}
 
 		$esc_options = self::parse_esc_parameters( $options );
@@ -120,10 +128,35 @@ class SVN {
 		$esc_destination = escapeshellarg( $destination );
 
 		$output = self::shell_exec( "svn export $esc_options $esc_url $esc_destination 2>&1" );
+
+		// A URL that is a file exports as the destination itself, a symlink when it is `svn:special`.
+		$destination = untrailingslashit( $destination );
+		if ( is_link( $destination ) || is_file( $destination ) ) {
+			wp_delete_file( $destination );
+		}
+
+		// `svn export` materialises `svn:special` entries as real symlinks, which consumers would follow out of the export.
+		$scrub = '';
+		if ( is_dir( $destination ) && ! is_link( $destination ) ) {
+			$scrub = self::shell_exec( "find $esc_destination ! -type d ! -type f -delete 2>&1" );
+		}
+
 		if ( preg_match( '/Exported revision (?P<revision>\d+)[.]/i', $output, $m ) ) {
 			$revision = (int) $m['revision'];
 			$result   = true;
 			$errors   = false;
+
+			// A successful find is silent; consumers walk the export directly, so a partial scrub must not pass as success.
+			if ( trim( $scrub ) ) {
+				$result   = false;
+				$revision = false;
+				$errors   = array(
+					array(
+						'error_code'    => 'export_cleanup_failed',
+						'error_message' => 'Could not remove non-regular files from the export: ' . trim( $scrub ),
+					),
+				);
+			}
 		} else {
 			$result   = false;
 			$revision = false;
@@ -249,9 +282,17 @@ class SVN {
 	public static function commit( $checkout, $message, $options = array() ) {
 		$options[] = 'non-interactive';
 		$options['m'] = $message;
-		if ( empty( $options['username'] ) ) {
+		if ( empty( $options['username'] ) && defined( 'PLUGIN_SVN_MANAGEMENT_USER' ) ) {
 			$options['username'] = PLUGIN_SVN_MANAGEMENT_USER;
 			$options['password'] = PLUGIN_SVN_MANAGEMENT_PASS;
+		}
+
+		if ( empty( $options['username'] ) ) {
+			return [
+				'result'   => false,
+				'revision' => false,
+				'errors'   => [ 'No SVN credentials configured.' ],
+			];
 		}
 
 		$esc_options = self::parse_esc_parameters( $options );
@@ -289,9 +330,17 @@ class SVN {
 	public static function mkdir( $url, $message, $options = array() ) {
 		$options[] = 'non-interactive';
 		$options['m'] = $message;
-		if ( empty( $options['username'] ) ) {
+		if ( empty( $options['username'] ) && defined( 'PLUGIN_SVN_MANAGEMENT_USER' ) ) {
 			$options['username'] = PLUGIN_SVN_MANAGEMENT_USER;
 			$options['password'] = PLUGIN_SVN_MANAGEMENT_PASS;
+		}
+
+		if ( empty( $options['username'] ) ) {
+			return [
+				'result'   => false,
+				'revision' => false,
+				'errors'   => [ 'No SVN credentials configured.' ],
+			];
 		}
 
 		$esc_options = self::parse_esc_parameters( $options );
@@ -341,6 +390,10 @@ class SVN {
 		$errors = libxml_use_internal_errors( true );
 		$xml    = simplexml_load_string( $output );
 		libxml_use_internal_errors( $errors );
+
+		if ( ! $xml || ! isset( $xml->list ) ) {
+			return false;
+		}
 
 		$files = [];
 		foreach ( $xml->list->children() as $entry ) {
@@ -405,14 +458,17 @@ class SVN {
 				foreach ( $simple_xml->logentry as $entry ) {
 					$revision = (int) $entry->attributes()['revision'];
 					$actions  = array();
+					$kinds    = array();
 					$paths    = array();
 
 					foreach ( $entry->paths->children() as $child_path ) {
 						$path   = (string) $child_path;
 						$action = (string) ( $child_path->attributes()['action'] ?? 'M' );
+						$kind   = (string) ( $child_path->attributes()['kind'] ?? '' );
 
 						$paths[]          = $path;
 						$actions[ $path ] = $action;
+						$kinds[ $path ]   = $kind;
 					}
 
 					$log[ $revision ] = array(
@@ -421,6 +477,7 @@ class SVN {
 						'date'     => strtotime( (string) $entry->date ),
 						'paths'    => $paths,
 						'actions'  => $actions,
+						'kinds'    => $kinds,
 						'message'  => (string) $entry->msg,
 					);
 				}
@@ -495,9 +552,17 @@ class SVN {
 				);
 			}
 
-			if ( empty( $options['username'] ) ) {
+			if ( empty( $options['username'] ) && defined( 'PLUGIN_SVN_MANAGEMENT_USER' ) ) {
 				$options['username'] = PLUGIN_SVN_MANAGEMENT_USER;
 				$options['password'] = PLUGIN_SVN_MANAGEMENT_PASS;
+			}
+
+			if ( empty( $options['username'] ) ) {
+				return [
+					'result'   => false,
+					'revision' => false,
+					'errors'   => [ 'No SVN credentials configured.' ],
+				];
 			}
 		}
 
@@ -592,11 +657,11 @@ class SVN {
 	 * @access protected
 	 *
 	 * @param string $command The command to be executed.
-	 * @return mixed The output from the executed command or NULL if an error occurred or the command produces no
-	 *               output.
+	 * @return mixed The output from the executed command, empty string if an error occurred or the command
+	 *               produces no output.
 	 */
 	protected static function shell_exec( $command ) {
-		return shell_exec( 'export LC_CTYPE="en_US.UTF-8" LANG="en_US.UTF-8"; ' . $command );
+		return shell_exec( 'export LC_CTYPE="en_US.UTF-8" LANG="en_US.UTF-8"; ' . $command ) ?? '';
 	}
 }
 

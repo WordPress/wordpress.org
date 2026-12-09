@@ -32,12 +32,12 @@ class WordPressTV_Theme {
 		add_action( 'publish_post', array( $this, 'publish_post' ), 10, 1 );
 		add_action( 'add_meta_boxes', array( $this, 'add_meta_boxes' ) );
 		add_action( 'save_post', array( $this, 'save_meta_box_fields' ), 10, 2);
-		add_action( 'wp_footer', array( $this, 'videopress_flash_params' ) );
 		add_action( 'transition_post_status', array( $this, 'transition_post_status' ), 10, 2 );
 
 		add_filter( 'pre_option_blog_upload_space', array( $this, 'blog_upload_space' ) );
 
 		add_filter( 'document_title_parts', array( $this, 'document_title_parts' ) );
+		add_filter( 'wp_robots', array( $this, 'robots' ) );
 
 		add_filter( 'template_redirect', array( $this, 'redirects' ), 1 );
 
@@ -90,6 +90,28 @@ class WordPressTV_Theme {
 		if ( $canonical ) {
 			printf( '<link rel="canonical" href="%s">', esc_url( $canonical ) );
 		}
+	}
+
+	/**
+	 * Keeps tag, speaker and year archives out of search results.
+	 *
+	 * Search results are already noindexed by core.
+	 *
+	 * @param array $robots Associative array of robots directives.
+	 * @return array
+	 */
+	public function robots( $robots ) {
+		$year = is_category() ? get_category_by_slug( 'year' ) : false;
+
+		if (
+			is_tag() ||
+			is_tax( 'speakers' ) ||
+			( $year && ( is_category( $year->term_id ) || cat_is_ancestor_of( $year, get_queried_object() ) ) )
+		) {
+			$robots = wp_robots_no_robots( $robots );
+		}
+
+		return $robots;
 	}
 
 	/**
@@ -231,12 +253,15 @@ class WordPressTV_Theme {
 				'width'            => $video->width ?? 940,
 			];
 
-			foreach ( get_the_terms( $post, 'speakers' ) as $speaker ) {
-				$video_data['actor'][] = [
-					'@type' => 'Person',
-					'name'  => $speaker->name,
-					'url'   => get_term_link( $speaker ),
-				];
+			$the_speakers = get_the_terms( $post, 'speakers' );
+			if ( is_array( $the_speakers ) ) {
+				foreach ( $the_speakers as $speaker ) {
+					$video_data['actor'][] = [
+						'@type' => 'Person',
+						'name'  => $speaker->name,
+						'url'   => get_term_link( $speaker ),
+					];
+				}
 			}
 
 			/*
@@ -287,7 +312,7 @@ class WordPressTV_Theme {
 			$query->set( 'posts_per_page', 8 );
 		} elseif ( $query->is_category ) { // category archives
 			$query->set( 'posts_per_page', 22 );
-		} elseif ( $query->is_tax && $queried_object->taxonomy == 'event' ) { // event taxonomy
+		} elseif ( $query->is_tax && ( $queried_object->taxonomy ?? null ) == 'event' ) { // Event taxonomy.
 			$query->set( 'posts_per_page', 22 );
 		} elseif ( $query->is_archive || $query->is_search ) {
 			$query->set( 'posts_per_page', 10 );
@@ -319,12 +344,14 @@ class WordPressTV_Theme {
 		) );
 
 		register_taxonomy( 'speakers', array( 'post' ), array(
-			'label'    => __( 'Speakers', 'wptv' ),
-			'template' => __( 'Speakers: %l.', 'wptv' ),
-			'helps'    => __( 'Separate speakers with commas.', 'wptv' ),
-			'sort'     => true,
-			'args'     => array( 'orderby' => 'term_order' ),
-			'rewrite'  => array( 'slug' => 'speakers' ),
+			'label'        => __( 'Speakers', 'wptv' ),
+			'template'     => __( 'Speakers: %l.', 'wptv' ),
+			'helps'        => __( 'Separate speakers with commas.', 'wptv' ),
+			'sort'         => true,
+			'args'         => array( 'orderby' => 'term_order' ),
+			'rewrite'      => array( 'slug' => 'speakers' ),
+			'show_in_rest' => true,
+			'rest_base'    => 'speakers',
 		) );
 
 		register_taxonomy( 'flavor', array( 'post' ), array(
@@ -337,21 +364,25 @@ class WordPressTV_Theme {
 		) );
 
 		register_taxonomy( 'language', array( 'post' ), array(
-			'label'    => __( 'Language', 'wptv' ),
-			'template' => __( 'Language: %l.', 'wptv' ),
-			'helps'    => __( 'Separate languages with commas.', 'wptv' ),
-			'sort'     => true,
-			'args'     => array( 'orderby' => 'term_order' ),
-			'rewrite'  => array( 'slug' => 'language' ),
+			'label'        => __( 'Language', 'wptv' ),
+			'template'     => __( 'Language: %l.', 'wptv' ),
+			'helps'        => __( 'Separate languages with commas.', 'wptv' ),
+			'sort'         => true,
+			'args'         => array( 'orderby' => 'term_order' ),
+			'rewrite'      => array( 'slug' => 'language' ),
+			'show_in_rest' => true,
+			'rest_base'    => 'language',
 		) );
 
 		register_taxonomy( 'event', array( 'post' ), array(
-			'label'    => __( 'Event', 'wptv' ),
-			'template' => __( 'Event: %l.', 'wptv' ),
-			'helps'    => __( 'Enter event', 'wptv' ),
-			'sort'     => true,
-			'args'     => array( 'orderby' => 'term_order' ),
-			'rewrite'  => array( 'slug' => 'event' ),
+			'label'        => __( 'Event', 'wptv' ),
+			'template'     => __( 'Event: %l.', 'wptv' ),
+			'helps'        => __( 'Enter event', 'wptv' ),
+			'sort'         => true,
+			'args'         => array( 'orderby' => 'term_order' ),
+			'rewrite'      => array( 'slug' => 'event' ),
+			'show_in_rest' => true,
+			'rest_base'    => 'event',
 		) );
 	}
 
@@ -373,7 +404,7 @@ class WordPressTV_Theme {
 	 * Filters the blog_upload_space option
 	 */
 	function blog_upload_space() {
-		return 1024 * 1024 * 15; // 15 terabytes
+		return 1024 * 1024 * 25; // 25 terabytes
 	}
 
 	/**
@@ -442,14 +473,6 @@ class WordPressTV_Theme {
 		}
 	}
 
-
-	/**
-	 * Change VideoPress Params, runs during wp_footer
-	 */
-	function videopress_flash_params() {
-		echo '<script type="text/javascript">if(jQuery.VideoPress){jQuery.VideoPress.video.flash.params.wmode="opaque";}</script>';
-	}
-
 	/**
 	 * List Comments Callback
 	 *
@@ -477,9 +500,11 @@ class WordPressTV_Theme {
 			<?php if ( $comment->comment_type != 'pingback' ) : ?>
 
 				<small class="commentmetadata">
-					<a href="#comment-<?php comment_ID() ?>" title=""><?php printf( __( '%1$s at %2$s', 'wptv' ), get_comment_date(), get_comment_time() ); ?></a>
+					<?php /* translators: 1: Comment date, 2: Comment time. */ ?>
+					<a href="#comment-<?php comment_ID(); ?>" title=""><?php printf( esc_html__( '%1$s at %2$s', 'wptv' ), esc_html( get_comment_date() ), esc_html( get_comment_time() ) ); ?></a>
 					<?php
 						edit_comment_link( __( 'edit', 'wptv' ), '&nbsp;&nbsp;', '' );
+						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered markup: core link helpers, the_content/the_title filter output, and widget before/after wrappers.
 						echo comment_reply_link( array(
 							'depth'     => $depth,
 							'max_depth' => $args['max_depth'],
@@ -492,7 +517,7 @@ class WordPressTV_Theme {
 
 			<div class="commenttext">
 				<?php if ( $comment->comment_approved == '0' ) : ?>
-					<em><?php _e( 'Your comment is awaiting moderation.', 'wptv' ); ?></em>
+					<em><?php esc_html_e( 'Your comment is awaiting moderation.', 'wptv' ); ?></em>
 				<?php endif; // comment_approved == 0 ?>
 
 				<?php comment_text(); ?>
@@ -532,6 +557,7 @@ class WordPressTV_Theme {
 			}
 		}
 
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered markup: core link helpers, the_content/the_title filter output, and widget before/after wrappers.
 		echo $video;
 
 		add_filter( 'the_content', array( $this, 'remove_shortcodes' ) );
@@ -548,14 +574,29 @@ class WordPressTV_Theme {
 	 * @param bool $html_code
 	 */
 	function the_video_image( $h = 196, $w = 400, $arrow = true, $html_code = true ) {
+		global $post;
 		$ret = $this->get_the_video_image();
 
 		if ( $arrow ) {
 			?><a href="<?php the_permalink() ?>" class="showarrow arrow"><?php the_title(); ?></a><?php
 		}
-		if ( $html_code ) {
+		if ( $html_code && $ret ) {
+			// The thumbnail host resizes on request; `auto` sizes match the rendered cell where supported.
+			$srcset = [];
+			foreach ( [ 160, 320, 640 ] as $width ) {
+				$srcset[] = esc_url( add_query_arg( 'w', $width, $ret ) ) . " {$width}w";
+			}
+
+			$ret = sprintf(
+				'<img src="%1$s" srcset="%2$s" sizes="auto, (max-width: 620px) 100vw, (max-width: 939px) 340px, 220px" width="320" height="180" loading="lazy" decoding="async" alt="%3$s" />',
+				esc_url( add_query_arg( 'w', 320, $ret ) ),
+				implode( ', ', $srcset ),
+				esc_attr( $post->post_title )
+			);
+		} elseif ( $html_code ) {
 			$ret = '<img src="' . $ret . '" alt="' . esc_attr( $post->post_title ) . '" />';
 		}
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered markup: core link helpers, the_content/the_title filter output, and widget before/after wrappers.
 		echo $ret;
 	}
 
@@ -693,6 +734,7 @@ class WordPressTV_Theme {
 
 			if ( in_category( $category ) ) {
 				$link = get_category_link( $category );
+				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered markup: core link helpers, the_content/the_title filter output, and widget before/after wrappers.
 				echo $before . ' <a href="' . esc_url( $link ) . '">' . esc_html( $category->name ) . '</a>';
 				break; // only one category is printed
 			}
@@ -713,6 +755,7 @@ class WordPressTV_Theme {
 
 		foreach ( $terms as $term ) {
 			$link = get_term_link( $term, 'event' );
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered markup: core link helpers, the_content/the_title filter output, and widget before/after wrappers.
 			echo $before . '<a href="' . esc_url( $link ) . '">' . esc_html( $term->name ) . '</a>' . $after;
 			break; // only the first one event is printed
 		}
@@ -741,7 +784,7 @@ class WordPressTV_Theme {
 			$count   = $display_count ? ' <span class="tag-count">' . absint( $term->count ) . '</span>' : '';
 			$links[] = '<a href="' . esc_url( get_term_link( $term, $taxonomy ) ) . '">' . esc_html( $term->name ) . $count . '</a>';
 		}
-		echo $before . join( $sep, $links ) . $after;
+		echo wp_kses_post( $before . implode( $sep, $links ) . $after );
 	}
 
 	/**
@@ -901,7 +944,7 @@ class WordCampTV_Walker_Nav_Menu extends Walker {
 		?>
 		<div>
 			<h3>
-				<?php echo apply_filters( 'the_title', $item->title ); ?>
+				<?php echo apply_filters( 'the_title', $item->title ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Rendered markup: core link helpers, the_content/the_title filter output, and widget before/after wrappers. ?>
 				<a href="<?php echo esc_url( $item->url ); ?>" class="view-more"><?php esc_html_e( 'More &rarr;' ); ?></a>
 			</h3>
 			<ul class="video-list four-col">

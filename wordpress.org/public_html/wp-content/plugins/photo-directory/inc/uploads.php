@@ -10,6 +10,16 @@ namespace WordPressdotorg\Photo_Directory;
 class Uploads {
 
 	/**
+	 * Minimum number of words for a photo's description.
+	 *
+	 * Enforced when a photo is submitted. Moderators editing a photo in
+	 * wp-admin do not pass through that check.
+	 *
+	 * @var int
+	 */
+	const MIN_WORDS_DESCRIPTION = 10;
+
+	/**
 	 * Maximum number of characters for a photo's description.
 	 *
 	 * @var int
@@ -42,6 +52,13 @@ class Uploads {
 	const SUBMIT_PAGE_SLUG = 'submit';
 
 	/**
+	 * The Frontend Uploader form layout used for photo uploads.
+	 *
+	 * @var string
+	 */
+	const FORM_LAYOUT = 'post_media';
+
+	/**
 	 * Memoized value of file hash.
 	 *
 	 * @var string
@@ -61,7 +78,7 @@ class Uploads {
 	public static function init() {
 		/* Image restrictions. */
 
-		add_filter( 'big_image_size_threshold',         [ __CLASS__, 'big_image_size_threshold' ] );
+		add_filter( 'big_image_size_threshold',         [ __CLASS__, 'big_image_size_threshold' ], 99999 );
 
 		/* Frontend Uploader customizations. */
 
@@ -80,8 +97,6 @@ class Uploads {
 
 		// Enqueue scripts.
 		add_action( 'wp_enqueue_scripts',               [ __CLASS__, 'wp_enqueue_scripts' ] );
-		// Adds user's recent submissions above upload form.
-		add_filter( 'wporg_photos_pre_upload_form',     [ __CLASS__, 'output_user_recent_submissions' ] );
 		// Disable upload form and show message if user not allowed to upload.
 		add_filter( 'the_content',                      [ __CLASS__, 'insert_upload_disallowed_notice' ], 1 );
 		// Insert upload form into submit page.
@@ -91,11 +106,12 @@ class Uploads {
 
 		/* After submission, but before an upload initiates. */
 
-		add_filter( 'fu_should_process_content_upload', [ __CLASS__, 'can_proceed_with_upload' ] );
+		add_filter( 'fu_should_process_content_upload', [ __CLASS__, 'can_proceed_with_upload' ], 10, 2 );
 
 		/* After submission, but before post is created. */
 
-		add_filter( 'fu_before_create_post',            [ __CLASS__, 'make_post_pending_instead_of_private' ] );
+		add_filter( 'fu_before_create_post', [ __CLASS__, 'sanitize_submitted_description' ], 5 );
+		add_filter( 'fu_before_create_post', [ __CLASS__, 'make_post_pending_instead_of_private' ] );
 
 		/* After submission, after an upload completes. */
 
@@ -237,7 +253,20 @@ class Uploads {
 	 */
 	public static function wp_enqueue_scripts() {
 		if ( is_page( self::SUBMIT_PAGE_SLUG ) ) {
-			wp_enqueue_script( 'wporg-photos-submit', plugins_url( 'assets/js/submit.js', dirname( __FILE__ ) ), [], '1', true );
+			wp_enqueue_style(
+				'wporg-photos-submit',
+				plugins_url( 'assets/css/submit.css', WPORG_PHOTO_DIRECTORY_MAIN_FILE ),
+				[],
+				filemtime( WPORG_PHOTO_DIRECTORY_DIRECTORY . '/assets/css/submit.css' )
+			);
+
+			wp_enqueue_script(
+				'wporg-photos-submit',
+				plugins_url( 'assets/js/submit.js', WPORG_PHOTO_DIRECTORY_MAIN_FILE ),
+				[],
+				filemtime( WPORG_PHOTO_DIRECTORY_DIRECTORY . '/assets/js/submit.js' ),
+				true
+			);
 
 			wp_localize_script(
 				'wporg-photos-submit',
@@ -245,8 +274,19 @@ class Uploads {
 				[
 					'error_class'           => 'error',
 
+					// File preview.
+					'preview_alt'           => __( 'Selected photo preview', 'wporg-photos' ),
+
 					// Field required.
 					'err_field_required'    => __( 'This field is required.', 'wporg-photos' ),
+
+					// Description length.
+					'min_description_words'     => self::MIN_WORDS_DESCRIPTION,
+					'err_description_too_short' => sprintf(
+						/* translators: %d: minimum number of words. */
+						__( 'Please describe the photo in at least %d words.', 'wporg-photos' ),
+						self::MIN_WORDS_DESCRIPTION
+					),
 
 					// File extension.
 					'err_invalid_mimetype' => __( 'Please select a JPEG image.', 'wporg-photos' ),
@@ -264,6 +304,7 @@ class Uploads {
 					'min_file_size' => self::get_minimum_photo_file_size(),
 
 					// File dimensions.
+					'err_file_unreadable'   => __( 'The selected photo could not be loaded. Please try a different JPEG image.', 'wporg-photos' ),
 					'err_file_too_long'     => sprintf(
 						/** translators: %d: The maximum number of pixels. */
 						__( 'The selected file cannot be longer in either length or width than %dpx.', 'wporg-photos' ),
@@ -415,11 +456,24 @@ class Uploads {
 				case 'concurrent-submission-limit':
 					$rejection = __( 'You already have a submission awaiting moderation.', 'wporg-photos' );
 					break;
+				case 'description-too-short':
+					$rejection = sprintf(
+						/* translators: %d: minimum number of words. */
+						__( 'Your description is too short. Please describe the photo in at least %d words.', 'wporg-photos' ),
+						self::MIN_WORDS_DESCRIPTION
+					);
+					break;
 				case 'duplicate-file':
 					$rejection = __( 'Your submission appears to be a duplicate of something uploaded before.', 'wporg-photos' );
 					break;
+				case 'duplicate-pending-file-name':
+					$rejection = __( 'You already have a pending submission with this file name.', 'wporg-photos' );
+					break;
 				case 'file-not-jpg':
 					$rejection = __( 'Your submission must be an image in the JPEG format.', 'wporg-photos' );
+					break;
+				case 'shortcode-in-text':
+					$rejection = __( 'The title, description, and caption cannot contain shortcodes. Please remove them and submit again.', 'wporg-photos' );
 					break;
 				case 'file-too-large':
 					$rejection = sprintf(
@@ -469,6 +523,31 @@ class Uploads {
 		$notices['fu-spam']['text'] = $rejection;
 
 		return $notices;
+	}
+
+	/**
+	 * Sanitizes the submitted free-text fields as the plain text they are.
+	 *
+	 * @param array $post_array Array of post settings.
+	 * @return array
+	 */
+	public static function sanitize_submitted_description( $post_array ) {
+		// The description is the photo's alternative text, so it keeps its line breaks; the other two are single lines.
+		$fields = [
+			'post_title'   => 'sanitize_text_field',
+			'post_content' => 'sanitize_textarea_field',
+			'post_excerpt' => 'sanitize_text_field',
+		];
+
+		foreach ( $fields as $field => $sanitize ) {
+			if ( ! isset( $post_array[ $field ] ) ) {
+				continue;
+			}
+
+			$post_array[ $field ] = wp_slash( $sanitize( wp_unslash( $post_array[ $field ] ) ) );
+		}
+
+		return $post_array;
 	}
 
 	/**
@@ -537,10 +616,19 @@ class Uploads {
 	 * file being checked (as much as can be done without the file actually being
 	 * uploaded yet), etc. Checks `user_can_upload()` as the first step.
 	 *
-	 * @param bool $can Can the user upload the photo?
+	 * @param bool   $can    Can the user upload the photo?
+	 * @param string $layout Optional. Form layout used for the submission. Default ''.
 	 * @return bool True if user can upload the photo, else false.
 	 */
-	public static function can_proceed_with_upload( $can ) {
+	public static function can_proceed_with_upload( $can, $layout = '' ) {
+		$reason = '';
+
+		// Only allow the form layout that the submit form is built with.
+		if ( $can && self::FORM_LAYOUT !== $layout ) {
+			$can    = false;
+			$reason = 'invalid-form-layout';
+		}
+
 		// Check if user is able to upload.
 		if ( $can ) {
 			$can = self::user_can_upload();
@@ -586,6 +674,11 @@ class Uploads {
 	 *                      specific validation issue.
 	 */
 	protected static function validate_upload_form() {
+		// Frontend Uploader uploads the first file field, not the 'files' field checked below.
+		if ( count( $_FILES ) > 1 ) {
+			return 'too-many-files';
+		}
+
 		if ( ! empty( $_FILES['files']['error'][0] ) ) {
 			switch ( $_FILES['files']['error'][0] ) {
 				case UPLOAD_ERR_INI_SIZE:
@@ -610,6 +703,12 @@ class Uploads {
 
 		if ( ! empty( $_FILES['files']['tmp_name'] ) && count( $_FILES['files']['tmp_name'] ) > 1 ) {
 			return 'too-many-files';
+		}
+
+		// The browser compares the raw file name, but pending file names are stored sanitized.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized by has_pending_file_name() the same way the name is stored.
+		if ( User::has_pending_file_name( $_FILES['files']['name'][0] ?? '' ) ) {
+			return 'duplicate-pending-file-name';
 		}
 
 		// Check file size.
@@ -653,7 +752,56 @@ class Uploads {
 			return 'checkbox_unchecked_license';
 		}
 
+		// The same fields and sanitizers `sanitize_submitted_description()` stores them with.
+		$fields = [
+			'post_title'   => 'sanitize_text_field',
+			'post_content' => 'sanitize_textarea_field',
+			'post_excerpt' => 'sanitize_text_field',
+		];
+
+		foreach ( $fields as $field => $sanitize ) {
+			// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized on the next line, by whichever callback stores the field.
+			$submitted = isset( $_POST[ $field ] ) ? wp_unslash( $_POST[ $field ] ) : '';
+
+			// A field can arrive as an array, which Frontend Uploader drops before it builds the post.
+			if ( ! is_string( $submitted ) || '' === $submitted ) {
+				continue;
+			}
+
+			// Anything but a clean no-match is refused: preg_match() returns false when PCRE gives up.
+			if ( 0 !== preg_match( '/' . get_shortcode_regex() . '/', $sanitize( $submitted ) ) ) {
+				return 'shortcode-in-text';
+			}
+		}
+
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized by count_description_words() the same way the description is stored.
+		$description = isset( $_POST['post_content'] ) ? wp_unslash( $_POST['post_content'] ) : '';
+		if ( self::count_description_words( $description ) < self::MIN_WORDS_DESCRIPTION ) {
+			return 'description-too-short';
+		}
+
 		return false;
+	}
+
+	/**
+	 * Counts words in a photo description.
+	 *
+	 * A word is a run of letters or numbers. Internal apostrophes and hyphens
+	 * remain part of the word. The description is sanitized exactly as it will
+	 * be before storage, and encoded HTML characters do not count as words.
+	 *
+	 * @param mixed $text Submitted description.
+	 * @return int
+	 */
+	public static function count_description_words( $text ) {
+		if ( ! is_string( $text ) || '' === $text ) {
+			return 0;
+		}
+
+		$text  = html_entity_decode( sanitize_textarea_field( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$count = preg_match_all( '/[\p{L}\p{N}]+(?:[\'\x{2019}-][\p{L}\p{N}]+)*/u', $text );
+
+		return false === $count ? 0 : $count;
 	}
 
 	 /**
@@ -794,13 +942,14 @@ class Uploads {
 				'post_title' => $name,
 			] );
 
-			// Change the same fields in the attachment to obfuscate the original
-			// filename.
+			// Obfuscate the original filename, and use the photo's description over Frontend Uploader's copy of the request.
 			$photo_name = wp_unique_post_slug( $name . '-photo', $photo->ID, $photo->post_status, $photo->post_type, $post->ID );
 			wp_update_post( [
-				'ID'         => $photo->ID,
-				'post_name'  => $photo_name,
-				'post_title' => $photo_name,
+				'ID'           => $photo->ID,
+				'post_name'    => $photo_name,
+				'post_title'   => $photo_name,
+				'post_content' => wp_slash( $post->post_content ),
+				'post_excerpt' => wp_slash( $post->post_content ),
 			] );
 		}
 	}
@@ -820,7 +969,9 @@ class Uploads {
 
 		$file = array_shift( $_FILES );
 
-		update_post_meta( $post_id, Registrations::get_meta_key( 'original_filename' ), $file['name'][0] );
+		$orig_filename = sanitize_file_name( $file['name'][0] );
+
+		update_post_meta( $post_id, Registrations::get_meta_key( 'original_filename' ), $orig_filename );
 		update_post_meta( $post_id, Registrations::get_meta_key( 'original_filesize' ), $file['size'][0] );
 
 		// Store hash of file.
@@ -909,7 +1060,8 @@ class Uploads {
 			$content .= '<fieldset id="wporg-photo-upload">';
 
 			$content .= sprintf(
-				'[fu-upload-form form_layout="post_media" post_type="%s" title="%s" suppress_default_fields="true"]' . "\n",
+				'[fu-upload-form form_layout="%s" post_type="%s" title="%s" suppress_default_fields="true"]' . "\n",
+				esc_attr( self::FORM_LAYOUT ),
 				esc_attr( $post_type ),
 				esc_attr( __( 'Upload your photo', 'wporg-photos' ) )
 			);
@@ -929,19 +1081,56 @@ class Uploads {
 					esc_attr( __( 'Photo', 'wporg-photos' ) )
 				)
 				. sprintf(
-					'<input type="file" name="files[]" id="ug_photo" value="" required="true" aria-required="true" accept="%s">' . "\n",
+					'<input type="file" name="files[]" id="ug_photo" value="" required="true" aria-required="true" aria-describedby="ug-photo-help" accept="%s">' . "\n",
 					esc_attr( $valid_upload_mimetypes )
 				)
+				. '<p class="ugc-help" id="ug-photo-help">'
+				. sprintf(
+					/* translators: 1: minimum width/height in pixels, 2: maximum width/height in pixels, 3: minimum file size in megabytes, 4: maximum file size in megabytes. */
+					esc_html__( 'Select a JPEG image of high quality (in terms of resolution and composition). Width and height must each be between %1$s and %2$s pixels. File size must be between %3$s MB and %4$s MB.', 'wporg-photos' ),
+					number_format_i18n( self::get_minimum_photo_dimension() ),
+					number_format_i18n( self::big_image_size_threshold( 0 ) ),
+					number_format_i18n( self::get_minimum_photo_file_size( false ) ),
+					number_format_i18n( self::get_maximum_photo_file_size( false ) )
+				)
+				. '</p>' . "\n"
+				. '<div id="ug_photo_preview_wrap" class="ugc-photo-preview" hidden>' . "\n"
+				. sprintf(
+					'<button type="button" id="ug_photo_preview_button" class="ugc-photo-preview__button" aria-haspopup="dialog" aria-controls="ug_photo_preview_dialog" title="%1$s" aria-label="%1$s">' . "\n",
+					esc_attr__( 'View larger preview', 'wporg-photos' )
+				)
+				. sprintf(
+					'<img id="ug_photo_preview" alt="%s" />' . "\n",
+					esc_attr__( 'Selected photo preview', 'wporg-photos' )
+				)
+				. "</button>\n"
 				. "</div>\n"
 				. sprintf(
-					'[%s name="post_content" class="textarea" id="ug_content" description="%s" required="required" aria-required="true" maxlength="%d"]' . "\n",
+					'<dialog id="ug_photo_preview_dialog" class="ugc-photo-preview-dialog" aria-label="%s">' . "\n",
+					esc_attr__( 'Photo preview', 'wporg-photos' )
+				)
+				. sprintf(
+					'<button type="button" class="ugc-photo-preview-dialog__close" aria-label="%s">'
+					. '<svg class="ugc-photo-preview-dialog__close-icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false">'
+					. '<path d="M1 1l10 10M11 1L1 11" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" />'
+					. '</svg>'
+					. '</button>' . "\n",
+					esc_attr__( 'Close preview', 'wporg-photos' )
+				)
+				. '<img id="ug_photo_preview_large" alt="" />' . "\n"
+				. "</dialog>\n"
+				. "</div>\n"
+				. sprintf(
+					'[%s name="post_content" class="textarea" id="ug_content" description="%s" required="required" aria-required="true" aria-describedby="ug_content_help" maxlength="%d"]' . "\n",
 					$description_shortcode,
 					esc_attr( __( 'Alternative Text (required)', 'wporg-photos' ) ),
 					self::MAX_LENGTH_DESCRIPTION
 				)
-				. '<p class="ugc-help">'
+				. '<p class="ugc-help" id="ug_content_help">'
 				. sprintf(
-					__( 'Describe what can be seen in the photo for the benefit of those without sight. May be edited by moderators. Maximum of %d characters. No HTML. <a href="%s">Learn more about alternative text.</a>', 'wporg-photos' ),
+					/* translators: 1: minimum number of words, 2: maximum number of characters, 3: URL to alternative text guidance. */
+					__( 'Describe what can be seen in the photo for the benefit of those without sight. May be edited by moderators. Minimum of %1$d words. Maximum of %2$d characters. No HTML. <a href="%3$s">Learn more about alternative text.</a>', 'wporg-photos' ),
+					self::MIN_WORDS_DESCRIPTION,
 					self::MAX_LENGTH_DESCRIPTION,
 					'https://make.wordpress.org/photos/2024/02/02/alt-text-for-wordpress-photos/'
 				)
@@ -1024,40 +1213,6 @@ class Uploads {
 
 		return $transforms;
 	}
-
-	/**
-	 * Adds current user's 6 most recent photo submissions above upload form.
-	 *
-	 * @param string $content Existing content before the upload form.
-	 * @return string
-	 */
-	public static function output_user_recent_submissions( $content ) {
-		// Bail if user does not have any published photos.
-		if ( ! User::count_published_photos( get_current_user_id() ) ) {
-			return $content;
-		}
-
-		$recent_photos = User::get_recent_photos( get_current_user_id(), 6, false );
-		if ( $recent_photos ) {
-			$content .= '<h2 class="latest-photos">' . esc_html__( 'Your latest published photos', 'wporg-photos' ) . '</h2>' . "\n";
-			$content .= '<div class="photos-grid">' . "\n";
-
-			foreach ( $recent_photos as $photo ) {
-				$content .= Template_Tags\get_photo_as_grid_item( $photo, 'medium', 'post' );
-			}
-
-			$content .= "</div>\n";
-		}
-
-		$content .= sprintf(
-			/* translators: %s: URL to current user's photo archive. */
-			'<p>' . __( 'View <a href="%s">your archive of photos</a> to see everything you&#8217;ve already had published.', 'wporg-photos' ) . '</p>',
-			esc_url( get_author_posts_url( get_current_user_id() ) )
-		);
-
-		return $content;
-	}
-
 }
 
 add_action( 'plugins_loaded', [ __NAMESPACE__ . '\Uploads', 'init' ] );

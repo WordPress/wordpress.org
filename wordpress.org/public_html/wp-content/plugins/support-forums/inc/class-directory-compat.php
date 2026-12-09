@@ -24,6 +24,9 @@ abstract class Directory_Compat {
 	abstract protected function do_view_header();
 
 	var $loaded       = false;
+	var $slug         = null;
+	var $ratings      = null;
+	var $stickies     = null;
 	var $authors      = null;
 	var $contributors = null;
 	var $support_reps = null;
@@ -32,7 +35,7 @@ abstract class Directory_Compat {
 
 	public function init() {
 		if ( defined( 'WPORG_SUPPORT_FORUMS_BLOGID' ) && get_current_blog_id() == WPORG_SUPPORT_FORUMS_BLOGID ) {
-			// Intercept feed requests prior to bbp_request_feed_trap at 10, before Performance::bbp_request_disable_missing_view_feeds at 9
+			// Intercept feed requests before bbp_request_feed_trap() at priority 10.
 			add_filter( 'bbp_request', array( $this, 'request' ), 5 );
 
 			// Add feed links to head.
@@ -56,6 +59,9 @@ abstract class Directory_Compat {
 
 			// Always check to see if a topic title needs a compat prefix.
 			add_filter( 'bbp_get_topic_title', array( $this, 'get_topic_title' ), 9, 2 );
+
+			// Enforce the published-status rule on the write path; priority 0 beats bbPress's handlers (1 and 10).
+			add_action( 'bbp_post_request', array( $this, 'block_unpublished_object_review' ), 0 );
 
 			// Always check to see if a new topic is being posted; this must run
 			// before subscriptions go out for `bbp_new_topic` at priority 10.
@@ -90,6 +96,29 @@ abstract class Directory_Compat {
 		}
 
 		$this->for_slug( $terms[0]->slug );
+	}
+
+	/**
+	 * Whether the request is for a single forum, topic or reply, which is about the plugin or theme its topic is filed under.
+	 *
+	 * @return bool
+	 */
+	protected function is_single_post_request() {
+		global $wp;
+
+		$post_types = array_intersect(
+			(array) ( $wp->query_vars['post_type'] ?? array() ),
+			array( bbp_get_forum_post_type(), bbp_get_topic_post_type(), bbp_get_reply_post_type() )
+		);
+
+		foreach ( $post_types as $post_type ) {
+			// bbPress renders feeds before the main query is set up, when only the parsed request can tell.
+			if ( is_singular() || ! empty( $wp->query_vars[ $post_type ] ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
@@ -456,16 +485,23 @@ abstract class Directory_Compat {
 		if ( ! $user ) {
 			return $retval;
 		}
+
+		// The compat object is loaded from the request, not from $topic_id.
+		$terms = get_the_terms( $topic_id, $this->taxonomy() );
+		if ( empty( $terms ) || is_wp_error( $terms ) || ! in_array( (string) $this->slug(), wp_list_pluck( $terms, 'slug' ), true ) ) {
+			return $retval;
+		}
+
 		if (
-			( ! empty( $this->authors ) && in_array( $user->user_nicename, $this->authors ) )
+			( ! empty( $this->authors ) && in_array( $user->user_nicename, $this->authors, true ) )
 		||
-			( ! empty( $this->contributors ) && in_array( $user->user_nicename, $this->contributors ) )
+			( ! empty( $this->contributors ) && in_array( $user->user_nicename, $this->contributors, true ) )
 		||
-			( ! empty( $this->support_reps ) && in_array( $user->user_nicename, $this->support_reps ) )
+			( ! empty( $this->support_reps ) && in_array( $user->user_nicename, $this->support_reps, true ) )
 		||
 			// Back-compat for support reps added before https://meta.trac.wordpress.org/changeset/5867,
 			// can be removed once they are re-added via the Plugin Directory UI.
-			( is_a( $user, 'WP_User' ) && $user->supportrep == $this->slug() )
+			( is_a( $user, 'WP_User' ) && '' !== (string) $this->slug() && (string) $user->supportrep === (string) $this->slug() )
 		) {
 			$retval = true;
 		}
@@ -485,12 +521,23 @@ abstract class Directory_Compat {
 			get_query_var( 'wporg_single_user_topics_replied_to' )
 		||
 			is_tax( 'topic-tag' )
+		||
+			// bbPress renders feeds in the `request` filter, where is_feed() isn't always set.
+			(
+				did_action( 'bbp_feed' )
+			&&
+				// The compat term stays on topics moved out of the plugin or theme forum.
+				in_array( bbp_get_topic_forum_id( $topic_id ), array( $this->forum_id(), Plugin::REVIEWS_FORUM_ID ), true )
+			)
 		) {
 			$terms = get_the_terms( $topic_id, $this->taxonomy() );
 			if ( ! empty( $terms ) && ! is_wp_error( $terms ) ) {
 				$term = $terms[0];
 				$object = $this->get_object( $term->slug );
-				if ( $object ) {
+				if ( $object && did_action( 'bbp_feed' ) ) {
+					// the_title_rss strips tags and escapes; escaping first would show tags as text.
+					$title = sprintf( '[%s] %s', $object->post_title, $title );
+				} elseif ( $object ) {
 					$title = sprintf( "[%s] %s", esc_html( $object->post_title ), esc_html( $title ) );
 				}
 			}
@@ -766,6 +813,42 @@ abstract class Directory_Compat {
 	}
 
 	/**
+	 * Reject review submissions the create-topic form would not offer.
+	 *
+	 * The create-topic-form filter only decides whether the review form is displayed; bbPress's
+	 * topic handlers never consult it, so the same rule is enforced here on the write path.
+	 *
+	 * @param string $action The bbPress POST action being handled.
+	 */
+	public function block_unpublished_object_review( $action = '' ) {
+		if ( 'bbp-new-topic' !== $action && 'bbp-edit-topic' !== $action ) {
+			return;
+		}
+
+		// Only guard submissions to the reviews forum.
+		if ( (int) Plugin::REVIEWS_FORUM_ID !== (int) bbp_get_form_topic_forum() ) {
+			return;
+		}
+
+		// The resolved slug, or this compat's query var.
+		$slug = $this->slug() ? $this->slug() : get_query_var( $this->query_var() );
+		if ( ! $slug ) {
+			return;
+		}
+
+		// Mirror the create-topic form: a published plugin, or a publicly-served theme.
+		$object     = self::get_object_by_slug_and_type( $slug, $this->compat() );
+		$reviewable = $object && ( 'plugin' !== $this->compat() || 'publish' === $object->post_status );
+
+		if ( ! $reviewable ) {
+			bbp_add_error(
+				'wporg_compat_unavailable_review',
+				__( '<strong>Error:</strong> This item is not available for reviews.', 'wporg-forums' )
+			);
+		}
+	}
+
+	/**
 	 * Filter the template fetch to avoid displaying a new topic form in the reviews forum.
 	 *
 	 * @param array $templates The templates to load
@@ -853,6 +936,7 @@ abstract class Directory_Compat {
 		}
 
 		if ( $term_subscription ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Subscription renderer escapes fields and includes a confirmation handler.
 			echo $term_subscription;
 		}
 	}
@@ -966,12 +1050,11 @@ abstract class Directory_Compat {
 		$cache_group = $type . '-objects';
 		$compat_object = wp_cache_get( $cache_key, $cache_group );
 		if ( false === $compat_object ) {
-
-			// Get the object information from the correct table.
+			// Only resolve publicly-served records; the other statuses are the private review pipeline.
 			if ( $type == 'theme' ) {
-				$compat_object = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->base_prefix}%d_posts WHERE post_name = %s AND post_type = 'repopackage' LIMIT 1", WPORG_THEME_DIRECTORY_BLOGID, $slug ) );
+				$compat_object = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->base_prefix}%d_posts WHERE post_name = %s AND post_type = 'repopackage' AND post_status IN ( 'publish', 'delist' ) LIMIT 1", WPORG_THEME_DIRECTORY_BLOGID, $slug ) );
 			} elseif ( $type == 'plugin' ) {
-				$compat_object = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->base_prefix}%d_posts WHERE post_name = %s AND post_type = 'plugin' LIMIT 1", WPORG_PLUGIN_DIRECTORY_BLOGID, $slug ) );
+				$compat_object = $wpdb->get_row( $wpdb->prepare( "SELECT * FROM {$wpdb->base_prefix}%d_posts WHERE post_name = %s AND post_type = 'plugin' AND post_status IN ( 'publish', 'closed', 'disabled' ) LIMIT 1", WPORG_PLUGIN_DIRECTORY_BLOGID, $slug ) );
 			}
 
 			wp_cache_set( $cache_key, $compat_object, $cache_group, HOUR_IN_SECONDS );
@@ -981,10 +1064,6 @@ abstract class Directory_Compat {
 
 	public function get_authors( $slug ) {
 		global $wpdb;
-
-		if ( null !== $this->authors ) {
-			return $this->authors;
-		}
 
 		// Check the cache.
 		$cache_key   = $slug;
@@ -1027,10 +1106,6 @@ abstract class Directory_Compat {
 	public function get_contributors( $slug ) {
 		global $wpdb;
 
-		if ( null !== $this->contributors ) {
-			return $this->contributors;
-		}
-
 		// Themes do not have contributors right now.
 		if ( $this->compat() == 'theme' ) {
 			$contributors = array();
@@ -1065,10 +1140,6 @@ abstract class Directory_Compat {
 
 	public function get_support_reps( $slug ) {
 		global $wpdb;
-
-		if ( null !== $this->support_reps ) {
-			return $this->support_reps;
-		}
 
 		// Themes do not have support reps right now.
 		if ( $this->compat() == 'theme' ) {
@@ -1120,6 +1191,13 @@ abstract class Directory_Compat {
 		}
 		$slugs = [];
 
+		// Nonexistent users have no objects; cache the empty result.
+		$user = get_user_by( 'id', $user_id );
+		if ( ! $user ) {
+			wp_cache_set( $cache_key, $slugs, $cache_group, HOUR_IN_SECONDS );
+			return $slugs;
+		}
+
 		// Themes.
 		if ( 'theme' == $this->compat() ) {
 			$slugs = $wpdb->get_col( $wpdb->prepare(
@@ -1140,11 +1218,11 @@ abstract class Directory_Compat {
 						LEFT JOIN %i AS tr ON tr.term_taxonomy_id = tt.term_taxonomy_id
 						LEFT JOIN %i AS p ON tr.object_id = p.ID
 					WHERE tt.taxonomy IN( 'plugin_contributors', 'plugin_support_reps', 'plugin_committers' ) AND t.name = %s",
-					$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_terms',
-					$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_term_taxonomy',
-					$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_term_relationships',
-					$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_posts',
-					get_user_by( 'id', $user_id )->user_nicename
+				$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_terms',
+				$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_term_taxonomy',
+				$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_term_relationships',
+				$wpdb->base_prefix . WPORG_PLUGIN_DIRECTORY_BLOGID . '_posts',
+				$user->user_nicename
 			) );
 		}
 

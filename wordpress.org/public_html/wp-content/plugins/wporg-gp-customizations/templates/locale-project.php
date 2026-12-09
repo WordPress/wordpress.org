@@ -5,7 +5,7 @@ $breadcrumb   = array();
 $breadcrumb[] = gp_link_get( '/', __( 'Locales' ) );
 $breadcrumb[] = gp_link_get( gp_url_join( '/locale', $locale_slug, $set_slug ), esc_html( $locale->english_name ) );
 $breadcrumb[] = gp_link_get( gp_url_join( '/locale', $locale_slug, $set_slug, $project->path ), esc_html( $project->name ) );
-$breadcrumb[] = $sub_project->name;
+$breadcrumb[] = esc_html( $sub_project->name );
 gp_breadcrumb( $breadcrumb );
 gp_tmpl_header();
 ?>
@@ -17,24 +17,24 @@ gp_tmpl_header();
 		// Localize the links to the currently viewed locale.
 		$description = WordPressdotorg\GlotPress\Customizations\Plugin::get_instance()->localize_links( $description, $locale->wp_locale );
 
-		echo $description;
+		echo wporg_kses_description( $description );
 	?></p>
 
-	<div class="project-box percent-<?php echo $project_status->percent_complete; ?>">
+	<div class="project-box percent-<?php echo esc_attr( $project_status->percent_complete ); ?>">
 		<div class="project-box-header">
 			<div class="project-icon">
-				<?php echo $project_icon; ?>
+				<?php echo $project_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Icon producers escape their markup; preserve responsive image attributes. ?>
 			</div>
 
 			<ul class="project-meta">
-				<li class="project-name"><?php echo $sub_project->name; ?></li>
-				<li class="locale-english"><?php echo $locale->english_name; ?></li>
+				<li class="project-name"><?php echo esc_html( $sub_project->name ); ?></li>
+				<li class="locale-english"><?php echo esc_html( $locale->english_name ); ?></li>
 				<?php if ( $locale->english_name !== $locale->native_name ) : ?>
-					<li class="locale-native"><?php echo $locale->native_name; ?></li>
+					<li class="locale-native"><?php echo esc_html( $locale->native_name ); ?></li>
 				<?php endif; ?>
 				<li class="locale-code">
 					<?php
-					echo $locale->wp_locale;
+					echo esc_html( $locale->wp_locale );
 
 					if ( count( $variants ) > 1 ) {
 						?>
@@ -43,10 +43,10 @@ gp_tmpl_header();
 							foreach ( $variants as $variant ) {
 								printf(
 									'<option name="%s" data-project-url="%s"%s>%s</option>',
-									$variant,
+									esc_attr( $variant ),
 									esc_url( gp_url_join( '/locale', $locale_slug, $variant, $sub_project->path ) ),
 									( $set_slug == $variant ) ? ' selected="selected"' : '',
-									ucfirst( $variant )
+									esc_html( ucfirst( $variant ) )
 								);
 							}
 							?>
@@ -57,22 +57,22 @@ gp_tmpl_header();
 				</li>
 				<?php if ( $locale_glossary ) : ?>
 					<li class="locale-glossary">
-						<a href="<?php echo esc_url( gp_url_join( gp_url( '/locale' ), $locale_slug, $set_slug, 'glossary' ) ); ?>" class="glossary-link"><?php _e( 'Locale Glossary', 'glotpress' ); ?></a>
+						<a href="<?php echo esc_url( gp_url_join( gp_url( '/locale' ), $locale_slug, $set_slug, 'glossary' ) ); ?>" class="glossary-link"><?php esc_html_e( 'Locale Glossary', 'glotpress' ); ?></a>
 					</li>
 				<?php elseif ( $can_create_locale_glossary ) : ?>
 					<li class="locale-glossary">
-						<a href="<?php echo esc_url( gp_url_join( gp_url( '/locale' ), $locale_slug, $set_slug, 'glossary' ) ); ?>" class="glossary-link"><?php _e( 'Create Locale Glossary', 'glotpress' ); ?></a>
+						<a href="<?php echo esc_url( gp_url_join( gp_url( '/locale' ), $locale_slug, $set_slug, 'glossary' ) ); ?>" class="glossary-link"><?php esc_html_e( 'Create Locale Glossary', 'glotpress' ); ?></a>
 					</li>
 				<?php endif; ?>
 			</ul>
 
 			<div class="project-status">
-				<?php echo $project_status->percent_complete . '%'; ?>
+				<?php echo esc_html( $project_status->percent_complete ) . '%'; ?>
 			</div>
 		</div>
 
 		<div class="project-status-progress percent">
-			<div class="percent-complete" style="width:<?php echo $project_status->percent_complete; ?>%;"></div>
+			<div class="percent-complete" style="width:<?php echo esc_attr( $project_status->percent_complete ); ?>%;"></div>
 		</div>
 
 		<div class="project-box-footer">
@@ -85,8 +85,8 @@ gp_tmpl_header();
 							printf(
 								'<li><a href="%s">%s <span>%s</span></a>',
 								esc_url( gp_url_project( $sub_project->path, gp_url_join( $locale->slug, $set_slug ) ) ),
-								$sub_project->name,
-								$sub_project_status->percent_complete . '%'
+								esc_html( $sub_project->name ),
+								esc_html( $sub_project_status->percent_complete ) . '%'
 							);
 						}
 
@@ -96,8 +96,8 @@ gp_tmpl_header();
 							printf(
 								'<li><a href="%s">%s <span>%s</span></a>',
 								esc_url( gp_url_project( $_sub_project->path, gp_url_join( $locale->slug, $set_slug ) ) ),
-								$_sub_project->name,
-								$status->percent_complete . '%'
+								esc_html( $_sub_project->name ),
+								esc_html( $status->percent_complete ) . '%'
 							);
 						}
 						?>
@@ -130,14 +130,14 @@ if ( 'wp-plugins' === $project->path ) {
 		?>
 		<div class="wporg-notice wporg-notice-info">
 			<p>Translations for the readme are published almost immediately.
-				The initial language pack for the plugin will be generated when 90% of the <a href="<?php echo esc_url( gp_url_project( $sub_project->path, gp_url_join( $stable_project_slug, $locale->slug, $set_slug ) ) ); ?>"><?php echo $stable_project_name; ?></a> sub-project strings have been translated (currently <?php echo $status->percent_complete . '%'; ?>).</p>
+				The initial language pack for the plugin will be generated when 90% of the <a href="<?php echo esc_url( gp_url_project( $sub_project->path, gp_url_join( $stable_project_slug, $locale->slug, $set_slug ) ) ); ?>"><?php echo esc_html( $stable_project_name ); ?></a> sub-project strings have been translated (currently <?php echo esc_html( $status->percent_complete ) . '%'; ?>).</p>
 		</div>
 		<?php
 	}
 } elseif ( 'wp-themes' === $project->path ) {
 	?>
 	<div class="wporg-notice wporg-notice-info">
-		<p>The initial language pack for the theme will be generated when 90% of the project strings have been translated (currently <?php echo $sub_project_status->percent_complete . '%'; ?>).</p>
+		<p>The initial language pack for the theme will be generated when 90% of the project strings have been translated (currently <?php echo esc_html( $sub_project_status->percent_complete ) . '%'; ?>).</p>
 	</div>
 	<?php
 }
@@ -147,12 +147,12 @@ if ( 'wp-plugins' === $project->path ) {
 	<table class="gp-table locale-sub-projects">
 		<thead>
 			<tr>
-				<th class="header"><?php _e( 'Set / Sub Project' ); ?></th>
-				<th><?php _e( 'Translated' ); ?></th>
-				<th><?php _e( 'Fuzzy' ); ?></th>
-				<th><?php _e( 'Untranslated' ); ?></th>
-				<th><?php _e( 'Waiting' ); ?></th>
-				<th><?php _e( 'Changes requested' ); ?></th>
+				<th class="header"><?php esc_html_e( 'Set / Sub Project' ); ?></th>
+				<th><?php esc_html_e( 'Translated' ); ?></th>
+				<th><?php esc_html_e( 'Fuzzy' ); ?></th>
+				<th><?php esc_html_e( 'Untranslated' ); ?></th>
+				<th><?php esc_html_e( 'Waiting' ); ?></th>
+				<th><?php esc_html_e( 'Changes requested' ); ?></th>
 			</tr>
 		</thead>
 		<tbody>
@@ -162,11 +162,11 @@ if ( 'wp-plugins' === $project->path ) {
 				?>
 				<tr>
 					<td class="set-name">
-						<strong><?php gp_link( gp_url_project( $sub_project->path, gp_url_join( $locale->slug, $set_slug ) ), $sub_project->name ); ?></strong>
+						<strong><?php gp_link( gp_url_project( $sub_project->path, gp_url_join( $locale->slug, $set_slug ) ), esc_html( $sub_project->name ) ); ?></strong>
 						<?php if ( $sub_project_status->percent_complete > 90 ) : ?>
-							<span class="sub-project-status percent-90"><?php echo $sub_project_status->percent_complete; ?>%</span>
+							<span class="sub-project-status percent-90"><?php echo esc_html( $sub_project_status->percent_complete ); ?>%</span>
 						<?php else : ?>
-							<span class="sub-project-status"><?php echo $sub_project_status->percent_complete; ?>%</span>
+							<span class="sub-project-status"><?php echo esc_html( $sub_project_status->percent_complete ); ?>%</span>
 						<?php endif; ?>
 					</td>
 					<td class="stats translated">
@@ -212,11 +212,11 @@ if ( 'wp-plugins' === $project->path ) {
 				?>
 				<tr>
 					<td class="set-name">
-						<strong><?php gp_link( gp_url_project( $sub_project->path, gp_url_join( $locale->slug, $set_slug ) ), $sub_project->name ); ?></strong>
+						<strong><?php gp_link( gp_url_project( $sub_project->path, gp_url_join( $locale->slug, $set_slug ) ), esc_html( $sub_project->name ) ); ?></strong>
 						<?php if ( $status->percent_complete > 90 ) : ?>
-							<span class="sub-project-status percent-90"><?php echo $status->percent_complete; ?>%</span>
+							<span class="sub-project-status percent-90"><?php echo esc_html( $status->percent_complete ); ?>%</span>
 						<?php else : ?>
-							<span class="sub-project-status"><?php echo $status->percent_complete; ?>%</span>
+							<span class="sub-project-status"><?php echo esc_html( $status->percent_complete ); ?>%</span>
 						<?php endif; ?>
 					</td>
 					<td class="stats translated">
@@ -244,176 +244,194 @@ if ( 'wp-plugins' === $project->path ) {
 
 <div class="locale-project-contributors">
 	<div class="locale-project-contributors-group locale-project-contributors-contributors">
-		<h3>Translation Contributors</h3>
-		<?php if ( $locale_contributors['contributors'] ) : ?>
-		<table class="gp-table locale-project-contributors-table">
-			<thead>
-				<tr>
-					<th class="contributor-details">Contributor</th>
-					<th class="contributor-stats">Translations</th>
-				</tr>
-			</thead>
-			<tbody>
+		<?php
+		$contributor_groups = array(
+			'current' => array( 'Current Translation Contributors', $locale_contributors['contributors'] ),
+			'past'    => array( 'Past Translation Contributors', $locale_contributors['contributors_past'] ),
+		);
+
+		if ( ! $locale_contributors['contributors'] && ! $locale_contributors['contributors_past'] ) :
+			?>
+			<h3>Translation Contributors</h3>
+			<p>None, <a href="https://make.wordpress.org/polyglots/handbook/translating/how-to-translate/">be the first</a>?</p>
 			<?php
-			foreach ( $locale_contributors['contributors'] as $contributor ) {
-				$detailed = '';
+		endif;
 
-				if ( 'wp-plugins' === $project->path ) {
-					// Ensure consistent order of development and stable projects.
-					usort( $contributor->detailed, function( $a, $b ) {
-						return strnatcasecmp( $a->project->name, $b->project->name );
-					} );
-				}
-
-				foreach ( $contributor->detailed as $detail_project_id => $detail_data ) {
-					$detailed .= '<strong class="detailed__project-name">' . $detail_data->project->name . ':</strong>';
-
-					if ( $detail_data->total_count > 0 ) {
-						$total_count = gp_link_get(
-							gp_url_project(
-								$detail_data->project->path,
-								gp_url_join( $locale->slug, $set_slug ),
-								[
-									'filters[translated]' => 'yes',
-									'filters[status]'     => 'current_or_waiting_or_fuzzy_or_untranslated',
-									'filters[user_login]' => $contributor->login,
-								]
-							),
-							number_format_i18n( $detail_data->total_count )
-						);
-					} else {
-						$total_count = number_format_i18n( $detail_data->total_count );
-					}
-
-					if ( $detail_data->current_count > 0 ) {
-						$current_count = gp_link_get(
-							gp_url_project(
-								$detail_data->project->path,
-								gp_url_join( $locale->slug, $set_slug ),
-								[
-									'filters[translated]' => 'yes',
-									'filters[status]'     => 'current',
-									'filters[user_login]' => $contributor->login,
-								]
-							),
-							number_format_i18n( $detail_data->current_count )
-						);
-					} else {
-						$current_count = number_format_i18n( $detail_data->current_count );
-					}
-
-					if ( $detail_data->waiting_count > 0 ) {
-						$waiting_count = gp_link_get(
-							gp_url_project(
-								$detail_data->project->path,
-								gp_url_join( $locale->slug, $set_slug ),
-								[
-									'filters[translated]' => 'yes',
-									'filters[status]'     => 'waiting',
-									'filters[user_login]' => $contributor->login,
-								]
-							),
-							number_format_i18n( $detail_data->waiting_count )
-						);
-					} else {
-						$waiting_count = number_format_i18n( $detail_data->waiting_count );
-					}
-
-					if ( $detail_data->fuzzy_count > 0 ) {
-						$fuzzy_count = gp_link_get(
-							gp_url_project(
-								$detail_data->project->path,
-								gp_url_join( $locale->slug, $set_slug ),
-								[
-									'filters[translated]' => 'yes',
-									'filters[status]'     => 'fuzzy',
-									'filters[user_login]' => $contributor->login,
-								]
-							),
-							number_format_i18n( $detail_data->fuzzy_count )
-						);
-					} else {
-						$fuzzy_count = number_format_i18n( $detail_data->fuzzy_count );
-					}
-
-					$detailed .= sprintf(
-						'
-							<div class="total">
-								<p>%s</p>
-							</div>
-							<div class="current">
-								<p>%s</p>
-							</div>
-							<div class="waiting">
-								<p>%s</p>
-							</div>
-							<div class="fuzzy">
-								<p>%s</p>
-							</div>
-						',
-						$total_count,
-						$current_count,
-						$waiting_count,
-						$fuzzy_count
-					);
-				}
-
-				printf(
-					'<tr id="contributor-%s">
-						<td class="contributor-details">
-							<div class="contributor-avatar">
-								%s
-								%s
-							</div>
-							<div class="contributor-name">
-								<a href="https://profiles.wordpress.org/%s/">%s</a>
-								<span>Latest translation: %s ago</span>
-							</div>
-						</td>
-						<td class="contributor-stats">
-							<div class="total">
-								<span>Total</span>
-								<p>%s</p>
-							</div>
-							<div class="current">
-								<span>Translated</span>
-								<p>%s</p>
-							</div>
-							<div class="waiting">
-								<span>Suggested</span>
-								<p>%s</p>
-							</div>
-							<div class="fuzzy">
-								<span>Fuzzy</span>
-								<p>%s</p>
-							</div>
-							<div class="detailed">
-								<details>
-									<summary>Per project</summary>
-									%s
-								</details>
-							</div>
-						</td>
-					</tr>',
-					$contributor->nicename,
-					get_avatar( $contributor->email, 40 ),
-					$contributor->is_editor ? '<span class="translation-editor">Editor</span>' : '',
-					$contributor->nicename,
-					$contributor->display_name ?: $contributor->nicename,
-					human_time_diff( strtotime( $contributor->last_update ) ),
-					number_format_i18n( $contributor->total_count ),
-					number_format_i18n( $contributor->current_count ),
-					number_format_i18n( $contributor->waiting_count ),
-					number_format_i18n( $contributor->fuzzy_count ),
-					$detailed
-				);
+		foreach ( $contributor_groups as $group_slug => list( $contributor_group, $contributors ) ) :
+			if ( ! $contributors ) {
+				continue;
 			}
 			?>
-			</tbody>
-		</table>
-		<?php else : ?>
-			<p>None, be the first?</p>
-		<?php endif; ?>
+			<h3 id="contributors-<?php echo esc_attr( $group_slug ); ?>"><?php echo esc_html( $contributor_group ); ?> (<?php echo esc_html( number_format_i18n( count( $contributors ) ) ); ?>)</h3>
+			<table class="gp-table locale-project-contributors-table" aria-labelledby="contributors-<?php echo esc_attr( $group_slug ); ?>">
+				<thead>
+					<tr>
+						<th class="contributor-details">Contributor</th>
+						<th class="contributor-stats">Translations</th>
+					</tr>
+				</thead>
+				<tbody>
+				<?php
+				foreach ( $contributors as $contributor ) {
+					$detailed = '';
+
+					if ( 'wp-plugins' === $project->path ) {
+						// Ensure consistent order of development and stable projects.
+						usort(
+							$contributor->detailed,
+							function ( $a, $b ) {
+								return strnatcasecmp( $a->project->name, $b->project->name );
+							}
+						);
+					}
+
+					foreach ( $contributor->detailed as $detail_project_id => $detail_data ) {
+						$detailed .= '<strong class="detailed__project-name">' . esc_html( $detail_data->project->name ) . ':</strong>';
+
+						if ( $detail_data->total_count > 0 ) {
+							$total_count = gp_link_get(
+								gp_url_project(
+									$detail_data->project->path,
+									gp_url_join( $locale->slug, $set_slug ),
+									[
+										'filters[translated]' => 'yes',
+										'filters[status]' => 'current_or_waiting_or_fuzzy_or_untranslated',
+										'filters[user_login]' => $contributor->login,
+									]
+								),
+								number_format_i18n( $detail_data->total_count )
+							);
+						} else {
+							$total_count = number_format_i18n( $detail_data->total_count );
+						}
+
+						if ( $detail_data->current_count > 0 ) {
+							$current_count = gp_link_get(
+								gp_url_project(
+									$detail_data->project->path,
+									gp_url_join( $locale->slug, $set_slug ),
+									[
+										'filters[translated]' => 'yes',
+										'filters[status]' => 'current',
+										'filters[user_login]' => $contributor->login,
+									]
+								),
+								number_format_i18n( $detail_data->current_count )
+							);
+						} else {
+							$current_count = number_format_i18n( $detail_data->current_count );
+						}
+
+						if ( $detail_data->waiting_count > 0 ) {
+							$waiting_count = gp_link_get(
+								gp_url_project(
+									$detail_data->project->path,
+									gp_url_join( $locale->slug, $set_slug ),
+									[
+										'filters[translated]' => 'yes',
+										'filters[status]' => 'waiting',
+										'filters[user_login]' => $contributor->login,
+									]
+								),
+								number_format_i18n( $detail_data->waiting_count )
+							);
+						} else {
+							$waiting_count = number_format_i18n( $detail_data->waiting_count );
+						}
+
+						if ( $detail_data->fuzzy_count > 0 ) {
+							$fuzzy_count = gp_link_get(
+								gp_url_project(
+									$detail_data->project->path,
+									gp_url_join( $locale->slug, $set_slug ),
+									[
+										'filters[translated]' => 'yes',
+										'filters[status]' => 'fuzzy',
+										'filters[user_login]' => $contributor->login,
+									]
+								),
+								number_format_i18n( $detail_data->fuzzy_count )
+							);
+						} else {
+							$fuzzy_count = number_format_i18n( $detail_data->fuzzy_count );
+						}
+
+						$detailed .= sprintf(
+							'
+								<div class="total">
+									<p>%s</p>
+								</div>
+								<div class="current">
+									<p>%s</p>
+								</div>
+								<div class="waiting">
+									<p>%s</p>
+								</div>
+								<div class="fuzzy">
+									<p>%s</p>
+								</div>
+							',
+							$total_count,
+							$current_count,
+							$waiting_count,
+							$fuzzy_count
+						);
+					}
+
+					printf(
+						'<tr id="contributor-%s">
+							<td class="contributor-details">
+								<div class="contributor-avatar">
+									%s
+									%s
+								</div>
+								<div class="contributor-name">
+									<a href="https://profiles.wordpress.org/%s/">%s</a>
+									<span>Latest translation: %s ago</span>
+								</div>
+							</td>
+							<td class="contributor-stats">
+								<div class="total">
+									<span>Total</span>
+									<p>%s</p>
+								</div>
+								<div class="current">
+									<span>Translated</span>
+									<p>%s</p>
+								</div>
+								<div class="waiting">
+									<span>Suggested</span>
+									<p>%s</p>
+								</div>
+								<div class="fuzzy">
+									<span>Fuzzy</span>
+									<p>%s</p>
+								</div>
+								<div class="detailed">
+									<details>
+										<summary>Per project</summary>
+										%s
+									</details>
+								</div>
+							</td>
+						</tr>',
+						esc_attr( $contributor->nicename ),
+						get_avatar( $contributor->email, 40 ),
+						$contributor->is_editor ? '<span class="translation-editor">Editor</span>' : '',
+						esc_attr( $contributor->nicename ),
+						esc_html( $contributor->display_name ?: $contributor->nicename ),
+						esc_html( human_time_diff( strtotime( $contributor->last_update ) ) ),
+						esc_html( number_format_i18n( $contributor->total_count ) ),
+						esc_html( number_format_i18n( $contributor->current_count ) ),
+						esc_html( number_format_i18n( $contributor->waiting_count ) ),
+						esc_html( number_format_i18n( $contributor->fuzzy_count ) ),
+						wp_kses_post( $detailed )
+					);
+				}
+				?>
+				</tbody>
+			</table>
+		<?php endforeach; ?>
 	</div>
 
 	<div class="locale-project-contributors-group locale-project-contributors-editors">
@@ -426,10 +444,11 @@ if ( 'wp-plugins' === $project->path ) {
 				<?php
 				foreach ( $locale_contributors['editors']['project'] as $editor ) {
 					printf(
-						'<li><a href="https://profiles.wordpress.org/%s/">%s %s</a></li>',
-						$editor->nicename,
+						'<li><a href="https://profiles.wordpress.org/%s/">%s</a> <a href="https://profiles.wordpress.org/%s/">%s</a></li>',
+						esc_attr( $editor->nicename ),
 						get_avatar( $editor->email, 40 ),
-						$editor->display_name ?: $editor->nicename
+						esc_attr( $editor->nicename ),
+						esc_html( $editor->display_name ?: $editor->nicename )
 					);
 				}
 				?>
@@ -450,9 +469,9 @@ if ( 'wp-plugins' === $project->path ) {
 				foreach ( $locale_contributors['editors']['inherited'] as $editor ) {
 					printf(
 						'<li><a href="https://profiles.wordpress.org/%s/">%s %s</a></li>',
-						$editor->nicename,
+						esc_attr( $editor->nicename ),
 						get_avatar( $editor->email, 15 ),
-						$editor->display_name ? $editor->display_name : $editor->nicename
+						esc_html( $editor->display_name ? $editor->display_name : $editor->nicename )
 					);
 				}
 				?>
@@ -463,7 +482,9 @@ if ( 'wp-plugins' === $project->path ) {
 	</div>
 </div>
 
-<script>
+<?php
+wp_print_inline_script_tag(
+	<<<'JS'
 	jQuery( document ).ready( function( $ ) {
 		$( '#variant-selector' ).on( 'change', function( event ) {
 			event.preventDefault();
@@ -480,6 +501,8 @@ if ( 'wp-plugins' === $project->path ) {
 			$( this ).parent( '.projects-dropdown' ).toggleClass( 'open' );
 		});
 	});
-</script>
+	JS
+);
+?>
 
 <?php gp_tmpl_footer();

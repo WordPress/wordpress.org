@@ -51,8 +51,30 @@ class User {
 	 * Initializes class.
 	 */
 	public static function init() {
+		// Hide certain user columns.
+		add_filter( "manage_users_columns", [ __CLASS__, 'hide_user_columns' ], 99 );
+
 		// Show empty state page for users without contributed photos.
 		add_action( 'pre_handle_404', [ __CLASS__, 'prevent_author_404s' ], 10, 2 );
+	}
+
+	/**
+	 * Hides certain user columns.
+	 *
+	 * @param array $columns The user columns being shown in the users table.
+	 * @return array The user columns to show, with certain columns removed.
+	 */
+	public static function hide_user_columns( $columns ) {
+		$columns_to_hide = [
+			'posts',
+			'user_jetpack',
+		];
+
+		foreach ( $columns_to_hide as $column ) {
+			unset( $columns[ $column ] );
+		}
+
+		return $columns;
 	}
 
 	/**
@@ -480,6 +502,24 @@ class User {
 		}
 
 		return $names;
+	}
+
+	/**
+	 * Determines if a user already has a pending submission with the given file name.
+	 *
+	 * Pending file names are stored after `sanitize_file_name()`, so the given
+	 * name is sanitized the same way before it is compared.
+	 *
+	 * @param string $file_name Original name of the uploaded file.
+	 * @param int    $user_id   Optional. The user ID. If false, then assumes current user. Default false.
+	 * @return bool True if one of the user's pending submissions has the same file name, else false.
+	 */
+	public static function has_pending_file_name( $file_name, $user_id = false ) {
+		if ( ! is_string( $file_name ) ) {
+			return false;
+		}
+
+		return in_array( sanitize_file_name( $file_name ), self::get_pending_file_names( $user_id ), true );
 	}
 
 	/**

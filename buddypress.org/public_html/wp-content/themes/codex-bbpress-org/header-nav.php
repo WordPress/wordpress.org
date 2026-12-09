@@ -1,12 +1,11 @@
 <div id="nav">
-	<a href="#" id="bb-menu-icon"></a>
+	<button type="button" id="bb-menu-icon" aria-controls="bb-nav" aria-expanded="false"><span class="screen-reader-text"><?php esc_html_e( 'Menu', 'bborg' ); ?></span></button>
 	<ul id="bb-nav" class="menu">
 		<li><a href="https://bbpress.org/about/">About</a></li>
-		<li><a href="https://bbpress.org/plugins/">Plugins</a></li>
-		<li><a href="https://bbpress.org/themes/">Themes</a></li>
-		<li class="current"><a href="https://codex.bbpress.org/">Documentation</a></li>
-		<li><a href="https://bbpress.org/blog/">Blog</a></li>
-		<li><a href="https://bbpress.org/forums/">Support</a></li>
-		<li><a href="https://bbpress.org/download/">Download</a></li>
+		<li><a href="https://bbpress.org/make/">Make</a></li>
+		<li class="current"><a href="https://codex.bbpress.org/">Codex</a></li>
+		<li><a href="https://bbpress.org/blog/">News</a></li>
+		<li><a href="https://bbpress.org/forums/">Forums</a></li>
+		<li class="download"><a href="https://bbpress.org/download/">Download</a></li>
 	</ul>
 </div>

@@ -38,7 +38,7 @@ function register_callbacks() : void {
 /**
  * Add a activity when strings are suggested and approved.
  */
-function add_single_translation_activity( GP_Translation $new_translation, GP_Translation $previous_translation = null ) : void {
+function add_single_translation_activity( GP_Translation $new_translation, ?GP_Translation $previous_translation = null ) : void {
 	if ( ! should_notify( $new_translation->user_id ) ) {
 		return;
 	}
@@ -61,8 +61,16 @@ function add_single_translation_activity( GP_Translation $new_translation, GP_Tr
 	 * `GP_Route_Translation::translations_post` saves the translation as `waiting` for all users. Then, if the
 	 * user is an editor, it saves it a second time to update the status to `current`. We can ignore the first save,
 	 * to avoid two notifications for a single action.
+	 *
+	 * For everyone else, `GP_Translation::set_status( 'waiting' )` saves the new translation again, which fires
+	 * `gp_translation_saved` from `waiting` to `waiting` right after `gp_translation_created`. Skip that save, or
+	 * each suggestion is counted twice. Every suggestion creates a new translation, since identical current, waiting,
+	 * fuzzy and rejected ones are refused, so it's still counted once. This also skips other saves from `waiting` to
+	 * `waiting`, like the translator discarding a warning on their own suggestion, which aren't new suggestions.
 	 */
-	if ( 'waiting' === $new_translation->status && ! $current_user_is_editor ) {
+	$is_waiting_resave = isset( $previous_translation->status ) && 'waiting' === $previous_translation->status;
+
+	if ( 'waiting' === $new_translation->status && ! $current_user_is_editor && ! $is_waiting_resave ) {
 		$activities[] = array(
 			'component' => 'glotpress',
 			'type'      => 'glotpress_translation_suggested',
@@ -91,13 +99,15 @@ function add_single_translation_activity( GP_Translation $new_translation, GP_Tr
 		return;
 	}
 
+	$translation_set = GP::$translation_set->get( $new_translation->translation_set_id );
+
 	$request_body = array(
 		'action'    => 'wporg_handle_activity',
 		'component' => 'glotpress',
-		'activities' => $activities,
+		'activities' => add_project_details( $activities, $translation_set ),
 	);
 
-	Profiles_API\api( $request_body );
+	Profiles_API\queue( $request_body );
 }
 
 /**
@@ -171,10 +181,10 @@ function add_bulk_translation_activity( GP_Project $project, GP_Locale $locale, 
 	$request_body = array(
 		'action'     => 'wporg_handle_activity',
 		'component'  => 'glotpress',
-		'activities' => $activities,
+		'activities' => add_project_details( $activities, $translation_set ),
 	);
 
-	Profiles_API\api( $request_body );
+	Profiles_API\queue( $request_body );
 }
 
 /**
@@ -217,4 +227,80 @@ function get_bulk_approve_activities( array $translations ) : array {
 	}
 
 	return $activities;
+}
+
+/**
+ * Add the project and locale to each activity, so the profile can name and link them.
+ *
+ * @param array                    $activities      The activities to send.
+ * @param GP_Translation_Set|false $translation_set The translation set of the strings.
+ * @return array The activities.
+ */
+function add_project_details( array $activities, $translation_set ): array {
+	$details = get_project_details( $translation_set );
+
+	if ( ! $details ) {
+		return $activities;
+	}
+
+	foreach ( $activities as $key => $activity ) {
+		$activities[ $key ] = array_merge( $activity, $details );
+
+		// Reviewing doesn't add someone to the project's contributors, so only translators get a link to their row.
+		if ( 'glotpress_translation_reviewed' !== $activity['type'] ) {
+			$user = get_userdata( $activity['user_id'] );
+
+			if ( $user ) {
+				$activities[ $key ]['project_url'] .= '#contributor-' . $user->user_nicename;
+			}
+		}
+	}
+
+	return $activities;
+}
+
+/**
+ * Get the project a translation set belongs to, the same way the Translations section on profiles lists it.
+ *
+ * @param GP_Translation_Set|false $translation_set The translation set of the strings.
+ * @return array Empty if the project isn't found.
+ */
+function get_project_details( $translation_set ): array {
+	if ( empty( $translation_set->project_id ) ) {
+		return array();
+	}
+
+	$project = GP::$project->get( $translation_set->project_id );
+
+	if ( ! $project ) {
+		return array();
+	}
+
+	// Use the parent project, like wp-plugins/akismet instead of wp-plugins/akismet/stable.
+	$root_path = implode( '/', array_slice( explode( '/', $project->path ), 0, 2 ) );
+
+	// A locale page lists the contributors of its project and its direct sub-projects, so link a sub-project's parent.
+	$link_path = $root_path === $project->path ? $root_path : dirname( $project->path );
+
+	if ( $root_path !== $project->path ) {
+		$project = GP::$project->by_path( $root_path );
+
+		if ( ! $project ) {
+			return array();
+		}
+	}
+
+	$name = $project->name;
+
+	// Core projects are named after the branch, like "7.1.x - Development".
+	if ( str_starts_with( $project->path, 'wp/' ) ) {
+		$name = 'WordPress ' . $name;
+	}
+
+	return array(
+		'project_name'   => $name,
+		'project_key'    => $root_path . '/' . $translation_set->locale . '/' . $translation_set->slug,
+		'project_url'    => gp_url_join( gp_url_public_root(), 'locale', $translation_set->locale, $translation_set->slug, $link_path ),
+		'project_locale' => $translation_set->name,
+	);
 }

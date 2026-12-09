@@ -10,10 +10,14 @@
     return label;
   }
 
+  function createTextHtml(name, size) {
+    return $.htmlFormat('<input type="text" name="$1" size="$2" />',
+                        name, size);
+  }
+
   // Create an <input type="text">
   function createText(name, size) {
-    return $($.htmlFormat('<input type="text" name="$1" size="$2">',
-                          name, size));
+    return $(createTextHtml(name, size));
   }
 
   // Create an <input type="checkbox">
@@ -41,14 +45,14 @@
 
   // Create a <select>
   function createSelect(name, options, optional, optgroups) {
-    var e = $($.htmlFormat('<select name="$1">', name));
+    var e = $("<select>").attr("name", name);
     if (optional)
       $("<option>").appendTo(e);
     appendOptions(e, options);
     if (optgroups) {
       for (var i = 0; i < optgroups.length; i++) {
         var grp = optgroups[i];
-        var optgrp = $($.htmlFormat('<optgroup label="$1">', grp.label));
+        var optgrp = $("<optgroup>").attr("label", grp.label);
         appendOptions(optgrp, grp.options);
         optgrp.appendTo(e);
       }
@@ -169,12 +173,12 @@
 
       // Add the remove button
       tr.append($('<td>')
-        .append($('<div class="inlinebuttons">')
-          .append($('<input type="button" value="&ndash;">')
+        .append($('<div class="inlinebuttons"></div>')
+          .append($('<input type="button" value="&ndash;" />')
             .click(function() { removeRow(this, propertyName); }))));
 
       // Add the row header
-      var th = $('<th scope="row">');
+      var th = $('<th scope="row"></th>');
       if (!tbody.length) {
         th.append(createLabel(property.label)
                     .attr("id", "label_" + propertyName));
@@ -208,20 +212,18 @@
             .append(createRadio(propertyName, "0", propertyName + "_off"))
             .append(" ").append(createLabel(_("no"), propertyName + "_off"));
         } else if (property.type == "time") {
-          var endElement = createText(propertyName + "_end", 14);
-          focusElement = createText(propertyName, 14);
+          var startElement = createTextHtml(propertyName, 14);
+          var endElement = createTextHtml(propertyName + "_end", 14);
+          td.append($.parseHTML(
+            _("<label>between %(start)s</label> <label>and %(end)s</label>",
+              {start: startElement, end: endElement})));
+          focusElement = td.find('input[name="' + propertyName + '"]');
           if (property.format == "datetime") {
-            focusElement.datetimepicker();
-            endElement.datetimepicker();
+            td.find('input').datetimepicker();
           } else if (property.format == "date" ||
                      property.format == "relative") {
-            focusElement.datepicker();
-            endElement.datepicker();
+            td.find('input').datepicker();
           }
-          td.append(createLabel(_("between"))).append(" ")
-            .append(focusElement).append(" ")
-            .append(createLabel(_("and"))).append(" ")
-            .append(endElement);
         }
         tr.append(td);
       } else {
@@ -314,7 +316,7 @@
   window.initializeBatch = function() {
     // Create the appropriate input for the property.
     function createBatchInput(propertyName, property) {
-      var td = $('<td class="batchmod_property">');
+      var td = $('<td class="batchmod_property"></td>');
       var inputName = getBatchInputName(propertyName);
       var focusElement = null;
       switch (property.type) {
@@ -414,11 +416,12 @@
     // Selecting a ticket marks it for inclusion in the batch.
     var $results_cells = $(".trac-query-results tr td.id", $table);
     if ($results_cells.length > 0) {
-      $(".trac-query-heading tr th.id", $table).before($('<th class="sel">'));
+      $(".trac-query-heading tr th.id", $table)
+        .before($('<th class="sel"></th>'));
       $results_cells.each(function() {
         var tId = $(this).text().substring(1);
         $(this).before(
-          $('<td class="sel">').append(
+          $('<td class="sel"></td>').append(
             $('<input type="checkbox" name="selected_ticket" />').attr({
               title: babel.format(_("Select ticket #%(id)s for modification"), {id: tId}),
               value: tId
@@ -427,6 +430,9 @@
         );
       });
       $(".trac-query-summary tr td.id", $table).before($('<td>'));
+      $("tbody tr .trac-colspan", $table).each(function () {
+        $(this).attr('colspan', $(this).attr('colspan') + 1);
+      });
     }
 
     // Add a Select All checkbox at the top of the column.
@@ -487,8 +493,8 @@
 
       // Add the remove button
       tr.append($('<td>')
-          .append($('<div class="inlinebuttons">')
-            .append($('<input type="button" value="&ndash;">')
+          .append($('<div class="inlinebuttons"></div>')
+            .append($('<input type="button" value="&ndash;" />')
               .click(function() {
                 $('#batchmod_' + propertyName).remove();
                 $($.htmlFormat("#add_batchmod_field option[value='$1']",
@@ -499,7 +505,7 @@
       );
 
       // Add the header row.
-      tr.append($('<th scope="row">')
+      tr.append($('<th scope="row"></th>')
         .append(createLabel(property.label + ":",  // FIXME: french l10n
                             getBatchInputName(propertyName)))
       );
