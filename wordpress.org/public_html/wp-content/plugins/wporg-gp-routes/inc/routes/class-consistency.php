@@ -61,6 +61,13 @@ class Consistency extends GP_Route {
 	private string $polyglots_logs_channel_id = 'C0828HUHGNA';
 
 	/**
+	 * Notice about the plugin projects whose translations are synced with a counterpart project.
+	 *
+	 * @var string
+	 */
+	const PLUGIN_SYNC_NOTICE = 'Plugin translations are synced between the Development and Stable projects (and their Readme projects), so updating a plugin translation can also update the same string in its counterpart project, even if it isn&#8217;t listed here.';
+
+	/**
 	 * Prefix of the transients that carry the result of a bulk update through the redirect.
 	 *
 	 * @var string
@@ -230,6 +237,19 @@ class Consistency extends GP_Route {
 		);
 		$slack_message = $notice_message;
 
+		$updated_project_paths = wp_list_pluck(
+			array_filter(
+				$modified_elements,
+				function ( $modified_element ) {
+					return '' === $modified_element['exception'];
+				}
+			),
+			'project_path'
+		);
+		if ( $this->has_synced_plugin_projects( $updated_project_paths ) ) {
+			$notice_message .= ' ' . self::PLUGIN_SYNC_NOTICE;
+		}
+
 		if ( $modified_elements ) {
 			$notice_message            .= '<ul>';
 			$processed_old_translations = array();
@@ -389,6 +409,9 @@ class Consistency extends GP_Route {
 			arsort( $translations_unique_counts );
 			$translations_unique = array_map( 'strval', array_keys( $translations_unique_counts ) );
 		}
+
+		$has_synced_plugin_projects = $this->has_synced_plugin_projects( wp_list_pluck( $results, 'project_path' ) );
+		$plugin_sync_notice         = self::PLUGIN_SYNC_NOTICE;
 
 		$projects = self::PROJECTS;
 
@@ -574,6 +597,25 @@ class Consistency extends GP_Route {
 		}
 
 		return '';
+	}
+
+	/**
+	 * Determines if some project paths belong to plugin projects that are synced with a counterpart.
+	 *
+	 * The plugin directory syncs the translations of dev with stable and of dev-readme with
+	 * stable-readme, in both directions, when a translation is saved.
+	 *
+	 * @param string[] $project_paths Project paths.
+	 * @return bool
+	 */
+	private function has_synced_plugin_projects( array $project_paths ): bool {
+		foreach ( $project_paths as $project_path ) {
+			if ( preg_match( '#^wp-plugins/[^/]+/(dev|stable)(-readme)?$#', (string) $project_path ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

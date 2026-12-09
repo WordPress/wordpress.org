@@ -133,6 +133,9 @@ if ( ! $performed_search ) {
 			echo '<li>Leave &#8220;Don&#8217;t update this translation&#8221; selected for the translations you want to keep.</li>';
 			echo '<li>Click the &#8220;Update translations&#8221; button.</li>';
 			echo '</ol>';
+			if ( $has_synced_plugin_projects ) {
+				echo '<p class="bulk-update-sync-notice"><strong>Note:</strong> ' . $plugin_sync_notice . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static text defined in the route.
+			}
 		}
 		echo '<ul>';
 		foreach ( $translations_unique_counts as $translation => $count ) {
