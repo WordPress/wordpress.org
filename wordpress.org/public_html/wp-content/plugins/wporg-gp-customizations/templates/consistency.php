@@ -116,6 +116,7 @@ if ( ! $performed_search ) {
 			echo '<input type="hidden" name="search" value="' . gp_esc_attr_with_entities( $search ) . '">'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- gp_esc_attr_with_entities() escapes the value for an attribute.
 			echo '<input type="hidden" name="search_case_sensitive" value="' . esc_attr( $search_case_sensitive ? '1' : '' ) . '">';
 			echo '<input type="hidden" name="project" value="' . esc_attr( $project ) . '">';
+			echo '<input type="hidden" name="reviewed_translation_ids" value="' . esc_attr( implode( ',', array_map( 'intval', wp_list_pluck( $results, 'translation_id' ) ) ) ) . '">';
 		}
 
 		// GTEs get the list open, since it holds the bulk update form.

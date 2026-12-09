@@ -112,6 +112,7 @@ class Consistency extends GP_Route {
 		);
 		$selected_replacements = isset( $_POST['translation'] ) && is_array( $_POST['translation'] ) ? wp_unslash( $_POST['translation'] ) : array();
 		$nonce                 = isset( $_POST['nonce'] ) && is_string( $_POST['nonce'] ) ? wp_unslash( $_POST['nonce'] ) : '';
+		$reviewed_ids          = isset( $_POST['reviewed_translation_ids'] ) && is_string( $_POST['reviewed_translation_ids'] ) ? wp_parse_id_list( $_POST['reviewed_translation_ids'] ) : array();
 		// phpcs:enable WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.MissingUnslash, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		$errors = array();
@@ -151,6 +152,17 @@ class Consistency extends GP_Route {
 
 			if ( ! $errors && ! $replacements ) {
 				$errors[] = 'Select the translation to use as replacement for at least one translation.';
+			}
+		}
+
+		// Only update the rows the GTE reviewed. The search runs again here, so it can include new rows.
+		if ( ! $errors ) {
+			$reviewed_ids = array_flip( $reviewed_ids );
+			foreach ( $consistency_data['results'] as $result ) {
+				if ( isset( $replacements[ $result->translation ] ) && ! isset( $reviewed_ids[ (int) $result->translation_id ] ) ) {
+					$errors[] = 'The translations have changed since the page was loaded. Please, review them again before updating.';
+					break;
+				}
 			}
 		}
 
