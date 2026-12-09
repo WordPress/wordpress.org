@@ -61,13 +61,33 @@ class Consistency extends GP_Route {
 	private string $polyglots_logs_channel_id = 'C0828HUHGNA';
 
 	/**
+	 * Prefix of the transients that carry the result of a bulk update through the redirect.
+	 *
+	 * @var string
+	 */
+	const BULK_UPDATE_RESULT_TRANSIENT = 'wporg_consistency_bulk_update_';
+
+	/**
 	 * Displays a search form and the search results for a consistency view.
 	 *
 	 * @return void
 	 */
 	public function get_search_form() {
+		$messages = array();
+
+		// The result of a bulk update is stored server side; the request only carries its token.
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only, and the result belongs to the current user.
+		$token = isset( $_GET['bulk_update'] ) && is_string( $_GET['bulk_update'] ) ? sanitize_key( wp_unslash( $_GET['bulk_update'] ) ) : '';
+		if ( $token ) {
+			$result = get_transient( self::BULK_UPDATE_RESULT_TRANSIENT . $token );
+			if ( is_array( $result ) && get_current_user_id() === (int) $result['user_id'] ) {
+				delete_transient( self::BULK_UPDATE_RESULT_TRANSIENT . $token );
+				$messages['notice_message'] = $result['notice_message'];
+			}
+		}
+
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only search form.
-		$this->tmpl( 'consistency', $this->prepare_consistency_data( $_REQUEST ) );
+		$this->tmpl( 'consistency', $this->prepare_consistency_data( $_REQUEST, $messages ) );
 	}
 
 	/**
@@ -132,11 +152,12 @@ class Consistency extends GP_Route {
 			return;
 		}
 
-		// The first result of each translation is the source of the plural forms used as replacement.
+		// The plural forms are copied too, so the source of each replacement is a result with the same original plural.
 		$source_results = array();
 		foreach ( $consistency_data['results'] as $result ) {
-			if ( ! isset( $source_results[ $result->translation ] ) ) {
-				$source_results[ $result->translation ] = $result;
+			$plural_key = (string) $result->original_plural;
+			if ( ! isset( $source_results[ $result->translation ][ $plural_key ] ) ) {
+				$source_results[ $result->translation ][ $plural_key ] = $result;
 			}
 		}
 
@@ -149,9 +170,10 @@ class Consistency extends GP_Route {
 				continue;
 			}
 
-			$source_result = $source_results[ $replacements[ $result->translation ] ];
-			$exception     = $this->get_bulk_update_exception( $result, $source_result );
-			$new_id        = (int) $result->translation_id;
+			$new_translation_text = $replacements[ $result->translation ];
+			$source_result        = $source_results[ $new_translation_text ][ (string) $result->original_plural ] ?? null;
+			$exception            = $this->get_bulk_update_exception( $result, $source_result );
+			$new_id               = (int) $result->translation_id;
 
 			if ( ! $exception ) {
 				$current_translation = GP::$translation->get( $result->translation_id );
@@ -194,7 +216,7 @@ class Consistency extends GP_Route {
 			$modified_elements[] = array(
 				'exception'          => $exception,
 				'old_translation'    => $result->translation,
-				'new_translation'    => $source_result->translation,
+				'new_translation'    => $new_translation_text,
 				'new_translation_id' => $new_id,
 				'project_path'       => $result->project_path,
 				'original_id'        => (int) $result->original_id,
@@ -265,8 +287,28 @@ class Consistency extends GP_Route {
 			$this->notify_to_slack( $slack_message, $current_user, $consistency_data['set'] );
 		}
 
-		// Search again, so the page shows the translations after the update.
-		$this->tmpl( 'consistency', $this->prepare_consistency_data( $request, array( 'notice_message' => $notice_message ) ) );
+		// Redirect to the search, so reloading the page doesn't repeat the update, and show the result there.
+		$token = wp_generate_uuid4();
+		set_transient(
+			self::BULK_UPDATE_RESULT_TRANSIENT . $token,
+			array(
+				'user_id'        => $current_user->ID,
+				'notice_message' => $notice_message,
+			),
+			10 * MINUTE_IN_SECONDS
+		);
+
+		$search_args = array(
+			'search'      => $consistency_data['search'],
+			'set'         => $consistency_data['set'],
+			'project'     => $consistency_data['project'],
+			'bulk_update' => $token,
+		);
+		if ( $consistency_data['search_case_sensitive'] ) {
+			$search_args['search_case_sensitive'] = '1';
+		}
+
+		$this->redirect( add_query_arg( array_map( 'rawurlencode', array_map( 'strval', $search_args ) ), gp_url( '/consistency' ) ) );
 	}
 
 	/**
@@ -511,8 +553,8 @@ class Consistency extends GP_Route {
 	/**
 	 * Returns why a result can't be bulk updated, if it can't.
 	 *
-	 * @param object $result        The search result to update.
-	 * @param object $source_result The search result whose translation is used as replacement.
+	 * @param object      $result        The search result to update.
+	 * @param object|null $source_result The search result whose translation is used as replacement, if any has the same original plural.
 	 * @return string The reason, or an empty string when the result can be updated.
 	 */
 	private function get_bulk_update_exception( $result, $source_result ): string {
@@ -527,8 +569,8 @@ class Consistency extends GP_Route {
 		}
 
 		// The plural forms are copied too, so they only fit originals with the same plural.
-		if ( (string) $result->original_plural !== (string) $source_result->original_plural ) {
-			return 'A translation cannot be updated because its original has a different plural form.';
+		if ( ! $source_result ) {
+			return 'A translation cannot be updated because no translation with the selected text belongs to an original with the same plural form.';
 		}
 
 		return '';

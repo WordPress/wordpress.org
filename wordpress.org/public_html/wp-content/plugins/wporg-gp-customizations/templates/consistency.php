@@ -95,11 +95,14 @@ if ( $notice_message ) {
 	$bulk_update_messages .= '<div class="notice bulk-update-notice"><p>' . $notice_message . '</p></div>';
 }
 
-if ( $performed_search && ! $results ) {
+if ( ! $performed_search ) {
+	echo $bulk_update_messages; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+
+} elseif ( ! $results ) {
 	echo '<div class="notice"><p>No results were found.</p></div>';
 	echo $bulk_update_messages; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 
-} elseif ( $performed_search && $results ) {
+} else {
 	$translations_unique_count  = count( $translations_unique );
 	$has_different_translations = $translations_unique_count > 1;
 	if ( ! $has_different_translations ) {
@@ -126,9 +129,9 @@ if ( $performed_search && ! $results ) {
 		if ( $is_current_user_gte_for_locale ) {
 			echo '<p>To make bulk updates:</p>';
 			echo '<ol class="bulk-update-instructions">';
-			echo '<li>Check the translations you want to update.</li>';
-			echo '<li>Select the translation you want to use as replacement.</li>';
-			echo '<li>Click the "Update translations" button.</li>';
+			echo '<li>In the &#8220;Update with&#8221; list of each translation you want to replace, choose the translation to use instead.</li>';
+			echo '<li>Leave &#8220;Don&#8217;t update this translation&#8221; selected for the translations you want to keep.</li>';
+			echo '<li>Click the &#8220;Update translations&#8221; button.</li>';
 			echo '</ol>';
 		}
 		echo '<ul>';
