@@ -89,6 +89,11 @@ class Admin {
 		add_filter( 'query_vars',                              [ __CLASS__, 'add_query_var_for_random' ] );
 		add_action( 'pre_get_posts',                           [ __CLASS__, 'randomize_the_queue' ] );
 
+		// Match rejection-statistic links to the exclusions used for their counts.
+		add_filter( 'query_vars', [ __CLASS__, 'add_counted_rejections_query_var' ] );
+		add_action( 'pre_get_posts', [ __CLASS__, 'filter_counted_rejections' ] );
+		add_action( 'restrict_manage_posts', [ __CLASS__, 'preserve_counted_rejections_in_list_form' ] );
+
 		// Add button to skip current photo in the queue.
 		add_action( "add_meta_boxes_{$post_type}",             [ __CLASS__, 'add_skip_queued_photo_meta_box' ], 10, 2 );
 		add_action( 'admin_init',                              [ __CLASS__, 'admin_redirect_to_next_photo' ] );
@@ -957,9 +962,10 @@ class Admin {
 		$rejection_count = User::count_rejected_photos( $author_id );
 		if ( $rejection_count ) {
 			$rejected_link = add_query_arg( [
-				'post_type'   => $post_type,
-				'post_status' => $reject_status,
-				'author'      => $author_id,
+				'post_type'          => $post_type,
+				'post_status'        => $reject_status,
+				'author'             => $author_id,
+				'counted_rejections' => 1,
 			], 'edit.php' );
 			$stats_display .= '<div class="user-rejected-count">'
 				. sprintf(
@@ -971,12 +977,14 @@ class Admin {
 		}
 
 		// Show number of photos rejected on this calendar day.
-		$rejected_today_count = User::count_photos_for_today( $reject_status );
+		$rejected_today_count = User::count_photos_for_today( $reject_status, $author_id );
 		if ( $rejected_today_count ) {
 			$rejected_today_link = add_query_arg( [
-				'post_type'   => $post_type,
-				'post_status' => $reject_status,
-				'author'      => $author_id,
+				'post_type'          => $post_type,
+				'post_status'        => $reject_status,
+				'author'             => $author_id,
+				'counted_rejections' => 1,
+				'm'                  => current_time( 'Ymd' ),
 			], 'edit.php' );
 			$stats_display .= '<div class="user-rejected-today-count">'
 				. sprintf(
@@ -987,6 +995,63 @@ class Admin {
 		}
 
 		return $stats_display;
+	}
+
+	/**
+	 * Registers the selector used by rejection-statistic links.
+	 *
+	 * @param string[] $vars Query variable names.
+	 * @return string[]
+	 */
+	public static function add_counted_rejections_query_var( $vars ) {
+		$vars[] = 'counted_rejections';
+		return $vars;
+	}
+
+	/**
+	 * Determines whether a query is an admin list selected by a rejection-statistic link.
+	 *
+	 * @param \WP_Query $query Query to check.
+	 * @return bool
+	 */
+	protected static function is_counted_rejections_query( $query ) {
+		return is_admin() && $query->is_main_query() && $query->get( 'counted_rejections' )
+			&& Registrations::get_post_type() === $query->get( 'post_type' )
+			&& Rejection::get_post_status() === $query->get( 'post_status' );
+	}
+
+	/**
+	 * Keeps a selected rejection-statistic list selected when its search or filter form is submitted.
+	 *
+	 * The list form is submitted by GET and does not otherwise carry this selector.
+	 */
+	public static function preserve_counted_rejections_in_list_form() {
+		global $wp_query;
+		if ( $wp_query instanceof \WP_Query && self::is_counted_rejections_query( $wp_query ) ) {
+			echo '<input type="hidden" name="counted_rejections" value="1" />';
+		}
+	}
+
+	/**
+	 * Applies count exclusions only to explicitly selected rejected-photo admin lists.
+	 *
+	 * @param \WP_Query $query Query being prepared.
+	 */
+	public static function filter_counted_rejections( $query ) {
+		if ( ! self::is_counted_rejections_query( $query ) ) {
+			return;
+		}
+
+		$exclusions = User::get_rejected_photos_meta_query();
+		$existing   = $query->get( 'meta_query' );
+		if ( $existing ) {
+			$exclusions = [
+				'relation' => 'AND',
+				$existing,
+				$exclusions,
+			];
+		}
+		$query->set( 'meta_query', $exclusions );
 	}
 
 	/**
@@ -1220,9 +1285,10 @@ class Admin {
 					<li><?php
 						$rejected_count = User::count_rejected_photos( $author->ID );
 						$link_args = [
-							'post_type'   => Registrations::get_post_type(),
-							'post_status' => Rejection::get_post_status(),
-							'author'      => $author->ID,
+							'post_type'          => Registrations::get_post_type(),
+							'post_status'        => Rejection::get_post_status(),
+							'author'             => $author->ID,
+							'counted_rejections' => 1,
 						];
 						/* translators: %s: Linked number of photos submitted by user that have been rejected. */
 						printf(
@@ -1250,7 +1316,8 @@ class Admin {
 							$flagged_link ? sprintf( '<a href="%s">%d</a>', esc_url( $flagged_link ), (int) $flagged_count ) : (int) $flagged_count
 						);
 					?></li>
-					<li><?php
+					<li>
+					<?php
 						$pending_count = User::count_pending_photos( $author->ID );
 						$link_args = [
 							'post_type'   => Registrations::get_post_type(),
@@ -1264,7 +1331,39 @@ class Admin {
 								? (int) $pending_count
 								: sprintf( '<a href="%s">%d</a>', esc_url( add_query_arg( $link_args, 'edit.php' ) ), (int) $pending_count )
 						);
-					?></li>
+					?>
+					</li>
+					<?php
+					$pending_retractions_count = Retraction::count_retractions( $author->ID, 'pending' );
+					if ( $pending_retractions_count ) :
+						?>
+					<li>
+						<?php
+						printf(
+							/* translators: %s: Number of pending submissions retracted at the user's request. */
+							wp_kses_post( __( 'Retracted while pending: <strong>%s</strong>', 'wporg-photos' ) ),
+							(int) $pending_retractions_count
+						);
+						?>
+					</li>
+					<?php endif; ?>
+					<?php
+					$published_retractions_count = Retraction::count_retractions( $author->ID, 'publish' );
+					if ( $published_retractions_count ) :
+						?>
+					<li>
+						<?php
+						printf(
+							/* translators: %s: Number of published photos removed at the user's request. */
+							wp_kses_post( __( 'Retracted after publication: <strong>%s</strong>', 'wporg-photos' ) ),
+							(int) $published_retractions_count
+						);
+						?>
+					</li>
+					<?php endif; ?>
+					<?php if ( Retraction::has_reached_retraction_limit( $author->ID ) ) : ?>
+					<li class="photo-contributor-retraction-limit"><strong><?php esc_html_e( 'At retraction limit', 'wporg-photos' ); ?></strong></li>
+					<?php endif; ?>
 					<li><?php
 						/* translators: %s: Date user account was created. */
 						printf( wp_kses_post( __( 'Created: <strong>%s</strong>', 'wporg-photos' ) ), esc_html( $account_created ) );
@@ -1301,6 +1400,9 @@ class Admin {
 						$submission_errors_count = $rejection_reasons[ $submission_errors_key ];
 						unset( $rejection_reasons[ $submission_errors_key ] );
 					}
+
+					// Omit retractions since they don't count as rejections and are reported above.
+					unset( $rejection_reasons[ Retraction::REJECTION_REASON ] );
 
 					$total_rejections = array_reduce( array_values( $rejection_reasons ), function ( $total, $i ) { return $total += $i; }, 0 );
 					$all_reasons = Rejection::get_rejection_reasons();
