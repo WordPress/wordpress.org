@@ -343,26 +343,63 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
-	 * The published photo entry links to the published photo, by its name.
+	 * The published photo entry links to the published photo, named by the start of its description.
+	 *
+	 * The description's ampersand is stored encoded, and stays encoded once, not twice.
 	 *
 	 * @return void
 	 */
 	public function test_published_args(): void {
-		$this->assign_terms();
-		$this->set_status( 'publish' );
+		$result = wp_update_post(
+			array(
+				'ID'           => $this->photo->ID,
+				'post_content' => 'A red & white bird sitting on a snowy branch in the early morning light.',
+			),
+			true
+		);
+		$this->assertSame( $this->photo->ID, $result );
 
-		$photo = get_post( $this->photo->ID );
-		$this->assertSame( 'publish', $photo->post_status );
-
+		$photo     = $this->publish_photo();
 		$permalink = get_permalink( $photo );
 		$args      = Activity::get_published_args( $photo );
 
 		$this->assertSame( $photo->ID, $args['item_id'] );
 		$this->assertSame( $permalink, $args['primary_link'] );
 		$this->assertSame(
-			'Published photo <a href="' . esc_url( $permalink ) . '">6766ab68f5</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
+			'Published photo <a href="' . esc_url( $permalink ) . '">&#8220;A red &amp; white bird sitting on a&hellip;&#8221;</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
 			$args['message']
 		);
+	}
+
+	/**
+	 * A published photo without a description isn't named by its generated title.
+	 *
+	 * @return void
+	 */
+	public function test_published_args_without_description(): void {
+		$photo     = $this->publish_photo();
+		$permalink = get_permalink( $photo );
+		$args      = Activity::get_published_args( $photo );
+
+		$this->assertSame(
+			'Published <a href="' . esc_url( $permalink ) . '">a photo</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
+			$args['message']
+		);
+	}
+
+	/**
+	 * Publishes the photo, with the terms that publication requires.
+	 *
+	 * @return WP_Post The published photo.
+	 */
+	private function publish_photo(): WP_Post {
+		$this->assign_terms();
+		$this->set_status( 'publish' );
+
+		$photo = get_post( $this->photo->ID );
+		$this->assertSame( 'publish', $photo->post_status );
+
+		return $photo;
 	}
 
 	/**

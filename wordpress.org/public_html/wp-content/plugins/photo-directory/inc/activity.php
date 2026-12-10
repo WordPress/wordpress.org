@@ -172,21 +172,36 @@ class Activity {
 	/**
 	 * Returns the activity args for a published photo, for the contributor's profile.
 	 *
+	 * The photo is named by the start of its description, since its title is a
+	 * generated hash. The theme names it the same way, but only on the front end.
+	 *
 	 * @param WP_Post $post Post object.
 	 * @return array The args for `add_activity()`.
 	 */
 	public static function get_published_args( $post ) {
 		$permalink = get_permalink( $post );
+		$excerpt   = Photo::get_description_excerpt( $post );
+
+		if ( $excerpt ) {
+			// The excerpt is already HTML; `esc_html()` leaves its entities as they are.
+			$message = sprintf(
+				'Published photo <a href="%1$s">&#8220;%2$s&#8221;</a> on <a href="%3$s">wordpress.org/photos/</a>.',
+				esc_url( $permalink ),
+				esc_html( $excerpt ),
+				'https://wordpress.org/photos/'
+			);
+		} else {
+			$message = sprintf(
+				'Published <a href="%1$s">a photo</a> on <a href="%2$s">wordpress.org/photos/</a>.',
+				esc_url( $permalink ),
+				'https://wordpress.org/photos/'
+			);
+		}
 
 		return [
 			'item_id'      => $post->ID,
 			'primary_link' => $permalink,
-			'message'      => sprintf(
-				'Published photo <a href="%1$s">%2$s</a> on <a href="%3$s">wordpress.org/photos/</a>.',
-				esc_url( $permalink ),
-				esc_html( get_the_title( $post ) ),
-				'https://wordpress.org/photos/'
-			),
+			'message'      => $message,
 		];
 	}
 }
