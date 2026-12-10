@@ -22,8 +22,19 @@ use function WordPressdotorg\Profiles\{ add_activity, queue };
  * after the status that was actually saved is known, so a publication that
  * is reverted (e.g. for missing taxonomies) or prevented (e.g. for an already
  * rejected photo) isn't mistaken for a review.
+ *
+ * Activity is sent only the first time a photo is moderated. A photo that is
+ * unpublished and published again isn't reviewed again, and its contributor
+ * already has an entry for it.
  */
 class Activity {
+
+	/**
+	 * Meta key recording when a photo's moderation activity was sent.
+	 *
+	 * @var string
+	 */
+	const META_KEY_RECORDED = 'photo_profile_activity_recorded';
 
 	/**
 	 * Initializes component.
@@ -46,6 +57,10 @@ class Activity {
 	 * @param WP_Post $post Post object.
 	 */
 	public static function record_approval( $post ) {
+		if ( ! self::claim_activity( $post ) ) {
+			return;
+		}
+
 		self::record_review( $post );
 
 		if ( (int) $post->post_author > 0 ) {
@@ -60,9 +75,36 @@ class Activity {
 	 * @param string  $old_status Post status before the rejection.
 	 */
 	public static function record_rejection( $post, $old_status = '' ) {
-		if ( self::is_rejection_review( $post, $old_status ) ) {
-			self::record_review( $post );
+		if ( ! self::is_rejection_review( $post, $old_status ) || ! self::claim_activity( $post ) ) {
+			return;
 		}
+
+		self::record_review( $post );
+	}
+
+	/**
+	 * Determines if a photo's moderation activity has been sent.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return bool
+	 */
+	public static function has_recorded_activity( $post ) {
+		return metadata_exists( 'post', $post->ID, self::META_KEY_RECORDED );
+	}
+
+	/**
+	 * Claims the sending of a photo's moderation activity.
+	 *
+	 * The marker is set whether or not a moderator is credited with the review
+	 * (e.g. one's own photo, or no current user), since the photo has still
+	 * been moderated. It's added before any activity is sent, so that only one
+	 * of two overlapping saves of the photo sends it.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return bool True if this request should send the activity, false if it has already been sent.
+	 */
+	protected static function claim_activity( $post ) {
+		return (bool) add_post_meta( $post->ID, self::META_KEY_RECORDED, time(), true );
 	}
 
 	/**

@@ -234,6 +234,86 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
+	 * A photo that is unpublished and approved again records no further activity.
+	 *
+	 * @return void
+	 */
+	public function test_republished_photo_records_activity_once(): void {
+		$this->assign_terms();
+		wp_set_current_user( $this->moderator_id );
+		$this->set_status( 'publish' );
+		$this->assertSame( array( 'photos_photo_reviewed', 'photos_photo_published' ), $this->logged_types() );
+		$this->assertTrue( Activity::has_recorded_activity( $this->photo ) );
+
+		$this->set_status( 'pending' );
+		self::$activity_log = array();
+		$this->set_status( 'publish' );
+
+		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
+	 * A photo first approved with no one credited doesn't credit whoever approves it again.
+	 *
+	 * @return void
+	 */
+	public function test_uncredited_approval_is_not_credited_on_republish(): void {
+		$this->assign_terms();
+		$this->set_status( 'publish' );
+		$this->assertSame( array( 'photos_photo_published' ), $this->logged_types() );
+
+		wp_set_current_user( $this->moderator_id );
+		$this->set_status( 'pending' );
+		self::$activity_log = array();
+		$this->set_status( 'publish' );
+
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
+	 * A rejection credited as a review marks the photo's activity as sent.
+	 *
+	 * @return void
+	 */
+	public function test_rejection_marks_activity_recorded(): void {
+		wp_set_current_user( $this->moderator_id );
+
+		$this->set_status( Rejection::get_post_status() );
+
+		$this->assertTrue( Activity::has_recorded_activity( $this->photo ) );
+	}
+
+	/**
+	 * A retraction isn't moderation, so it doesn't mark the photo's activity as sent.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_does_not_mark_activity_recorded(): void {
+		wp_set_current_user( $this->moderator_id );
+
+		$this->assertTrue( Retraction::retract( $this->photo->ID, array( 'send_email' => false ) ) );
+
+		$this->assertFalse( Activity::has_recorded_activity( $this->photo ) );
+	}
+
+	/**
+	 * A photo already marked as having had its activity sent, like by an overlapping save, records nothing more.
+	 *
+	 * @return void
+	 */
+	public function test_marked_photo_records_no_activity(): void {
+		$this->assertNotFalse( add_post_meta( $this->photo->ID, Activity::META_KEY_RECORDED, time(), true ) );
+		$this->assign_terms();
+		wp_set_current_user( $this->moderator_id );
+
+		$this->set_status( 'publish' );
+
+		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
 	 * Publishing other post types records no activity.
 	 *
 	 * @return void
