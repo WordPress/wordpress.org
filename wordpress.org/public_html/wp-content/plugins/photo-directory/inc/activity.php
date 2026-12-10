@@ -16,6 +16,12 @@ use function WordPressdotorg\Profiles\{ add_activity, queue };
  * A photo is reviewed when a moderator approves (publishes) or rejects it.
  * The moderator gets a daily "Reviewed N photos" digest, and, when the
  * photo is approved, its contributor gets a "Published photo" entry.
+ *
+ * Moderation is detected through the plugin's own approval and rejection
+ * actions rather than `transition_post_status`. Those fire on `post_updated`,
+ * after the status that was actually saved is known, so a publication that
+ * is reverted (e.g. for missing taxonomies) or prevented (e.g. for an already
+ * rejected photo) isn't mistaken for a review.
  */
 class Activity {
 
@@ -27,76 +33,79 @@ class Activity {
 			return;
 		}
 
-		add_action( 'transition_post_status', [ __CLASS__, 'status_transitions' ], 10, 3 );
+		add_action( 'wporg_photos_approve_post', [ __CLASS__, 'record_approval' ] );
+		add_action( 'wporg_photos_reject_post', [ __CLASS__, 'record_rejection' ], 10, 2 );
 	}
 
 	/**
-	 * Sends profile activity when a photo is moderated.
+	 * Sends profile activity when a photo is approved.
 	 *
-	 * The saved status is loaded again because an earlier callback on this hook
-	 * can revert publication when a required taxonomy has no terms. The object
-	 * passed to the hook still carries the status from before that revert.
+	 * Credits the moderator with a review, and adds a published-photo entry to
+	 * the contributor's profile.
 	 *
-	 * @param string  $new_status New post status.
-	 * @param string  $old_status Old post status.
-	 * @param WP_Post $post       Post object.
+	 * @param WP_Post $post Post object.
 	 */
-	public static function status_transitions( $new_status, $old_status, $post ) {
-		$post = get_post( $post->ID );
+	public static function record_approval( $post ) {
+		self::record_review( $post );
 
-		if ( ! $post || $new_status !== $post->post_status ) {
-			return;
-		}
-
-		$reviewer_id = self::get_reviewer_id( $new_status, $old_status, $post, get_current_user_id() );
-
-		// The review is a daily digest, which the `photos` source of the Profiles handler keeps.
-		if ( $reviewer_id ) {
-			queue(
-				[
-					'action'    => 'wporg_handle_activity',
-					'source'    => 'photos',
-					'component' => 'photos',
-					'type'      => 'photos_photo_reviewed',
-					'user_id'   => $reviewer_id,
-				]
-			);
-		}
-
-		if ( self::is_approval( $new_status, $old_status, $post ) ) {
+		if ( (int) $post->post_author > 0 ) {
 			add_activity( 'photos', 'photos_photo_published', (int) $post->post_author, self::get_published_args( $post ) );
 		}
 	}
 
 	/**
-	 * Determines if a change of post status approves or rejects a photo for the first time.
+	 * Sends profile activity when a photo is rejected.
 	 *
-	 * @param string  $new_status New post status.
-	 * @param string  $old_status Old post status.
 	 * @param WP_Post $post       Post object.
-	 * @return bool
+	 * @param string  $old_status Post status before the rejection.
 	 */
-	public static function is_review( $new_status, $old_status, $post ) {
-		// Only concerned with photo post type.
-		if ( Registrations::get_post_type() !== get_post_type( $post ) ) {
-			return false;
+	public static function record_rejection( $post, $old_status = '' ) {
+		if ( self::is_rejection_review( $post, $old_status ) ) {
+			self::record_review( $post );
 		}
-
-		$reviewed_statuses = [ 'publish', Rejection::get_post_status() ];
-
-		return in_array( $new_status, $reviewed_statuses, true ) && ! in_array( $old_status, $reviewed_statuses, true );
 	}
 
 	/**
-	 * Determines if a change of post status approves a photo for the first time.
+	 * Determines if a rejection is a review of the photo.
 	 *
-	 * @param string  $new_status New post status.
-	 * @param string  $old_status Old post status.
+	 * A published photo was already reviewed when it was approved, and a
+	 * retraction is made at the contributor's request rather than as a review.
+	 *
 	 * @param WP_Post $post       Post object.
+	 * @param string  $old_status Post status before the rejection.
 	 * @return bool
 	 */
-	public static function is_approval( $new_status, $old_status, $post ) {
-		return 'publish' === $new_status && self::is_review( $new_status, $old_status, $post ) && (int) $post->post_author > 0;
+	public static function is_rejection_review( $post, $old_status ) {
+		if ( 'publish' === $old_status ) {
+			return false;
+		}
+
+		return Retraction::REJECTION_REASON !== Rejection::get_rejection_reason( $post );
+	}
+
+	/**
+	 * Credits the current user with reviewing a photo, in their daily digest.
+	 *
+	 * The digest is kept by the `photos` source of the Profiles handler.
+	 *
+	 * @param WP_Post $post Post object.
+	 */
+	protected static function record_review( $post ) {
+		$reviewer_id = self::get_reviewer_id( $post, get_current_user_id() );
+
+		if ( ! $reviewer_id ) {
+			return;
+		}
+
+		queue(
+			[
+				'action'    => 'wporg_handle_activity',
+				'source'    => 'photos',
+				'component' => 'photos',
+				'type'      => 'photos_photo_reviewed',
+				'user_id'   => $reviewer_id,
+			]
+		);
 	}
 
 	/**
@@ -104,20 +113,18 @@ class Activity {
 	 *
 	 * Reviewing one's own photo, or changing its status with no current user (like from WP-CLI), isn't credited.
 	 *
-	 * @param string  $new_status   New post status.
-	 * @param string  $old_status   Old post status.
 	 * @param WP_Post $post         Post object.
-	 * @param int     $moderator_id ID of the user changing the status, 0 if none.
+	 * @param int     $moderator_id ID of the user moderating the photo, 0 if none.
 	 * @return int The user ID, or 0 if no one is credited.
 	 */
-	public static function get_reviewer_id( $new_status, $old_status, $post, $moderator_id ) {
+	public static function get_reviewer_id( $post, $moderator_id ) {
 		$moderator_id = (int) $moderator_id;
 
 		if ( ! $moderator_id || (int) $post->post_author === $moderator_id ) {
 			return 0;
 		}
 
-		return self::is_review( $new_status, $old_status, $post ) ? $moderator_id : 0;
+		return $moderator_id;
 	}
 
 	/**

@@ -11,6 +11,8 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Photo_Directory\Activity;
 use WordPressdotorg\Photo_Directory\Registrations;
+use WordPressdotorg\Photo_Directory\Rejection;
+use WordPressdotorg\Photo_Directory\Retraction;
 use WordPressdotorg\Photo_Directory\Tests\Helpers;
 
 /**
@@ -53,11 +55,11 @@ class Activity_Test extends TestCase {
 	public static array $activity_log = array();
 
 	/**
-	 * Whether this test registered the status-transition hook.
+	 * Whether this test registered the moderation hooks.
 	 *
 	 * @var bool
 	 */
-	private bool $remove_activity_hook = false;
+	private bool $remove_activity_hooks = false;
 
 	/**
 	 * Creates a contributor, a moderator and a photo awaiting moderation.
@@ -81,6 +83,8 @@ class Activity_Test extends TestCase {
 		$this->assertIsInt( $post_id );
 
 		$this->photo = get_post( $post_id );
+
+		$this->track_activity();
 	}
 
 	/**
@@ -92,8 +96,9 @@ class Activity_Test extends TestCase {
 		require_once ABSPATH . 'wp-admin/includes/user.php';
 
 		remove_filter( 'pre_http_request', array( $this, 'capture_profiles_request' ) );
-		if ( $this->remove_activity_hook ) {
-			remove_action( 'transition_post_status', array( Activity::class, 'status_transitions' ) );
+		if ( $this->remove_activity_hooks ) {
+			remove_action( 'wporg_photos_approve_post', array( Activity::class, 'record_approval' ) );
+			remove_action( 'wporg_photos_reject_post', array( Activity::class, 'record_rejection' ) );
 		}
 		self::$activity_log = array();
 		wp_set_current_user( 0 );
@@ -106,117 +111,169 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
-	 * Creates a user.
-	 *
-	 * @param string $login User login.
-	 * @return int User ID.
-	 */
-	private function create_user( string $login ): int {
-		$user_id = wp_insert_user(
-			array(
-				'user_login' => $login,
-				'user_pass'  => wp_generate_password(),
-				'user_email' => $login . '@example.org',
-			)
-		);
-		$this->assertIsInt( $user_id );
-
-		return $user_id;
-	}
-
-	/**
-	 * Approving a photo is a review and an approval, credited to the moderator.
+	 * Approving a photo credits the moderator with a review and adds a published-photo entry for the contributor.
 	 *
 	 * @return void
 	 */
-	public function test_approval(): void {
-		$this->assertTrue( Activity::is_review( 'publish', 'pending', $this->photo ) );
-		$this->assertTrue( Activity::is_approval( 'publish', 'pending', $this->photo ) );
-		$this->assertSame( $this->moderator_id, Activity::get_reviewer_id( 'publish', 'pending', $this->photo, $this->moderator_id ) );
+	public function test_approval_records_review_and_published_photo(): void {
+		$this->assign_terms();
+		wp_set_current_user( $this->moderator_id );
+
+		$this->set_status( 'publish' );
+
+		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
+		$this->assertSame( array( 'photos_photo_reviewed', 'photos_photo_published' ), $this->logged_types() );
+		$this->assertSame( $this->moderator_id, self::$activity_log[0][1]['user_id'] );
+		$this->assertSame( $this->author_id, $this->logged_user( 1 ) );
 	}
 
 	/**
-	 * Rejecting a photo is a review credited to the moderator, but not an approval.
+	 * Publishing without a required taxonomy is reverted, and that attempt records no profile activity.
 	 *
 	 * @return void
 	 */
-	public function test_rejection(): void {
-		$this->assertTrue( Activity::is_review( 'reject', 'pending', $this->photo ) );
-		$this->assertFalse( Activity::is_approval( 'reject', 'pending', $this->photo ) );
-		$this->assertSame( $this->moderator_id, Activity::get_reviewer_id( 'reject', 'pending', $this->photo, $this->moderator_id ) );
+	public function test_reverted_publish_records_no_activity(): void {
+		wp_set_current_user( $this->moderator_id );
+
+		$this->set_status( 'publish' );
+
+		$this->assertSame( 'pending', get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
 	}
 
 	/**
-	 * A photo published without a current user, like from WP-CLI, is still an approval, but no one is credited with the review.
+	 * Rejecting a photo awaiting moderation credits the moderator with a review.
 	 *
 	 * @return void
 	 */
-	public function test_approval_without_moderator(): void {
-		$this->assertTrue( Activity::is_approval( 'publish', 'pending', $this->photo ) );
-		$this->assertSame( 0, Activity::get_reviewer_id( 'publish', 'pending', $this->photo, 0 ) );
+	public function test_rejection_records_review(): void {
+		wp_set_current_user( $this->moderator_id );
+
+		$this->set_status( Rejection::get_post_status() );
+
+		$this->assertSame( Rejection::get_post_status(), get_post_status( $this->photo->ID ) );
+		$this->assertSame( array( 'photos_photo_reviewed' ), $this->logged_types() );
+		$this->assertSame( $this->moderator_id, self::$activity_log[0][1]['user_id'] );
 	}
 
 	/**
-	 * Publishing one's own photo is an approval, but isn't credited as a review.
+	 * Rejecting a published photo isn't a review: it was reviewed when it was approved.
+	 *
+	 * @return void
+	 */
+	public function test_rejecting_published_photo_records_no_review(): void {
+		$this->assign_terms();
+		wp_set_current_user( $this->moderator_id );
+		$this->set_status( 'publish' );
+		self::$activity_log = array();
+
+		$this->set_status( Rejection::get_post_status() );
+
+		$this->assertSame( Rejection::get_post_status(), get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
+	 * Retracting a photo on its contributor's behalf isn't a review.
+	 *
+	 * @return void
+	 */
+	public function test_retraction_records_no_review(): void {
+		wp_set_current_user( $this->moderator_id );
+
+		$this->assertTrue( Retraction::retract( $this->photo->ID, array( 'send_email' => false ) ) );
+
+		$this->assertSame( Rejection::get_post_status(), get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
+	 * Restoring a rejected photo from the trash isn't a review.
+	 *
+	 * @return void
+	 */
+	public function test_untrashing_rejected_photo_records_no_review(): void {
+		wp_set_current_user( $this->moderator_id );
+		$this->set_status( Rejection::get_post_status() );
+		$this->assertNotFalse( wp_trash_post( $this->photo->ID ) );
+		self::$activity_log = array();
+
+		$this->assertNotFalse( wp_untrash_post( $this->photo->ID ) );
+
+		$this->assertSame( Rejection::get_post_status(), get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
+	 * Publishing one's own photo adds a published-photo entry, but isn't credited as a review.
 	 *
 	 * @return void
 	 */
 	public function test_own_photo_is_not_credited_as_review(): void {
-		$this->assertTrue( Activity::is_approval( 'publish', 'pending', $this->photo ) );
-		$this->assertSame( 0, Activity::get_reviewer_id( 'publish', 'pending', $this->photo, $this->author_id ) );
+		$this->assign_terms();
+		wp_set_current_user( $this->author_id );
+
+		$this->set_status( 'publish' );
+
+		$this->assertSame( array( 'photos_photo_published' ), $this->logged_types() );
+		$this->assertSame( 0, Activity::get_reviewer_id( $this->photo, $this->author_id ) );
 	}
 
 	/**
-	 * Changes that don't approve or reject a photo for the first time are neither reviews nor approvals.
+	 * A photo published without a current user, like from WP-CLI, adds a published-photo entry, but no one is credited with the review.
 	 *
 	 * @return void
 	 */
-	public function test_other_transitions(): void {
-		$transitions = array(
-			array( 'publish', 'publish' ),
-			array( 'reject', 'publish' ),
-			array( 'publish', 'reject' ),
-			array( 'pending', 'new' ),
-			array( 'trash', 'pending' ),
+	public function test_approval_without_moderator(): void {
+		$this->assign_terms();
+
+		$this->set_status( 'publish' );
+
+		$this->assertSame( array( 'photos_photo_published' ), $this->logged_types() );
+		$this->assertSame( 0, Activity::get_reviewer_id( $this->photo, 0 ) );
+	}
+
+	/**
+	 * Publishing other post types records no activity.
+	 *
+	 * @return void
+	 */
+	public function test_other_post_types_record_no_activity(): void {
+		wp_set_current_user( $this->moderator_id );
+
+		$post_id = wp_insert_post(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'draft',
+				'post_title'  => 'Not a photo',
+				'post_author' => $this->author_id,
+			)
 		);
+		$this->assertIsInt( $post_id );
 
-		foreach ( $transitions as list( $new_status, $old_status ) ) {
-			$label = "$old_status to $new_status";
+		wp_update_post(
+			array(
+				'ID'          => $post_id,
+				'post_status' => 'publish',
+			)
+		);
+		wp_delete_post( $post_id, true );
 
-			$this->assertFalse( Activity::is_review( $new_status, $old_status, $this->photo ), $label );
-			$this->assertFalse( Activity::is_approval( $new_status, $old_status, $this->photo ), $label );
-			$this->assertSame( 0, Activity::get_reviewer_id( $new_status, $old_status, $this->photo, $this->moderator_id ), $label );
-		}
+		$this->assertSame( array(), self::$activity_log );
 	}
 
 	/**
-	 * Other post types are neither reviews nor approvals.
-	 *
-	 * @return void
-	 */
-	public function test_other_post_types(): void {
-		$post = clone $this->photo;
-
-		$post->post_type = 'post';
-
-		$this->assertFalse( Activity::is_review( 'publish', 'pending', $post ) );
-		$this->assertFalse( Activity::is_approval( 'publish', 'pending', $post ) );
-		$this->assertSame( 0, Activity::get_reviewer_id( 'publish', 'pending', $post, $this->moderator_id ) );
-	}
-
-	/**
-	 * The published photo entry links to the photo, by its name.
+	 * The published photo entry links to the published photo, by its name.
 	 *
 	 * @return void
 	 */
 	public function test_published_args(): void {
-		wp_update_post(
-			array(
-				'ID'          => $this->photo->ID,
-				'post_status' => 'publish',
-			)
-		);
-		$photo     = get_post( $this->photo->ID );
+		$this->assign_terms();
+		$this->set_status( 'publish' );
+
+		$photo = get_post( $this->photo->ID );
+		$this->assertSame( 'publish', $photo->post_status );
+
 		$permalink = get_permalink( $photo );
 		$args      = Activity::get_published_args( $photo );
 
@@ -226,66 +283,6 @@ class Activity_Test extends TestCase {
 			'Published photo <a href="' . esc_url( $permalink ) . '">6766ab68f5</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
 			$args['message']
 		);
-	}
-
-	/**
-	 * Publishing without a required taxonomy is reverted, and that attempt records no profile activity.
-	 *
-	 * @return void
-	 */
-	public function test_reverted_publish_records_no_activity(): void {
-		$this->track_activity();
-		wp_set_current_user( $this->moderator_id );
-
-		wp_update_post(
-			array(
-				'ID'          => $this->photo->ID,
-				'post_status' => 'publish',
-			)
-		);
-
-		$this->assertSame( 'pending', get_post_status( $this->photo->ID ) );
-		$this->assertSame( array(), self::$activity_log );
-	}
-
-	/**
-	 * A publish that remains published records one review and one published-photo entry.
-	 *
-	 * @return void
-	 */
-	public function test_saved_publish_records_activity(): void {
-		foreach ( Helpers::get_default_terms() as $taxonomy => $slugs ) {
-			$term_ids = wp_set_object_terms( $this->photo->ID, $slugs, $taxonomy );
-			$this->assertIsArray( $term_ids, $taxonomy );
-			$this->assertNotEmpty( $term_ids, $taxonomy );
-		}
-
-		$this->track_activity();
-		wp_set_current_user( $this->moderator_id );
-
-		$result = wp_update_post(
-			array(
-				'ID'          => $this->photo->ID,
-				'post_status' => 'publish',
-			),
-			true
-		);
-
-		$this->assertSame( $this->photo->ID, $result );
-		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
-		$this->assertSame(
-			array( 'photos_photo_reviewed', 'photos_photo_published' ),
-			array_map(
-				static function ( array $entry ): string {
-					return $entry[1]['type'] ?? '';
-				},
-				self::$activity_log
-			)
-		);
-		$published_for = self::$activity_log[1][1]['user'] ?? self::$activity_log[1][1]['user_id'];
-
-		$this->assertSame( $this->moderator_id, self::$activity_log[0][1]['user_id'] );
-		$this->assertSame( $this->author_id, $published_for );
 	}
 
 	/**
@@ -317,7 +314,81 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
-	 * Watches profile activity and registers the status hook when the test suite has no Profiles API.
+	 * Creates a user.
+	 *
+	 * @param string $login User login.
+	 * @return int User ID.
+	 */
+	private function create_user( string $login ): int {
+		$user_id = wp_insert_user(
+			array(
+				'user_login' => $login,
+				'user_pass'  => wp_generate_password(),
+				'user_email' => $login . '@example.org',
+			)
+		);
+		$this->assertIsInt( $user_id );
+
+		return $user_id;
+	}
+
+	/**
+	 * Assigns the photo the terms that publication requires.
+	 *
+	 * @return void
+	 */
+	private function assign_terms(): void {
+		foreach ( Helpers::get_default_terms() as $taxonomy => $slugs ) {
+			$term_ids = wp_set_object_terms( $this->photo->ID, $slugs, $taxonomy );
+			$this->assertIsArray( $term_ids, $taxonomy );
+			$this->assertNotEmpty( $term_ids, $taxonomy );
+		}
+	}
+
+	/**
+	 * Changes the photo's status as the current user.
+	 *
+	 * @param string $status New post status.
+	 * @return void
+	 */
+	private function set_status( string $status ): void {
+		$result = wp_update_post(
+			array(
+				'ID'          => $this->photo->ID,
+				'post_status' => $status,
+			),
+			true
+		);
+
+		$this->assertSame( $this->photo->ID, $result );
+	}
+
+	/**
+	 * Returns the types of the activity submitted so far.
+	 *
+	 * @return string[]
+	 */
+	private function logged_types(): array {
+		return array_map(
+			static function ( array $entry ): string {
+				return $entry[1]['type'] ?? '';
+			},
+			self::$activity_log
+		);
+	}
+
+	/**
+	 * Returns the user a logged activity submission is for.
+	 *
+	 * @param int $index Position in the log.
+	 * @return mixed
+	 */
+	private function logged_user( int $index ) {
+		return self::$activity_log[ $index ][1]['user'] ?? self::$activity_log[ $index ][1]['user_id'];
+	}
+
+	/**
+	 * Watches profile activity and registers the moderation hooks when the test suite has no Profiles API.
 	 *
 	 * @return void
 	 */
@@ -328,12 +399,13 @@ class Activity_Test extends TestCase {
 			require_once __DIR__ . '/includes/profiles-activity-stub.php';
 		}
 
-		if ( false === has_action( 'transition_post_status', array( Activity::class, 'status_transitions' ) ) ) {
+		if ( false === has_action( 'wporg_photos_approve_post', array( Activity::class, 'record_approval' ) ) ) {
 			Activity::init();
-			$this->remove_activity_hook = true;
+			$this->remove_activity_hooks = true;
 		}
 
-		$this->assertNotFalse( has_action( 'transition_post_status', array( Activity::class, 'status_transitions' ) ) );
+		$this->assertNotFalse( has_action( 'wporg_photos_approve_post', array( Activity::class, 'record_approval' ) ) );
+		$this->assertNotFalse( has_action( 'wporg_photos_reject_post', array( Activity::class, 'record_rejection' ) ) );
 		add_filter( 'pre_http_request', array( $this, 'capture_profiles_request' ), 10, 3 );
 	}
 }
