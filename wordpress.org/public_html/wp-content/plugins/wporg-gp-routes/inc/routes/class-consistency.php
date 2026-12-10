@@ -54,11 +54,11 @@ class Consistency extends GP_Route {
 	);
 
 	/**
-	 * The Slack channel ID for some Polyglots Logs.
+	 * The ID of the #polyglots-consistency-bulk-updates Slack channel.
 	 *
 	 * @var string
 	 */
-	private string $polyglots_logs_channel_id = 'C0828HUHGNA';
+	private string $polyglots_logs_channel_id = 'C0CQWKZ59UK';
 
 	/**
 	 * Notice about the plugin projects whose translations are synced with a counterpart project.
