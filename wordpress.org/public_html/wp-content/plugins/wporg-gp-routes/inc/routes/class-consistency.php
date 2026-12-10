@@ -197,7 +197,10 @@ class Consistency extends GP_Route {
 				$current_translation = GP::$translation->get( $result->translation_id );
 				$source_translation  = GP::$translation->get( $source_result->translation_id );
 
-				if ( ! $current_translation || 'current' !== $current_translation->status || ! $source_translation || 'current' !== $source_translation->status ) {
+				$is_current_unchanged = $current_translation && 'current' === $current_translation->status && $current_translation->translation_0 === $result->translation;
+				$is_source_unchanged  = $source_translation && 'current' === $source_translation->status && $source_translation->translation_0 === $new_translation_text;
+
+				if ( ! $is_current_unchanged || ! $is_source_unchanged ) {
 					$this->tmpl( 'consistency', $this->prepare_consistency_data( $request, array( 'error_message' => array( 'The translations have changed since the page was loaded. Please, review them again before updating.' ) ) ) );
 					return;
 				}
@@ -263,6 +266,15 @@ class Consistency extends GP_Route {
 			number_format_i18n( $updated_translation_count )
 		);
 		$slack_message = $notice_message;
+
+		$skipped_translation_count = count( $modified_elements ) - $updated_translation_count;
+		if ( $skipped_translation_count > 0 ) {
+			$slack_message .= sprintf(
+				' %s %s to be updated manually.',
+				number_format_i18n( $skipped_translation_count ),
+				_n( 'translation was not updated and needs', 'translations were not updated and need', $skipped_translation_count, 'wporg' )
+			);
+		}
 
 		$updated_project_paths = wp_list_pluck(
 			array_filter(
@@ -330,7 +342,8 @@ class Consistency extends GP_Route {
 			$notice_message .= '</ul>';
 		}
 
-		if ( $updated_translation_count > 0 ) {
+		// Log every attempted bulk update, also when no translation could be saved.
+		if ( $modified_elements ) {
 			$this->notify_to_slack( $slack_message, $current_user, $consistency_data['set'] );
 		}
 
