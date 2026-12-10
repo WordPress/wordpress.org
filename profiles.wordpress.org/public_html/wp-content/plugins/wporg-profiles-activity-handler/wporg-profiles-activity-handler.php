@@ -1303,8 +1303,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			return $this->digest_bump(
 				$activity,
 				1,
-				'Reviewed %d photo' . $where,
-				'Reviewed %d photos' . $where
+				'Reviewed %s photo' . $where,
+				'Reviewed %s photos' . $where
 			);
 		}
 
