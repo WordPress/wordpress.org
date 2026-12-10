@@ -155,14 +155,13 @@ class Consistency extends GP_Route {
 			}
 		}
 
-		// Only update the rows the GTE reviewed. The search runs again here, so it can include new rows.
+		// The search runs again here. Any difference with the rows the GTE reviewed stops the whole update.
 		if ( ! $errors ) {
-			$reviewed_ids = array_flip( $reviewed_ids );
-			foreach ( $consistency_data['results'] as $result ) {
-				if ( isset( $replacements[ $result->translation ] ) && ! isset( $reviewed_ids[ (int) $result->translation_id ] ) ) {
-					$errors[] = 'The translations have changed since the page was loaded. Please, review them again before updating.';
-					break;
-				}
+			$current_ids = array_map( 'intval', wp_list_pluck( $consistency_data['results'], 'translation_id' ) );
+			sort( $current_ids );
+			sort( $reviewed_ids );
+			if ( $current_ids !== $reviewed_ids ) {
+				$errors[] = 'The translations have changed since the page was loaded. Please, review them again before updating.';
 			}
 		}
 
