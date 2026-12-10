@@ -33,6 +33,13 @@ class Upload_Handler {
 	const UPLOAD_CONFIRMATION = 'This is an automated message to confirm that we have received your updated plugin file.';
 
 	/**
+	 * Statuses in which an existing plugin takes another ZIP.
+	 *
+	 * @var string[]
+	 */
+	const IN_REVIEW_STATUSES = array( 'draft', 'new', 'pending' );
+
+	/**
 	 * Path to temporary plugin folder.
 	 *
 	 * @var string
@@ -361,17 +368,20 @@ class Upload_Handler {
 			) );
 		}
 
-		// Is there already a plugin with the same slug by the same author?
-		if ( $plugin_post && ! $updating_existing ) {
-			$error = __( 'Error: The plugin has already been submitted.', 'wporg-plugins' );
-
-			return new WP_Error( 'already_submitted', $error . ' ' . sprintf(
+		$already_submitted = new WP_Error(
+			'already_submitted',
+			__( 'Error: The plugin has already been submitted.', 'wporg-plugins' ) . ' ' . sprintf(
 				/* translators: 1: plugin slug, 2: Documentation URL, 3: plugins@wordpress.org */
 				__( 'You have already submitted a plugin named %1$s. There is no need to resubmit existing plugins, even for new versions. Instead, please update your plugin within the directory via <a href="%2$s">SVN</a>. If you need assistance, email <a href="mailto:%3$s">%3$s</a> and let us know.', 'wporg-plugins' ),
 				'<code>' . esc_html( $this->plugin['Name'] ) . '</code>',
 				__( 'https://developer.wordpress.org/plugins/wordpress-org/how-to-use-subversion/', 'wporg-plugins' ),
 				'plugins@wordpress.org'
-			) );
+			)
+		);
+
+		// Is there already a plugin with the same slug by the same author? Only one in review takes another ZIP.
+		if ( $plugin_post && ( ! $updating_existing || ! in_array( $plugin_post->post_status, self::IN_REVIEW_STATUSES, true ) ) ) {
+			return $already_submitted;
 		}
 
 		// Prevent short plugin names (they're generally SEO grabs).
@@ -550,6 +560,16 @@ class Upload_Handler {
 			$content .= "\n\n<!--section={$section}-->\n{$section_content}";
 		}
 
+		// A reviewer may have moved the plugin on while it was checked, which the copy read at the start doesn't show.
+		if ( $updating_existing ) {
+			wp_cache_delete( $plugin_post->ID, 'posts' );
+			$plugin_post = get_post( $plugin_post->ID );
+
+			if ( ! $plugin_post || ! in_array( $plugin_post->post_status, self::IN_REVIEW_STATUSES, true ) ) {
+				return $already_submitted;
+			}
+		}
+
 		$post_args = array(
 			'ID'            => $plugin_post->ID ?? 0,
 			'post_author'   => $plugin_post->post_author ?? get_current_user_id(),
@@ -719,6 +739,7 @@ class Upload_Handler {
 		$plugin_slug = preg_replace( '/[^a-z0-9 _.-]/i', '', $plugin_slug );
 		$plugin_slug = str_replace( '_', '-', $plugin_slug );
 		$plugin_slug = sanitize_title_with_dashes( $plugin_slug );
+		$plugin_slug = str_replace( '%', '', $plugin_slug );
 
 		return $plugin_slug;
 	}

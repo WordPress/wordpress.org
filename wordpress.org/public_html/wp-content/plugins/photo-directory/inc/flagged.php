@@ -66,10 +66,8 @@ class Flagged {
 		// Treat flagged photos as pending.
 		add_filter( 'wporg_photos_pending_post_statuses',    [ __CLASS__, 'amend_with_post_status' ] );
 
-		// Record the fact that a flagged photo was unflagged.
-		$flagged_status = self::get_post_status();
-		add_action( "{$flagged_status}_to_pending",          [ __CLASS__, 'record_unflagging' ], 10, 3 );
-		add_action( "pending_to_{$flagged_status}",          [ __CLASS__, 'record_flagging' ], 10, 3 );
+		// Record flagging changes using the status observed immediately before the update.
+		add_action( 'post_updated', [ __CLASS__, 'record_flagging_transition' ], 5, 3 );
 	}
 
 	/**
@@ -420,6 +418,27 @@ class Flagged {
 			}, false);
 		</script>
 		<?php
+	}
+
+	/**
+	 * Dispatches audit writes from the actual status pair rather than Core's cached transition.
+	 *
+	 * @param int     $post_id     Post ID.
+	 * @param WP_Post $post_after  Post after the update.
+	 * @param WP_Post $post_before Post before the update.
+	 */
+	public static function record_flagging_transition( $post_id, $post_after, $post_before ) {
+		if ( Registrations::get_post_type() !== $post_after->post_type ) {
+			return;
+		}
+
+		$old_status = Rejection::get_status_before_update( $post_before );
+		$new_status = $post_after->post_status;
+		if ( 'pending' === $old_status && self::get_post_status() === $new_status ) {
+			self::record_flagging( $post_after );
+		} elseif ( self::get_post_status() === $old_status && 'pending' === $new_status ) {
+			self::record_unflagging( $post_after );
+		}
 	}
 
 	/**

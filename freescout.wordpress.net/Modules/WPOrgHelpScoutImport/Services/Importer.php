@@ -270,6 +270,7 @@ final class Importer {
 				$conversation->updateFolder();
 				$conversation->save();
 				$conversation->timestamps = true;
+				self::announce( $conversation );
 				self::update_counters( $conversation->mailbox );
 
 				return self::UPDATED;
@@ -386,6 +387,9 @@ final class Importer {
 			$this->close_downloads( $threads );
 		}
 
+		// Before the counters, which can fail, though the conversation is written.
+		self::announce( $conversation );
+
 		// The mailbox it left, or, once agents worked on it, the one it stays in: the import refreshes only its own.
 		$other_mailbox = $moved_from ?? ( (int) $conversation->mailbox_id !== (int) $mailbox->id ? $conversation->mailbox : null );
 		if ( $other_mailbox ) {
@@ -393,6 +397,21 @@ final class Importer {
 		}
 
 		return $imported ? self::UPDATED : self::IMPORTED;
+	}
+
+	/**
+	 * Lets other modules catch up on what the import wrote without the events new email fires. Never throws: it's
+	 * written already.
+	 *
+	 * @param Conversation $conversation Conversation imported or brought up to date.
+	 * @return void
+	 */
+	private static function announce( Conversation $conversation ): void {
+		try {
+			\Eventy::action( 'wporghelpscoutimport.conversation_imported', $conversation );
+		} catch ( \Throwable $e ) {
+			\Log::error( '[WPOrgHelpScoutImport] A module failed after conversation ' . $conversation->id . ' was imported: ' . $e->getMessage() );
+		}
 	}
 
 	/**

@@ -56,9 +56,12 @@ class Stats_Calculator {
 				$lang = null;
 			}
 
+			// SUM() is NULL in the totals row MariaDB 11.8.10+ returns for an event without actions.
+			$created = (int) $row->created;
+
 			$stats_row = new Stats_Row(
-				$row->created,
-				$row->total - $row->created,
+				$created,
+				$row->total - $created,
 				$row->users,
 				$lang
 			);

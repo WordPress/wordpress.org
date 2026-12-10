@@ -366,6 +366,7 @@ let wpTrac,
 			wpTrac.addContributorAvatars();
 			wpTrac.requestReporterFeedback();
 			wpTrac.addNewTicketGuidance();
+			wpTrac.defaultEscalatedPriority();
 			wpTrac.requireContributionLicense();
 			wpTrac.markUgcLinks();
 
@@ -885,10 +886,17 @@ let wpTrac,
 					const firstLine = $comment.find( '.message > p' ).html().trim().replace( /<br>$/, '' );
 					$commit.append( firstLine + '&hellip;' );
 
-					const author = $el.find( '.username' ).data( 'username' );
-					$commit.append(
-						' by&nbsp;<a href="https://profiles.wordpress.org/' + author + '/">@' + author + '</a>'
-					);
+					const $username = $el.find( '.username' ),
+						author = $username.attr( 'data-username' );
+					if ( author ) {
+						const nicename = encodeURIComponent( $username.attr( 'data-nicename' ) || author );
+						$commit.append(
+							' by&nbsp;',
+							$( '<a/>', { href: `https://profiles.wordpress.org/${ nicename }/` } ).text(
+								`@${ author }`
+							)
+						);
+					}
 
 					const date = $el.find( '.time-ago' ).html();
 					$commit.append( ' ' + date );
@@ -1156,6 +1164,25 @@ let wpTrac,
 					<a href="https://hackerone.com/wordpress">WordPress HackerOne program</a>.</p>
 					</div>`
 				);
+			}
+		},
+
+		/**
+		 * Defaults the priority of a new ticket from an escalated reporter to the highest.
+		 *
+		 * @see https://wordpress.slack.com/archives/C02QB8GMM/p1795226330135979
+		 */
+		defaultEscalatedPriority() {
+			// Keep in sync with svn.wordpress.org/bin/slack-trac-hook.php.
+			const escalatedReporters = [ 'barry' ];
+
+			// A preview keeps whatever priority the reporter picked.
+			if ( ! wpTrac.isNewTicket() || $( '#ticketbox.ticketdraft' ).length ) {
+				return;
+			}
+
+			if ( escalatedReporters.includes( wpTrac.currentUser ) ) {
+				$( '#field-priority option[value="highest omg bbq"]' ).prop( 'selected', true );
 			}
 		},
 
@@ -1549,7 +1576,7 @@ let wpTrac,
 					toggle.hide();
 
 					const selectedComponent = component.val();
-					if ( ! ( selectedComponent in bugTrackerLocations ) ) {
+					if ( ! Object.prototype.hasOwnProperty.call( bugTrackerLocations, selectedComponent ) ) {
 						toggle.show();
 						return;
 					}
@@ -1563,7 +1590,7 @@ let wpTrac,
 
 					$( 'div.buttons' ).before(
 						`<div class="wp-notice component">
-						<p><strong>Tickets related to ${ tracker.bug_text || selectedComponent }</strong> should be filed on the
+						<p><strong>Tickets related to ${ tracker.bug_text || escapeHtml( selectedComponent ) }</strong> should be filed on the
 						<a href="${ tracker.tracker }">${ tracker.tracker_text || tracker.tracker }</a></p>
 						<p>Would you mind creating this ticket over there instead if appropriate?
 						${
@@ -1574,7 +1601,7 @@ let wpTrac,
 						${
 							wpTrac.isNewTicket() && tracker.allow_bypass
 								? `<p>If this isn't related to ${
-										tracker.bug_text || selectedComponent
+										tracker.bug_text || escapeHtml( selectedComponent )
 								  }, please continue to open this ticket here.</p>`
 								: ''
 						}
@@ -1613,6 +1640,12 @@ let wpTrac,
 							callbacks: {
 								filter: this.filterTicketParticipants,
 								remoteFilter: this.filterNonTicketParticipants,
+								// List items are parsed as HTML; text inserted into the comment is not.
+								tplEval( tpl, item ) {
+									const escape = tpl === this.getOpt( 'displayTpl' ) ? escapeHtml : String;
+
+									return tpl.replace( /\$\{([^}]*)\}/g, ( tag, key ) => escape( item[ key ] ) );
+								},
 							},
 						} )
 						.atwho( {
@@ -1641,10 +1674,10 @@ let wpTrac,
 					}
 
 					const results = [],
-						regex = new RegExp( '^' + query, 'ig' ); // start of string
+						prefix = query.toLowerCase();
 
 					$.each( nonTicketParticipants, function ( key, value ) {
-						if ( value.toLowerCase().match( regex ) ) {
+						if ( value.toLowerCase().startsWith( prefix ) ) {
 							results.push( { name: value } );
 						}
 					} );
@@ -1659,10 +1692,10 @@ let wpTrac,
 					}
 
 					const results = [],
-						regex = new RegExp( '^' + query, 'ig' ); // start of string
+						prefix = query.toLowerCase();
 
 					$.each( ticketParticipants, function ( key, value ) {
-						if ( value.toLowerCase().match( regex ) ) {
+						if ( value.toLowerCase().startsWith( prefix ) ) {
 							results.push( value );
 						}
 					} );
@@ -1679,15 +1712,17 @@ let wpTrac,
 
 					// Most recent should show up first.
 					$( $( '.change .username' ).get().reverse() ).each( function () {
-						let username = $( this ).data( 'username' );
+						// Read as attributes: .data() turns a name like "12345" into a number.
+						let username = $( this ).attr( 'data-username' );
+						const nicename = $( this ).attr( 'data-nicename' );
 
 						// Override the username with the nicename if it differs by more than just case (ie. spaces, etc)
 						if (
-							$( this ).data( 'nicename' ) &&
-							username.toLowerCase() !== $( this ).data( 'nicename' ).toLowerCase() &&
+							nicename &&
+							username.toLowerCase() !== nicename.toLowerCase() &&
 							wpTrac.currentUser !== username
 						) {
-							username = $( this ).data( 'nicename' );
+							username = nicename;
 						}
 
 						if ( typeof username !== 'undefined' && ! excludeSet.has( username ) ) {
@@ -1697,7 +1732,7 @@ let wpTrac,
 
 					// Add ticket reporter.
 					let ticketReporter = $( '#ticket td[headers="h_reporter"]' ).text().trim();
-					const ticketReporterNicename = $( '#ticket td[headers="h_reporter"] a' ).data( 'nicename' );
+					const ticketReporterNicename = $( '#ticket td[headers="h_reporter"] a' ).attr( 'data-nicename' );
 					// Override the username with the nicename if it differs by more than just case (ie. spaces, etc)
 					if (
 						ticketReporter &&
@@ -1956,7 +1991,7 @@ let wpTrac,
 					if ( 1 !== keywords.length || keywords[ 0 ] !== '' ) {
 						keywords.forEach( function ( v ) {
 							const span = keywordSpan( v );
-							if ( v in coreKeywordList ) {
+							if ( Object.prototype.hasOwnProperty.call( coreKeywordList, v ) ) {
 								span.title = coreKeywordList[ v ];
 							}
 							elements.bin.append( span );
@@ -2002,7 +2037,7 @@ let wpTrac,
 					keywords.push( keyword );
 
 					// Update the dropdown. Core keywords also get a title attribute with their description.
-					if ( keyword in coreKeywordList ) {
+					if ( Object.prototype.hasOwnProperty.call( coreKeywordList, keyword ) ) {
 						elements.add
 							.find( 'option[value=' + keyword + ']' )
 							.prop( 'disabled', true )
@@ -2041,7 +2076,7 @@ let wpTrac,
 					keywords = keywords.filter( ( v ) => v !== keyword );
 
 					// Update the core keyword dropdown.
-					if ( keyword in coreKeywordList ) {
+					if ( Object.prototype.hasOwnProperty.call( coreKeywordList, keyword ) ) {
 						elements.add
 							.find( 'option[value=' + keyword + ']' )
 							.prop( 'disabled', false )
@@ -2257,7 +2292,10 @@ let wpTrac,
 					xhrFields: { withCredentials: true },
 				} ).done( function ( data ) {
 					if ( data.success ) {
-						render( data.data[ 'notifications-box' ] );
+						// A response from before the box was sent as data doesn't carry it.
+						if ( data.data.notifications ) {
+							render( data.data.notifications );
+						}
 						if ( data.data.maintainers ) {
 							maintainerLabels( data.data.maintainers );
 							//	wpTrac.autocomplete.addNonTicketParticipant( data.data.maintainers ); doesn't work yet, because ticketInit() runs before autocomplete.init()
@@ -2284,9 +2322,113 @@ let wpTrac,
 				wpTrac.showContributorLabels( labels );
 			}
 
-			function render( data ) {
-				$( '#propertyform' ).before( data );
-				notifications = $( '#notifications' );
+			/**
+			 * Builds an avatar image from the attributes the endpoint returned for it.
+			 *
+			 * @param {?Object} attributes Attribute names and values, or null when there is no avatar.
+			 * @return {?Object} The image, as a jQuery object.
+			 */
+			function avatar( attributes ) {
+				if ( ! attributes ) {
+					return null;
+				}
+
+				const img = $( '<img>' );
+				// The attributes the endpoint sends, with the sources last so the loading hints apply to them.
+				[ 'alt', 'class', 'height', 'width', 'loading', 'fetchpriority', 'decoding', 'srcset', 'src' ].forEach(
+					function ( name ) {
+						if ( Object.prototype.hasOwnProperty.call( attributes, name ) ) {
+							img.attr( name, attributes[ name ] );
+						}
+					}
+				);
+				return img;
+			}
+
+			/**
+			 * Builds an account's profile link for the list of people watching the ticket.
+			 *
+			 * @param {Object} user  The account's login, profile URL and avatar.
+			 * @param {string} title The link's tooltip.
+			 * @return {Object} The link, as a jQuery object.
+			 */
+			function starLink( user, title ) {
+				return $( '<a>' )
+					.attr( { title, href: user.url } )
+					.append( avatar( user.avatar ), ' ', $( '<span class="username">' ).text( user.login ) );
+			}
+
+			/**
+			 * Builds the note about a ticket's new reporter.
+			 *
+			 * @param {Object} note The note's avatar, text and previous tickets.
+			 * @return {Object} The note, as a jQuery object.
+			 */
+			function ticketNote( note ) {
+				const text = $( '<span class="note"><strong></strong><br></span>' );
+				text.find( 'strong' ).text( note.heading );
+				text.append( document.createTextNode( note.text ) );
+
+				note.tickets.forEach( function ( ticket ) {
+					text.append(
+						' ',
+						$( '<a>' )
+							.attr( { href: ticket.url, class: `${ ticket.status } ticket`, title: ticket.title } )
+							.text( `#${ ticket.id }` )
+					);
+				} );
+				if ( note.tickets.length ) {
+					text.append( '.' );
+				}
+
+				return $( '<p class="ticket-note note-new-reporter">' ).append(
+					avatar( note.avatar ),
+					text,
+					'<span class="dashicons dashicons-welcome-learn-more"></span>'
+				);
+			}
+
+			/**
+			 * Builds the notifications box from the data the endpoint returned and adds it to the page.
+			 *
+			 * @param {Object} box The box's state, the people watching the ticket and the note about its reporter.
+			 */
+			function render( box ) {
+				// The empty paragraph keeps the space the earlier markup left below the list.
+				notifications = $(
+					'<div id="notifications"><fieldset><legend>Notifications</legend>' +
+						'<p class="star-this-ticket">' +
+						'<a href="#" class="button button-large watching-ticket"><span class="dashicons dashicons-star-filled"></span> Watching ticket</a> ' +
+						'<a href="#" class="button button-large watch-this-ticket"><span class="dashicons dashicons-star-empty"></span> Watch this ticket</a> ' +
+						'<span class="num-stars"><span class="count"></span> <span class="count-1">star</span> <span class="count-many">stars</span></span> ' +
+						'</p>' +
+						'<div class="star-list"></div>' +
+						'<p></p>' +
+						'<p class="receiving-notifications">You are receiving notifications.</p>' +
+						'<p class="not-receiving-notifications">You do not receive notifications because you have blocked this ticket. <a href="#" class="button button-small unblock-notifications">Unblock</a></p>' +
+						'<span class="preferences"><span class="grid-toggle"><a href="#" class="grid dashicons dashicons-screenoptions"></a> <a href="#" class="names dashicons dashicons-exerpt-view dashicons-excerpt-view"></a></span> <a>Preferences</a></span>' +
+						'</fieldset></div>'
+				);
+				notifications.attr( 'class', box.class );
+				notifications.find( '.count' ).text( box.stars );
+				notifications.find( '.preferences > a' ).attr( 'href', box.preferences );
+
+				const starList = notifications.find( '.star-list' );
+				box.followers.forEach( function ( follower ) {
+					starList.append( starLink( follower, follower.login ), ' ' );
+				} );
+				starList.append( starLink( box.you, 'you' ).addClass( 'star-you' ) );
+
+				if ( box.reason ) {
+					$( '<p class="receiving-notifications-because">' )
+						.append(
+							document.createTextNode( `You are receiving notifications because ${ box.reason }. ` ),
+							'<a href="#" class="button button-small block-notifications">Block notifications</a>'
+						)
+						.insertAfter( notifications.find( '.receiving-notifications' ) );
+				}
+
+				$( '#propertyform' ).before( notifications, box.note && ticketNote( box.note ) );
 				notifications
 					.on( 'click', '.watch-this-ticket', subscribe )
 					.on( 'click', '.watching-ticket', unsubscribe )
@@ -2833,7 +2975,8 @@ let wpTrac,
 						e.preventDefault();
 						const component = $( this ).text();
 
-						$( `#field-component option[value="${ component }"]` )
+						$( '#field-component option' )
+							.filter( ( index, option ) => option.value === component )
 							.prop( 'selected', 'selected' )
 							.trigger( 'change' );
 					} );
@@ -2854,7 +2997,9 @@ let wpTrac,
 					const ulList = $( '<ul/>' );
 
 					matchingComponents.forEach( ( component ) => {
-						ulList.append( $( `<li><a href="#" class="component">${ component }</a></li>` ) );
+						ulList.append(
+							$( '<li/>' ).append( $( '<a href="#" class="component"/>' ).text( component ) )
+						);
 					} );
 					template.append( ulList );
 				}
