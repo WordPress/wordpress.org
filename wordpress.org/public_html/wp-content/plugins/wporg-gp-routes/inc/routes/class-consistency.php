@@ -182,6 +182,7 @@ class Consistency extends GP_Route {
 
 		// Check every row before writing, so a translation changed after the search stops the whole update.
 		$planned_updates = array();
+		$gp_locale       = GP_Locales::by_slug( $consistency_data['locale'] );
 		foreach ( $consistency_data['results'] as $result ) {
 			if ( ! isset( $replacements[ $result->translation ] ) ) {
 				continue;
@@ -204,6 +205,8 @@ class Consistency extends GP_Route {
 					$this->tmpl( 'consistency', $this->prepare_consistency_data( $request, array( 'error_message' => array( 'The translations have changed since the page was loaded. Please, review them again before updating.' ) ) ) );
 					return;
 				}
+
+				$exception = $this->get_validation_exception( (int) $current_translation->original_id, $source_translation, $gp_locale );
 			}
 
 			$planned_updates[] = compact( 'result', 'new_translation_text', 'exception', 'current_translation', 'source_translation' );
@@ -634,6 +637,40 @@ class Consistency extends GP_Route {
 		// The plural forms are copied too, so they only fit originals with the same plural.
 		if ( ! $source_result ) {
 			return 'A translation cannot be updated because no translation with the selected text belongs to an original with the same plural form.';
+		}
+
+		return '';
+	}
+
+	/**
+	 * Gets the reason why a replacement doesn't pass the GlotPress validation for an original, if any.
+	 *
+	 * The replacement comes from another original. With a case-insensitive search, that original
+	 * can differ in case, for example in placeholders or HTML tags, so the replacement is checked
+	 * against the original it's copied to.
+	 *
+	 * @param int             $original_id        ID of the original the replacement is copied to.
+	 * @param \GP_Translation $source_translation The translation used as replacement.
+	 * @param \GP_Locale|null $gp_locale          Locale of the translation set.
+	 * @return string The reason, or an empty string when the replacement passes the validation.
+	 */
+	private function get_validation_exception( int $original_id, $source_translation, $gp_locale ): string {
+		$original = GP::$original->get( $original_id );
+		if ( ! $original || ! $gp_locale ) {
+			return 'The replacement could not be checked against the original of this translation.';
+		}
+
+		$translations = array();
+		foreach ( range( 0, GP::$translation->get_static( 'number_of_plural_translations' ) - 1 ) as $index ) {
+			$translations[ $index ] = $source_translation->{"translation_$index"};
+		}
+
+		if ( isset( GP::$translation_errors ) && GP::$translation_errors->check( $original, $translations, $gp_locale ) ) {
+			return 'The replacement has errors for the original of this translation.';
+		}
+
+		if ( GP::$translation_warnings->check( $original->singular, $original->plural, $translations, $gp_locale ) ) {
+			return 'The replacement has warnings for the original of this translation.';
 		}
 
 		return '';
