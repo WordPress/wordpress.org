@@ -11,6 +11,7 @@ use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Photo_Directory\Activity;
 use WordPressdotorg\Photo_Directory\Registrations;
+use WordPressdotorg\Photo_Directory\Tests\Helpers;
 
 /**
  * Tests for the `Activity` class.
@@ -40,6 +41,23 @@ class Activity_Test extends TestCase {
 	 * @var WP_Post
 	 */
 	private WP_Post $photo;
+
+	/**
+	 * Activity submissions seen during a test.
+	 *
+	 * Each item is the function name and the argument array passed to it.
+	 * Profile HTTP requests are recorded here too, when the real Profiles API is loaded.
+	 *
+	 * @var array<int, array{0: string, 1: array}>
+	 */
+	public static array $activity_log = array();
+
+	/**
+	 * Whether this test registered the status-transition hook.
+	 *
+	 * @var bool
+	 */
+	private bool $remove_activity_hook = false;
 
 	/**
 	 * Creates a contributor, a moderator and a photo awaiting moderation.
@@ -72,6 +90,13 @@ class Activity_Test extends TestCase {
 	 */
 	protected function tearDown(): void {
 		require_once ABSPATH . 'wp-admin/includes/user.php';
+
+		remove_filter( 'pre_http_request', array( $this, 'capture_profiles_request' ) );
+		if ( $this->remove_activity_hook ) {
+			remove_action( 'transition_post_status', array( Activity::class, 'status_transitions' ) );
+		}
+		self::$activity_log = array();
+		wp_set_current_user( 0 );
 
 		wp_delete_post( $this->photo->ID, true );
 		wp_delete_user( $this->author_id );
@@ -201,5 +226,114 @@ class Activity_Test extends TestCase {
 			'Published photo <a href="' . esc_url( $permalink ) . '">6766ab68f5</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
 			$args['message']
 		);
+	}
+
+	/**
+	 * Publishing without a required taxonomy is reverted, and that attempt records no profile activity.
+	 *
+	 * @return void
+	 */
+	public function test_reverted_publish_records_no_activity(): void {
+		$this->track_activity();
+		wp_set_current_user( $this->moderator_id );
+
+		wp_update_post(
+			array(
+				'ID'          => $this->photo->ID,
+				'post_status' => 'publish',
+			)
+		);
+
+		$this->assertSame( 'pending', get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+	}
+
+	/**
+	 * A publish that remains published records one review and one published-photo entry.
+	 *
+	 * @return void
+	 */
+	public function test_saved_publish_records_activity(): void {
+		foreach ( Helpers::get_default_terms() as $taxonomy => $slugs ) {
+			$term_ids = wp_set_object_terms( $this->photo->ID, $slugs, $taxonomy );
+			$this->assertIsArray( $term_ids, $taxonomy );
+			$this->assertNotEmpty( $term_ids, $taxonomy );
+		}
+
+		$this->track_activity();
+		wp_set_current_user( $this->moderator_id );
+
+		$result = wp_update_post(
+			array(
+				'ID'          => $this->photo->ID,
+				'post_status' => 'publish',
+			),
+			true
+		);
+
+		$this->assertSame( $this->photo->ID, $result );
+		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
+		$this->assertSame(
+			array( 'photos_photo_reviewed', 'photos_photo_published' ),
+			array_map(
+				static function ( array $entry ): string {
+					return $entry[1]['type'] ?? '';
+				},
+				self::$activity_log
+			)
+		);
+		$published_for = self::$activity_log[1][1]['user'] ?? self::$activity_log[1][1]['user_id'];
+
+		$this->assertSame( $this->moderator_id, self::$activity_log[0][1]['user_id'] );
+		$this->assertSame( $this->author_id, $published_for );
+	}
+
+	/**
+	 * Records a Profiles request made while activity is under test.
+	 *
+	 * @param mixed  $preempt Response to return, or false to perform the request.
+	 * @param array  $args    Request arguments.
+	 * @param string $url     Request URL.
+	 * @return mixed Unchanged preempt value.
+	 */
+	public function capture_profiles_request( $preempt, $args, $url ) {
+		$body = is_array( $args ) ? ( $args['body'] ?? array() ) : array();
+		if ( is_string( $url ) && str_contains( $url, 'profiles.wordpress.org' ) && is_array( $body ) ) {
+			self::record_activity( 'http', $body );
+		}
+
+		return $preempt;
+	}
+
+	/**
+	 * Remembers one activity submission.
+	 *
+	 * @param string $called Function that submitted it.
+	 * @param array  $args   Arguments that describe the activity.
+	 * @return void
+	 */
+	public static function record_activity( string $called, array $args ): void {
+		self::$activity_log[] = array( $called, $args );
+	}
+
+	/**
+	 * Watches profile activity and registers the status hook when the test suite has no Profiles API.
+	 *
+	 * @return void
+	 */
+	private function track_activity(): void {
+		self::$activity_log = array();
+
+		if ( ! function_exists( 'WordPressdotorg\\Profiles\\add_activity' ) ) {
+			require_once __DIR__ . '/includes/profiles-activity-stub.php';
+		}
+
+		if ( false === has_action( 'transition_post_status', array( Activity::class, 'status_transitions' ) ) ) {
+			Activity::init();
+			$this->remove_activity_hook = true;
+		}
+
+		$this->assertNotFalse( has_action( 'transition_post_status', array( Activity::class, 'status_transitions' ) ) );
+		add_filter( 'pre_http_request', array( $this, 'capture_profiles_request' ), 10, 3 );
 	}
 }

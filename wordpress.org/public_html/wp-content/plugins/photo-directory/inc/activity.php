@@ -33,11 +33,21 @@ class Activity {
 	/**
 	 * Sends profile activity when a photo is moderated.
 	 *
+	 * The saved status is loaded again because an earlier callback on this hook
+	 * can revert publication when a required taxonomy has no terms. The object
+	 * passed to the hook still carries the status from before that revert.
+	 *
 	 * @param string  $new_status New post status.
 	 * @param string  $old_status Old post status.
 	 * @param WP_Post $post       Post object.
 	 */
 	public static function status_transitions( $new_status, $old_status, $post ) {
+		$post = get_post( $post->ID );
+
+		if ( ! $post || $new_status !== $post->post_status ) {
+			return;
+		}
+
 		$reviewer_id = self::get_reviewer_id( $new_status, $old_status, $post, get_current_user_id() );
 
 		// The review is a daily digest, which the `photos` source of the Profiles handler keeps.
