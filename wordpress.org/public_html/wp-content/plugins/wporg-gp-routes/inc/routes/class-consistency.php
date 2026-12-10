@@ -180,10 +180,8 @@ class Consistency extends GP_Route {
 			}
 		}
 
-		$current_user              = wp_get_current_user();
-		$updated_translation_count = 0;
-		$modified_elements         = array();
-
+		// Check every row before writing, so a translation changed after the search stops the whole update.
+		$planned_updates = array();
 		foreach ( $consistency_data['results'] as $result ) {
 			if ( ! isset( $replacements[ $result->translation ] ) ) {
 				continue;
@@ -192,16 +190,33 @@ class Consistency extends GP_Route {
 			$new_translation_text = $replacements[ $result->translation ];
 			$source_result        = $source_results[ $new_translation_text ][ (string) $result->original_plural ] ?? null;
 			$exception            = $this->get_bulk_update_exception( $result, $source_result );
-			$new_id               = (int) $result->translation_id;
+			$current_translation  = null;
+			$source_translation   = null;
 
 			if ( ! $exception ) {
 				$current_translation = GP::$translation->get( $result->translation_id );
 				$source_translation  = GP::$translation->get( $source_result->translation_id );
 
-				if ( ! $current_translation || 'current' !== $current_translation->status || ! $source_translation ) {
-					$exception = 'The translation has changed since the search was made.';
+				if ( ! $current_translation || 'current' !== $current_translation->status || ! $source_translation || 'current' !== $source_translation->status ) {
+					$this->tmpl( 'consistency', $this->prepare_consistency_data( $request, array( 'error_message' => array( 'The translations have changed since the page was loaded. Please, review them again before updating.' ) ) ) );
+					return;
 				}
 			}
+
+			$planned_updates[] = compact( 'result', 'new_translation_text', 'exception', 'current_translation', 'source_translation' );
+		}
+
+		$current_user              = wp_get_current_user();
+		$updated_translation_count = 0;
+		$modified_elements         = array();
+
+		foreach ( $planned_updates as $planned_update ) {
+			$result               = $planned_update['result'];
+			$new_translation_text = $planned_update['new_translation_text'];
+			$exception            = $planned_update['exception'];
+			$current_translation  = $planned_update['current_translation'];
+			$source_translation   = $planned_update['source_translation'];
+			$new_id               = (int) $result->translation_id;
 
 			if ( ! $exception ) {
 				$new_translation = GP::$translation->create(
