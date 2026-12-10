@@ -224,6 +224,14 @@ class Consistency extends GP_Route {
 			$source_translation   = $planned_update['source_translation'];
 			$new_id               = (int) $result->translation_id;
 
+			// Check again right before writing, so a translation approved by someone else meanwhile isn't moved to "old".
+			if ( ! $exception ) {
+				$latest_translation = GP::$translation->get( $current_translation->id );
+				if ( ! $latest_translation || 'current' !== $latest_translation->status ) {
+					$exception = 'The translation has changed since the search was made.';
+				}
+			}
+
 			if ( ! $exception ) {
 				$new_translation = GP::$translation->create(
 					array(
