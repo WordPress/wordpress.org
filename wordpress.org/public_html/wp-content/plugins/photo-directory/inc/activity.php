@@ -185,14 +185,14 @@ class Activity {
 		if ( $excerpt ) {
 			// The excerpt is already HTML; `esc_html()` leaves its entities as they are.
 			$message = sprintf(
-				'Published photo <a href="%1$s">&#8220;%2$s&#8221;</a> on <a href="%3$s">wordpress.org/photos/</a>.',
+				'Published photo <a href="%1$s">&#8220;%2$s&#8221;</a> in the <a href="%3$s">WordPress Photo Directory</a>.',
 				esc_url( $permalink ),
 				esc_html( $excerpt ),
 				'https://wordpress.org/photos/'
 			);
 		} else {
 			$message = sprintf(
-				'Published <a href="%1$s">a photo</a> on <a href="%2$s">wordpress.org/photos/</a>.',
+				'Published <a href="%1$s">a photo</a> in the <a href="%2$s">WordPress Photo Directory</a>.',
 				esc_url( $permalink ),
 				'https://wordpress.org/photos/'
 			);

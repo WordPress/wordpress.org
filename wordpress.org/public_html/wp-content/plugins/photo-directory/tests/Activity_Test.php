@@ -366,7 +366,7 @@ class Activity_Test extends TestCase {
 		$this->assertSame( $photo->ID, $args['item_id'] );
 		$this->assertSame( $permalink, $args['primary_link'] );
 		$this->assertSame(
-			'Published photo <a href="' . esc_url( $permalink ) . '">&#8220;A red &amp; white bird sitting on a&hellip;&#8221;</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
+			'Published photo <a href="' . esc_url( $permalink ) . '">&#8220;A red &amp; white bird sitting on a&hellip;&#8221;</a> in the <a href="https://wordpress.org/photos/">WordPress Photo Directory</a>.',
 			$args['message']
 		);
 	}
@@ -382,7 +382,7 @@ class Activity_Test extends TestCase {
 		$args      = Activity::get_published_args( $photo );
 
 		$this->assertSame(
-			'Published <a href="' . esc_url( $permalink ) . '">a photo</a> on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.',
+			'Published <a href="' . esc_url( $permalink ) . '">a photo</a> in the <a href="https://wordpress.org/photos/">WordPress Photo Directory</a>.',
 			$args['message']
 		);
 	}
