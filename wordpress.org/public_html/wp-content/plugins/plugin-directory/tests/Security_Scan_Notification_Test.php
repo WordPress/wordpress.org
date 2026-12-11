@@ -415,10 +415,10 @@ class Security_Scan_Notification_Test extends TestCase {
 				return strpos( $message, $needle );
 			},
 			array(
-				'Blocking this release (1)',
+				'Blocking this release',
 				'Blocking finding',
 				'How to get this release unblocked',
-				'For your information, not blocking (1)',
+				'For your information',
 				'Informative finding',
 			)
 		);

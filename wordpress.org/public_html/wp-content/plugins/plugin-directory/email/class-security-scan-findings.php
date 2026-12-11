@@ -96,21 +96,20 @@ class Security_Scan_Findings extends Markdown_Base {
 			'https://developer.wordpress.org/plugins/wordpress-org/automated-security-review/'
 		);
 
-		/* translators: %s: Number of findings. */
-		$parts[] = '### ' . sprintf( __( 'Blocking this release (%s)', 'wporg-plugins' ), number_format_i18n( count( $blocking ) ) );
+		$parts[] = '### ' . __( 'Blocking this release', 'wporg-plugins' );
 		$parts[] = $this->findings_text( $blocking, (string) $record['release_ref'] );
 
 		$parts[] = '### ' . __( 'How to get this release unblocked', 'wporg-plugins' );
 		$parts[] = '- ' . _n(
-			'**Fix the issue above and release a new version.** The new version is reviewed automatically and offered as an update once no blocking issues remain.',
-			'**Fix the issues above and release a new version.** The new version is reviewed automatically and offered as an update once no blocking issues remain.',
+			'**Please fix the issue above and release a new version.** The new version is reviewed automatically and offered as an update once no blocking issues remain.',
+			'**Please fix the issues above and release a new version.** The new version is reviewed automatically and offered as an update once no blocking issues remain.',
 			count( $blocking ),
 			'wporg-plugins'
 		) . "\n- " . sprintf(
 			/* translators: %s: Plugin version. */
 			_n(
-				'**If you believe the finding is wrong,** reply to this email and explain why. A reviewer can then release version %s as it is.',
-				'**If you believe a finding is wrong,** reply to this email and explain why. A reviewer can then release version %s as it is.',
+				'**If you think this was flagged by mistake,** reply to this email and let us know why. We’ll take another look and can release version %s as it is.',
+				'**If you think any of these were flagged by mistake,** reply to this email and let us know why. We’ll take another look and can release version %s as it is.',
 				count( $blocking ),
 				'wporg-plugins'
 			),
@@ -119,8 +118,7 @@ class Security_Scan_Findings extends Markdown_Base {
 
 		if ( $informative ) {
 			$parts[] = '---';
-			/* translators: %s: Number of findings. */
-			$parts[] = '### ' . sprintf( __( 'For your information, not blocking (%s)', 'wporg-plugins' ), number_format_i18n( count( $informative ) ) );
+			$parts[] = '### ' . __( 'For your information', 'wporg-plugins' );
 			$parts[] = __( 'These findings do not affect this release. Please review them and address them in a future version.', 'wporg-plugins' );
 			$parts[] = $this->findings_text( $informative, (string) $record['release_ref'] );
 		}
