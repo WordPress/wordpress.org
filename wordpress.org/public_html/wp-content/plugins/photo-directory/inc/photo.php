@@ -1289,32 +1289,6 @@ $exif = self::exif_read_data_as_data_stream( $file );
 
 		return false;
 	}
-
-	/**
-	 * Returns the start of a photo's description, for use where a title is shown.
-	 *
-	 * A photo's post title is a generated hash, so its description is a more
-	 * meaningful label.
-	 *
-	 * The description is stored as the HTML that displays it, so the excerpt is
-	 * HTML too: entities such as `&amp;` are left encoded, and a shortened
-	 * excerpt ends with `&hellip;`.
-	 *
-	 * @param int|WP_Post|null $post      Optional. The photo post. Default null,
-	 *                                    indicating the current post.
-	 * @param int              $num_words Optional. Maximum number of words. Default 8.
-	 * @return string The excerpt, or an empty string if the photo has no description.
-	 */
-	public static function get_description_excerpt( $post = null, $num_words = 8 ) {
-		$post = get_post( $post );
-
-		if ( ! $post ) {
-			return '';
-		}
-
-		return wp_trim_words( $post->post_content, $num_words );
-	}
-
 }
 
 add_action( 'plugins_loaded', [ __NAMESPACE__ . '\Photo', 'init' ] );
