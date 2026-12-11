@@ -298,7 +298,29 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
-	 * A photo already marked as having had its activity sent, like by an overlapping save, records nothing more.
+	 * While an overlapping save holds the claim lock, an approval neither sends activity nor marks it as sent.
+	 *
+	 * @return void
+	 */
+	public function test_held_claim_lock_records_no_activity(): void {
+		$lock_key = Activity::get_claim_lock_key( $this->photo );
+		$this->assertTrue( wp_cache_add( $lock_key, time(), Activity::CLAIM_LOCK_GROUP, MINUTE_IN_SECONDS ) );
+		$this->assign_terms();
+		wp_set_current_user( $this->moderator_id );
+
+		try {
+			$this->set_status( 'publish' );
+		} finally {
+			wp_cache_delete( $lock_key, Activity::CLAIM_LOCK_GROUP );
+		}
+
+		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
+		$this->assertSame( array(), self::$activity_log );
+		$this->assertFalse( Activity::has_recorded_activity( $this->photo ) );
+	}
+
+	/**
+	 * A photo already marked as having had its activity sent, like by an earlier approval, records nothing more.
 	 *
 	 * @return void
 	 */

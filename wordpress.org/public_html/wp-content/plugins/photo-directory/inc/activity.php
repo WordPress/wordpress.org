@@ -39,6 +39,13 @@ class Activity {
 	const META_KEY_RECORDED = 'photo_profile_activity_recorded';
 
 	/**
+	 * Object cache group of the lock taken while claiming a photo's moderation activity.
+	 *
+	 * @var string
+	 */
+	const CLAIM_LOCK_GROUP = 'wporg-photos';
+
+	/**
 	 * Initializes component.
 	 */
 	public static function init() {
@@ -95,17 +102,39 @@ class Activity {
 	}
 
 	/**
+	 * Returns the object cache key of the lock taken while claiming a photo's moderation activity.
+	 *
+	 * The key is in the `CLAIM_LOCK_GROUP` cache group.
+	 *
+	 * @param WP_Post $post Post object.
+	 * @return string
+	 */
+	public static function get_claim_lock_key( $post ) {
+		return 'activity-claim-' . $post->ID;
+	}
+
+	/**
 	 * Claims the sending of a photo's moderation activity.
 	 *
 	 * The marker is set whether or not a moderator is credited with the review
 	 * (e.g. one's own photo, or no current user), since the photo has still
-	 * been moderated. It's added before any activity is sent, so that only one
-	 * of two overlapping saves of the photo sends it.
+	 * been moderated. It's added before any activity is sent.
+	 *
+	 * Adding unique post meta checks for the key and then inserts it, so two
+	 * overlapping saves of the photo could both add it. Adding to the object
+	 * cache is atomic, so a lock taken there first lets only one of them claim
+	 * the activity. The lock isn't released: it expires, and by then the marker
+	 * prevents any later claim anyway. Leaving it also means an overlapping save
+	 * never relies on seeing the marker just written by the other.
 	 *
 	 * @param WP_Post $post Post object.
 	 * @return bool True if this request should send the activity, false if it has already been sent.
 	 */
 	protected static function claim_activity( $post ) {
+		if ( ! wp_cache_add( self::get_claim_lock_key( $post ), time(), self::CLAIM_LOCK_GROUP, MINUTE_IN_SECONDS ) ) {
+			return false;
+		}
+
 		return (bool) add_post_meta( $post->ID, self::META_KEY_RECORDED, time(), true );
 	}
 
