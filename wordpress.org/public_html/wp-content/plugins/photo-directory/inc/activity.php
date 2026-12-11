@@ -8,14 +8,16 @@
 namespace WordPressdotorg\Photo_Directory;
 
 use WP_Post;
-use function WordPressdotorg\Profiles\{ add_activity, queue };
+use function WordPressdotorg\Profiles\queue;
 
 /**
  * Sends moderation activity to WordPress.org profiles.
  *
  * A photo is reviewed when a moderator approves (publishes) or rejects it.
  * The moderator gets a daily "Reviewed N photos" digest, and, when the
- * photo is approved, its contributor gets a "Published photo" entry.
+ * photo is approved, its contributor gets a daily "Published N photos"
+ * digest. Both digests are kept by the `photos` source of the Profiles
+ * activity handler.
  *
  * Moderation is detected through the plugin's own approval and rejection
  * actions rather than `transition_post_status`. Those fire on `post_updated`,
@@ -25,7 +27,7 @@ use function WordPressdotorg\Profiles\{ add_activity, queue };
  *
  * Activity is sent only the first time a photo is moderated. A photo that is
  * unpublished and published again isn't reviewed again, and its contributor
- * already has an entry for it.
+ * has already been credited with it.
  */
 class Activity {
 
@@ -40,7 +42,7 @@ class Activity {
 	 * Initializes component.
 	 */
 	public static function init() {
-		if ( ! function_exists( 'WordPressdotorg\Profiles\add_activity' ) ) {
+		if ( ! function_exists( 'WordPressdotorg\Profiles\queue' ) ) {
 			return;
 		}
 
@@ -51,8 +53,8 @@ class Activity {
 	/**
 	 * Sends profile activity when a photo is approved.
 	 *
-	 * Credits the moderator with a review, and adds a published-photo entry to
-	 * the contributor's profile.
+	 * Credits the moderator with a review, and the contributor with a published
+	 * photo.
 	 *
 	 * @param WP_Post $post Post object.
 	 */
@@ -64,7 +66,7 @@ class Activity {
 		self::record_review( $post );
 
 		if ( (int) $post->post_author > 0 ) {
-			add_activity( 'photos', 'photos_photo_published', (int) $post->post_author, self::get_published_args( $post ) );
+			queue( self::get_published_request( $post ) );
 		}
 	}
 
@@ -128,8 +130,6 @@ class Activity {
 	/**
 	 * Credits the current user with reviewing a photo, in their daily digest.
 	 *
-	 * The digest is kept by the `photos` source of the Profiles handler.
-	 *
 	 * @param WP_Post $post Post object.
 	 */
 	protected static function record_review( $post ) {
@@ -139,15 +139,7 @@ class Activity {
 			return;
 		}
 
-		queue(
-			[
-				'action'    => 'wporg_handle_activity',
-				'source'    => 'photos',
-				'component' => 'photos',
-				'type'      => 'photos_photo_reviewed',
-				'user_id'   => $reviewer_id,
-			]
-		);
+		queue( self::get_request( 'photos_photo_reviewed', $reviewer_id ) );
 	}
 
 	/**
@@ -170,39 +162,42 @@ class Activity {
 	}
 
 	/**
-	 * Returns the activity args for a published photo, for the contributor's profile.
+	 * Returns the Profiles request crediting a contributor with a published photo, in their daily digest.
 	 *
-	 * The photo is named by the start of its description, since its title is a
-	 * generated hash. The theme names it the same way, but only on the front end.
+	 * The digest links to the contributor's archive of photos.
 	 *
 	 * @param WP_Post $post Post object.
-	 * @return array The args for `add_activity()`.
+	 * @return array The request for `queue()`.
 	 */
-	public static function get_published_args( $post ) {
-		$permalink = get_permalink( $post );
-		$excerpt   = Photo::get_description_excerpt( $post );
+	public static function get_published_request( $post ) {
+		$author_id = (int) $post->post_author;
 
-		if ( $excerpt ) {
-			// The excerpt is already HTML; `esc_html()` leaves its entities as they are.
-			$message = sprintf(
-				'Published photo <a href="%1$s">&#8220;%2$s&#8221;</a> in the <a href="%3$s">WordPress Photo Directory</a>.',
-				esc_url( $permalink ),
-				esc_html( $excerpt ),
-				'https://wordpress.org/photos/'
-			);
-		} else {
-			$message = sprintf(
-				'Published <a href="%1$s">a photo</a> in the <a href="%2$s">WordPress Photo Directory</a>.',
-				esc_url( $permalink ),
-				'https://wordpress.org/photos/'
-			);
-		}
+		return self::get_request(
+			'photos_photo_published',
+			$author_id,
+			[ 'primary_link' => get_author_posts_url( $author_id ) ]
+		);
+	}
 
-		return [
-			'item_id'      => $post->ID,
-			'primary_link' => $permalink,
-			'message'      => $message,
-		];
+	/**
+	 * Returns a Profiles request for activity kept by the `photos` source of the handler.
+	 *
+	 * @param string $type    Activity type.
+	 * @param int    $user_id ID of the user the activity is for.
+	 * @param array  $args    Optional. Other activity fields. Default empty array.
+	 * @return array The request for `queue()`.
+	 */
+	protected static function get_request( $type, $user_id, $args = [] ) {
+		return array_merge(
+			$args,
+			[
+				'action'    => 'wporg_handle_activity',
+				'source'    => 'photos',
+				'component' => 'photos',
+				'type'      => $type,
+				'user_id'   => $user_id,
+			]
+		);
 	}
 }
 

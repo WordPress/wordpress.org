@@ -124,7 +124,7 @@ class Activity_Test extends TestCase {
 		$this->assertSame( 'publish', get_post_status( $this->photo->ID ) );
 		$this->assertSame( array( 'photos_photo_reviewed', 'photos_photo_published' ), $this->logged_types() );
 		$this->assertSame( $this->moderator_id, self::$activity_log[0][1]['user_id'] );
-		$this->assertSame( $this->author_id, $this->logged_user( 1 ) );
+		$this->assertSame( $this->author_id, self::$activity_log[1][1]['user_id'] );
 	}
 
 	/**
@@ -343,48 +343,33 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
-	 * The published photo entry links to the published photo, named by the start of its description.
-	 *
-	 * The description's ampersand is stored encoded, and stays encoded once, not twice.
+	 * The contributor is credited with the published photo in the `photos` digest, linked to their photo archive.
 	 *
 	 * @return void
 	 */
-	public function test_published_args(): void {
-		$result = wp_update_post(
-			array(
-				'ID'           => $this->photo->ID,
-				'post_content' => 'A red & white bird sitting on a snowy branch in the early morning light.',
-			),
-			true
-		);
-		$this->assertSame( $this->photo->ID, $result );
+	public function test_published_request(): void {
+		$request = Activity::get_published_request( $this->publish_photo() );
 
-		$photo     = $this->publish_photo();
-		$permalink = get_permalink( $photo );
-		$args      = Activity::get_published_args( $photo );
-
-		$this->assertSame( $photo->ID, $args['item_id'] );
-		$this->assertSame( $permalink, $args['primary_link'] );
-		$this->assertSame(
-			'Published photo <a href="' . esc_url( $permalink ) . '">&#8220;A red &amp; white bird sitting on a&hellip;&#8221;</a> in the <a href="https://wordpress.org/photos/">WordPress Photo Directory</a>.',
-			$args['message']
-		);
+		$this->assertSame( 'wporg_handle_activity', $request['action'] );
+		$this->assertSame( 'photos', $request['source'] );
+		$this->assertSame( 'photos', $request['component'] );
+		$this->assertSame( 'photos_photo_published', $request['type'] );
+		$this->assertSame( $this->author_id, $request['user_id'] );
+		$this->assertSame( get_author_posts_url( $this->author_id ), $request['primary_link'] );
 	}
 
 	/**
-	 * A published photo without a description isn't named by its generated title.
+	 * Approval sends the published-photo request to the `photos` source, not as a separate entry.
 	 *
 	 * @return void
 	 */
-	public function test_published_args_without_description(): void {
-		$photo     = $this->publish_photo();
-		$permalink = get_permalink( $photo );
-		$args      = Activity::get_published_args( $photo );
+	public function test_approval_sends_published_photo_to_photos_source(): void {
+		wp_set_current_user( $this->moderator_id );
 
-		$this->assertSame(
-			'Published <a href="' . esc_url( $permalink ) . '">a photo</a> in the <a href="https://wordpress.org/photos/">WordPress Photo Directory</a>.',
-			$args['message']
-		);
+		$this->publish_photo();
+
+		$this->assertSame( 'photos', self::$activity_log[1][1]['source'] );
+		$this->assertSame( Activity::get_published_request( get_post( $this->photo->ID ) ), self::$activity_log[1][1] );
 	}
 
 	/**
@@ -495,16 +480,6 @@ class Activity_Test extends TestCase {
 	}
 
 	/**
-	 * Returns the user a logged activity submission is for.
-	 *
-	 * @param int $index Position in the log.
-	 * @return mixed
-	 */
-	private function logged_user( int $index ) {
-		return self::$activity_log[ $index ][1]['user'] ?? self::$activity_log[ $index ][1]['user_id'];
-	}
-
-	/**
 	 * Watches profile activity and registers the moderation hooks when the test suite has no Profiles API.
 	 *
 	 * @return void
@@ -512,7 +487,7 @@ class Activity_Test extends TestCase {
 	private function track_activity(): void {
 		self::$activity_log = array();
 
-		if ( ! function_exists( 'WordPressdotorg\\Profiles\\add_activity' ) ) {
+		if ( ! function_exists( 'WordPressdotorg\\Profiles\\queue' ) ) {
 			require_once __DIR__ . '/includes/profiles-activity-stub.php';
 		}
 
