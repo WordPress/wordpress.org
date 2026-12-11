@@ -115,6 +115,32 @@ final class PinnedNoteTest extends TestCase {
 	}
 
 	/**
+	 * Notes of the users that run automated actions are never pinned: the latest note of anyone else is.
+	 *
+	 * @return void
+	 */
+	public function test_skips_notes_of_automated_users(): void {
+		$agent        = $this->create_user();
+		$conversation = $this->conversation();
+
+		$this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Question', null, '2026-10-01 10:00:00' );
+
+		foreach ( PinnedNote::AUTOMATED_USERS as $i => $id ) {
+			$bot = User::find( $id ) ?? factory( User::class )->create( array( 'id' => $id ) );
+			$this->create_thread( $conversation, Thread::TYPE_NOTE, 'Automated note', $bot, '2026-10-01 11:0' . $i . ':00' );
+		}
+		$this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Follow-up', null, '2026-10-02 10:00:00' );
+
+		$this->assertNull( PinnedNote::find( $conversation ) );
+
+		$note = $this->create_thread( $conversation, Thread::TYPE_NOTE, 'Note', $agent, '2026-10-02 11:00:00' );
+		$this->create_thread( $conversation, Thread::TYPE_NOTE, 'Automated note', User::find( PinnedNote::AUTOMATED_USERS[0] ), '2026-10-02 12:00:00' );
+		$this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Another follow-up', null, '2026-10-03 10:00:00' );
+
+		$this->assertSame( $note->id, PinnedNote::find( $conversation )->id );
+	}
+
+	/**
 	 * Without notes, nothing is pinned.
 	 *
 	 * @return void

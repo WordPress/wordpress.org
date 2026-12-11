@@ -88,7 +88,7 @@ The browser remembers it, in `localStorage` (`wporgsite.sidebar`), so it's per b
 
 ## Pinned note
 
-Notes keep the context of a conversation, but core shows the newest threads first, so newer emails push them down, out of sight. An agent who checks **Pinned note: Keep the latest note at the top of conversations** in their profile, off by default, sees a copy of a conversation's latest note above its threads, once an email came after it. Only status changes or drafts after it leave it near enough to the top, and nothing is pinned.
+Notes keep the context of a conversation, but core shows the newest threads first, so newer emails push them down, out of sight. An agent who checks **Pinned note: Keep the latest note at the top of conversations** in their profile, off by default, sees a copy of a conversation's latest note above its threads, once an email came after it. Only status changes or drafts after it leave it near enough to the top, and nothing is pinned. Notes by the WordPress.org users that run automated actions (user IDs 1, 81 and 153 on production, `PinnedNote::AUTOMATED_USERS`) are never pinned: the latest note by anyone else is.
 
 - **The copy** shows the note as its thread does, with its author, when, links to its attachments, and **Go to the note**, which goes to it.
 - **The note itself** stays where it is, dimmed, labeled **Pinned to the top**, which goes back up to the copy. It's at full strength while the pointer or the keyboard is on it, or the copy's link went to it.
