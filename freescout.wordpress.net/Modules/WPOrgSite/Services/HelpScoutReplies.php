@@ -1,36 +1,37 @@
 <?php
 /**
- * Finds the imported conversation a reply to one of HelpScout's emails belongs in.
+ * Replies to HelpScout's emails.
  *
- * @package WordPressdotorg\FreeScout\WPOrgHelpScoutImport
+ * @package WordPressdotorg\FreeScout\WPOrgSite
  */
 
 declare( strict_types = 1 );
 
-namespace Modules\WPOrgHelpScoutImport\Services;
+namespace Modules\WPOrgSite\Services;
 
 use App\Conversation;
 use App\Email;
 use App\Mailbox;
 use App\Thread;
-use Modules\WPOrgHelpScoutImport\Entities\ImportedConversation;
-use Modules\WPOrgHelpScoutImport\Entities\ImportedThread;
 
 /**
- * HelpScout's API doesn't give the Message-IDs of the emails its agents sent, but HelpScout names the conversation and
- * thread in them, `reply-<mailbox>-<conversation>-<thread>-<time>-<random>@helpscout.net`, and replies quote them.
+ * Finds the conversation a reply to one of HelpScout's emails belongs in, from the HelpScout IDs in its Message-IDs.
+ *
+ * HelpScout doesn't give out the Message-IDs of the emails its agents sent, so the importer couldn't keep them. But
+ * HelpScout names the conversation in them, `reply-<mailbox>-<conversation>-<thread>-<time>-<random>@helpscout.net`,
+ * and replies quote them, so HelpScoutLinks' IDs find the conversation it was imported as.
  */
-final class Replies {
+final class HelpScoutReplies {
 
 	/**
-	 * One of HelpScout's Message-IDs: its conversation's ID, then its thread's.
+	 * One of HelpScout's Message-IDs, with its conversation's ID.
 	 *
 	 * @var string
 	 */
-	private const MESSAGE_ID = '/reply-\d+-(\d+)-(\d+)-[\w.-]*@helpscout\.net/i';
+	private const MESSAGE_ID = '/reply-\d+-(\d+)-\d+-[\w.-]*@helpscout\.net/i';
 
 	/**
-	 * The thread a sender's reply to one of HelpScout's emails follows, in the conversation it was imported as.
+	 * The latest email of the imported conversation a sender's reply to one of HelpScout's emails belongs in.
 	 *
 	 * Message-IDs aren't secret, so like core, only a participant of the conversation can reply into it.
 	 *
@@ -40,41 +41,29 @@ final class Replies {
 	 * @return Thread|null Null when it doesn't reply to an imported conversation in the mailbox.
 	 */
 	public static function prev_thread( Mailbox $mailbox, string $from, mixed ...$ids ): ?Thread {
-		preg_match_all( self::MESSAGE_ID, implode( ' ', self::strings( $ids ) ), $matches, PREG_SET_ORDER );
+		preg_match_all( self::MESSAGE_ID, implode( ' ', self::strings( $ids ) ), $matches );
 
-		foreach ( $matches as $match ) {
-			$thread = self::thread( (int) $match[1], (int) $match[2] );
+		foreach ( array_unique( $matches[1] ) as $helpscout_id ) {
+			$conversation_id = (int) \DB::table( HelpScoutLinks::TABLE )->where( 'helpscout_id', (int) $helpscout_id )->value( 'conversation_id' );
+			$conversation    = $conversation_id ? Conversation::find( $conversation_id ) : null;
 
-			if ( $thread && (int) $thread->conversation->mailbox_id === (int) $mailbox->id && self::participates( $thread->conversation, $from ) ) {
+			if ( ! $conversation || (int) $conversation->mailbox_id !== (int) $mailbox->id || ! self::participates( $conversation, $from ) ) {
+				continue;
+			}
+
+			// A conversation merged into another has no emails left, and the reply starts a conversation.
+			$thread = Thread::query()
+				->where( 'conversation_id', $conversation->id )
+				->whereIn( 'type', array( Thread::TYPE_MESSAGE, Thread::TYPE_CUSTOMER ) )
+				->orderByDesc( 'id' )
+				->first();
+
+			if ( $thread ) {
 				return $thread;
 			}
 		}
 
 		return null;
-	}
-
-	/**
-	 * The imported thread, or else the latest email of the imported conversation, which HelpScout's later ones aren't in.
-	 *
-	 * @param int $conversation_id HelpScout conversation ID.
-	 * @param int $thread_id       HelpScout thread ID.
-	 * @return Thread|null
-	 */
-	private static function thread( int $conversation_id, int $thread_id ): ?Thread {
-		// The thread finds its conversation even after a merge, which deletes the one imported.
-		$id     = ImportedThread::query()->where( 'helpscout_id', $thread_id )->value( 'thread_id' );
-		$thread = $id ? Thread::find( $id ) : null;
-		if ( $thread && $thread->conversation ) {
-			return $thread;
-		}
-
-		$id = ImportedConversation::query()->where( 'helpscout_id', $conversation_id )->value( 'conversation_id' );
-
-		return $id ? Thread::query()
-			->where( 'conversation_id', $id )
-			->whereIn( 'type', array( Thread::TYPE_MESSAGE, Thread::TYPE_CUSTOMER ) )
-			->orderByDesc( 'id' )
-			->first() : null;
 	}
 
 	/**

@@ -2,27 +2,33 @@
 /**
  * Tests filing replies to HelpScout's emails in the conversations they were imported as.
  *
- * @package WordPressdotorg\FreeScout\WPOrgHelpScoutImport
+ * @package WordPressdotorg\FreeScout\WPOrgSite
  */
 
 declare( strict_types = 1 );
 
-namespace Modules\WPOrgHelpScoutImport\Tests;
+namespace Modules\WPOrgSite\Tests;
 
-use App\Conversation;
 use App\Mailbox;
 use App\Thread;
-use Modules\WPOrgHelpScoutImport\Entities\ImportedConversation;
-use Modules\WPOrgHelpScoutImport\Providers\WPOrgHelpScoutImportServiceProvider;
-use Modules\WPOrgHelpScoutImport\Services\Replies;
+use Modules\WPOrgSite\Providers\WPOrgSiteServiceProvider;
+use Modules\WPOrgSite\Services\HelpScoutLinks;
+use Modules\WPOrgSite\Services\HelpScoutReplies;
 use Webklex\PHPIMAP\ClientManager;
 use Webklex\PHPIMAP\Message;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
 /**
- * Tests for Replies.
+ * Covers HelpScoutReplies, and its hook into fetching email.
  */
-final class RepliesTest extends TestCase {
+final class HelpScoutRepliesTest extends TestCase {
+
+	/**
+	 * A HelpScout email sent after the import, in HelpScout's conversation 3523254804.
+	 *
+	 * @var string
+	 */
+	private const MESSAGE_ID = 'reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net';
 
 	/**
 	 * The mailbox the conversation was imported into.
@@ -30,13 +36,6 @@ final class RepliesTest extends TestCase {
 	 * @var Mailbox
 	 */
 	private $mailbox;
-
-	/**
-	 * The imported conversation, HelpScout's 3523254804.
-	 *
-	 * @var Conversation
-	 */
-	private $conversation;
 
 	/**
 	 * The review email of the imported conversation, the last it has.
@@ -53,19 +52,13 @@ final class RepliesTest extends TestCase {
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->app->register( WPOrgHelpScoutImportServiceProvider::class );
+		$this->app->register( WPOrgSiteServiceProvider::class );
 
-		$this->mailbox      = $this->create_mailbox();
-		$this->conversation = $this->create_conversation( $this->mailbox, $this->create_sender( 'author@example.org' ) );
-		$this->review       = $this->create_thread( $this->conversation, Thread::TYPE_MESSAGE, 'Review in Progress', $this->create_user(), '2026-11-23 17:00:05' );
+		$this->mailbox = $this->create_mailbox();
+		$conversation  = $this->create_conversation( $this->mailbox, $this->create_sender( 'author@example.org' ) );
+		$this->review  = $this->create_thread( $conversation, Thread::TYPE_MESSAGE, 'Review in Progress', $this->create_user(), '2026-11-23 17:00:05' );
 
-		ImportedConversation::query()->create(
-			array(
-				'helpscout_id'     => 3523254804,
-				'helpscout_number' => 1162135,
-				'conversation_id'  => $this->conversation->id,
-			)
-		);
+		HelpScoutLinks::record( 3523254804, (int) $conversation->id );
 	}
 
 	/**
@@ -86,9 +79,9 @@ final class RepliesTest extends TestCase {
 					'To: plugins@wordpress.org',
 					'Subject: Re: [WordPress Plugin Directory] Review in Progress: NoPos',
 					'Message-ID: <reply-1@example.org>',
-					'In-Reply-To: <reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net>',
+					'In-Reply-To: <' . self::MESSAGE_ID . '>',
 					'References: <reply-83653-3523254804-10766221349-1795453292-1189958982@helpscout.net>',
-					' <reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net>',
+					' <' . self::MESSAGE_ID . '>',
 					'Content-Type: text/plain',
 					'',
 					'Fixed.',
@@ -118,9 +111,7 @@ final class RepliesTest extends TestCase {
 	 * @return void
 	 */
 	public function test_leaves_replies_of_strangers_and_other_mailboxes_alone(): void {
-		$message_id = 'reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net';
-
-		$this->assertNull( Replies::prev_thread( $this->mailbox, 'stranger@example.org', $message_id ) );
-		$this->assertNull( Replies::prev_thread( $this->create_mailbox( 'Themes' ), 'author@example.org', $message_id ) );
+		$this->assertNull( HelpScoutReplies::prev_thread( $this->mailbox, 'stranger@example.org', self::MESSAGE_ID ) );
+		$this->assertNull( HelpScoutReplies::prev_thread( $this->create_mailbox( 'Themes' ), 'author@example.org', self::MESSAGE_ID ) );
 	}
 }
