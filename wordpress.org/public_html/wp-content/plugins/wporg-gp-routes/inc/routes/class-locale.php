@@ -591,6 +591,7 @@ class Locale extends GP_Route {
 				}
 			}
 		}
+		unset( $user_ids, $uncached_user_ids, $users );
 
 		// Sorts special characters as well.
 		$collator   = class_exists( 'Collator' ) ? new Collator( $locale_slug ) : null;
@@ -1122,6 +1123,7 @@ class Locale extends GP_Route {
 					if ( ! empty( $ids ) ) {
 						$tp_where .= " AND tp.id NOT IN( $ids )";
 					}
+					unset( $project_ids_with_editor, $ids );
 				}
 			}
 		}
