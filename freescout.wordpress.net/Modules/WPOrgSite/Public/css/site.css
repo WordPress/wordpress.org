@@ -448,7 +448,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		height: 36px;
 		margin-left: 0;
 		padding: 0;
-		border: 1px solid var( --fs-border, #d3dae0 );
+		border: 1px solid var( --fs-border-strong, #d3dae0 );
 	}
 
 	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons .btn .glyphicon {
