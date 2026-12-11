@@ -1,6 +1,6 @@
 /**
  * Keyboard shortcuts in conversations, status and assignee selectors that come into view while their menus are open,
- * and copying a conversation's number by clicking it.
+ * copying a conversation's number by clicking it, and new threads shown as they arrive.
  *
  * The shortcuts work while the agent isn't typing and no modal is open. They click core's own buttons and links, and
  * those that modules add, so core's checks and hooks run as they do for a click, and a shortcut whose button the agent
@@ -676,6 +676,62 @@
 		measure();
 	}
 
+	/**
+	 * Shows the threads that arrive while the conversation is open as they do, highlighted: core holds them back, in a
+	 * box with a "View new message" link at the top of the threads, until it's clicked, but in chats. Clicking core's
+	 * own link moves them as it does.
+	 */
+	function initNewThreads() {
+		const main = document.getElementById( 'conv-layout-main' );
+		if ( ! main ) {
+			return;
+		}
+
+		new window.MutationObserver( ( records ) => {
+			try {
+				records.forEach( ( record ) =>
+					record.addedNodes.forEach( showNewThreads )
+				);
+			} catch ( error ) {
+				window.console.error( error );
+			}
+		} ).observe( main, { childList: true } );
+	}
+
+	/**
+	 * Clicks the "View new message" link of core's box of new threads, once core has set it up, and highlights them.
+	 *
+	 * @param {Node} node A node added to the threads.
+	 */
+	function showNewThreads( node ) {
+		if (
+			! ( node instanceof window.Element ) ||
+			! node.classList.contains( 'thread-type-new' )
+		) {
+			return;
+		}
+
+		const trigger = node.querySelector( '.view-new-trigger' );
+		if ( ! trigger ) {
+			return;
+		}
+
+		const ids = Array.from(
+			node.querySelectorAll( '.thread[id^="thread-"]' ),
+			( thread ) => thread.id
+		);
+		trigger.click();
+
+		if ( 'function' === typeof window.flashElement ) {
+			ids.forEach( ( id ) => {
+				const $thread = $( document.getElementById( id ) );
+				if ( $thread.length ) {
+					window.flashElement( $thread );
+				}
+			} );
+		}
+	}
+
 	$( () => {
 		// Only conversations have a number.
 		if ( ! $( '.conv-numnav' ).length ) {
@@ -686,6 +742,7 @@
 		initHints();
 		initPinning( BUTTONS.status );
 		initPinning( BUTTONS.assignee );
+		initNewThreads();
 
 		document.addEventListener( 'keydown', onKeydown );
 	} );

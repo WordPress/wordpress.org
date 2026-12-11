@@ -6,7 +6,7 @@
  * - The rest of the subject block as it was, scrolling away with the threads.
  * - At the top of the sidebar, which scrolls on its own: the number, which copies itself when clicked, the previous
  *   and next conversations, and the assignee and status selectors.
- * - The threads oldest first, and the page scrolled to the newest as it opens.
+ * - The threads oldest first, and the page scrolled to the newest as it opens, and as new ones arrive, if it was there.
  * - Reply and Note buttons at the bottom, over the threads, which the forms take the place of as they open.
  *
  * The page doesn't scroll itself: the conversation does, with its scrollbar by its side, and each sidebar on its own.
@@ -375,12 +375,19 @@
 	} );
 	window.addEventListener( 'load', scrollToEnd );
 
+	// As the form at the bottom grows, and as new threads arrive there, or their images load.
 	const dock = document.querySelector( '.wporgsite-alt-dock' );
-	if ( dock && 'function' === typeof window.ResizeObserver ) {
-		new window.ResizeObserver( () => {
+	const main = document.getElementById( 'conv-layout-main' );
+	if ( 'function' === typeof window.ResizeObserver ) {
+		const observer = new window.ResizeObserver( () => {
 			if ( atEnd ) {
 				scroller.scrollTop = scroller.scrollHeight;
 			}
-		} ).observe( dock );
+		} );
+		[ dock, main ].forEach( ( observed ) => {
+			if ( observed ) {
+				observer.observe( observed );
+			}
+		} );
 	}
 } )( jQuery );
