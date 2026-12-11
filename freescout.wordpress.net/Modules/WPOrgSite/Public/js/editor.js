@@ -8,6 +8,8 @@
  * Pasting a URL over selected text links the text, in every editor, like Gutenberg and GitHub do, rather than
  * replacing it with the URL. Pasting with Cmd/Ctrl+Shift+V pastes the URL as it is.
  *
+ * Cmd/Ctrl+Enter, which core sends with, doesn't add a horizontal rule first, as Summernote's own shortcut does.
+ *
  * @param {jQuery} $ jQuery.
  */
 ( function ( $ ) {
@@ -560,6 +562,16 @@
 	$( () => {
 		if ( $.summernote && $.summernote.plugins ) {
 			$.summernote.plugins[ BUTTON ] = CodeButton;
+		}
+
+		// Cmd/Ctrl+Enter sends, through core; Summernote's own shortcut would first add a horizontal rule to what's
+		// sent. Every editor shares the default keymap, so this takes only that key off, unlike core's attempt, which
+		// replaced the whole keymap (FreeScout issues #4909 and #5572).
+		const keyMap =
+			$.summernote && $.summernote.options && $.summernote.options.keyMap;
+		if ( keyMap ) {
+			delete ( keyMap.mac || {} )[ 'CMD+ENTER' ];
+			delete ( keyMap.pc || {} )[ 'CTRL+ENTER' ];
 		}
 	} );
 } )( jQuery );
