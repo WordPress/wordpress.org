@@ -1,5 +1,5 @@
 /**
- * The editors' Inline code button, links from pasted URLs, and pasted text without backgrounds.
+ * The editors' Inline code button, links from pasted URLs, and text copied from the page without backgrounds.
  *
  * The button, after Underline in the reply and note editors' toolbar and in every editor that takes its toolbar from
  * them, marks the selected text as code, in a `<code>` element, or takes the mark off text that's all code already.
@@ -8,8 +8,9 @@
  * Pasting a URL over selected text links the text, in every editor, like Gutenberg and GitHub do, rather than
  * replacing it with the URL. Pasting with Cmd/Ctrl+Shift+V pastes the URL as it is.
  *
- * Pasted rich text, in every editor, leaves its backgrounds behind, like the yellow or blue of the thread it was copied
- * from, which the browser copies with it; the rest of its formatting stays.
+ * Text copied from the page, but from editors, leaves its backgrounds behind, like the yellow or blue of the thread it
+ * was copied from, which the browser would copy with it, and pasting into an editor would keep; the rest of its
+ * formatting stays. Pasting is the browser's own.
  *
  * Cmd/Ctrl+Enter, which core sends with, doesn't add a horizontal rule first, as Summernote's own shortcut does.
  *
@@ -544,79 +545,46 @@
 	document.addEventListener( 'paste', onPaste, true );
 
 	/**
-	 * Rich text's markup without backgrounds: the browser copies the computed ones, like a thread's yellow or blue.
+	 * The page's class while the browser copies a selection, which site.css makes every background transparent by.
 	 *
-	 * @param {string} html Markup.
-	 * @return {string} Markup.
+	 * @type {string}
 	 */
-	function withoutBackgrounds( html ) {
-		const doc = new window.DOMParser().parseFromString( html, 'text/html' );
-
-		doc.body.querySelectorAll( '[style]' ).forEach( ( element ) => {
-			element.style.removeProperty( 'background' );
-			element.style.removeProperty( 'background-color' );
-			element.style.removeProperty( 'background-image' );
-			if ( ! element.style.length ) {
-				element.removeAttribute( 'style' );
-			}
-		} );
-		doc.body
-			.querySelectorAll( '[bgcolor]' )
-			.forEach( ( element ) => element.removeAttribute( 'bgcolor' ) );
-
-		return doc.body.innerHTML;
-	}
+	const COPYING = 'wporgsite-copying';
 
 	/**
-	 * Pastes rich text without its backgrounds, and with the rest of its formatting; the browser still leaves out what
-	 * the editor has already, like its font. Not images, which Summernote uploads, nor plain text, which core pastes in
-	 * chats and for agents who choose it.
+	 * Copies text from the page without its backgrounds: Chrome and Safari copy the ones the text shows on, like a
+	 * note's yellow or a message's blue, as its own, which pasting into an editor keeps. The browser copies right after
+	 * this, computing styles with the class on, which comes off before the page is painted again. Not within editors,
+	 * whose text is copied as it is.
 	 *
 	 * @param {ClipboardEvent} event Event.
 	 */
-	function onPasteRichText( event ) {
-		try {
-			const target = event.target;
-			const editable =
-				target instanceof window.Element
-					? target.closest( '.note-editable' )
-					: null;
-			if (
-				event.defaultPrevented ||
-				! editable ||
-				! editable.isContentEditable ||
-				! event.clipboardData ||
-				event.clipboardData.files.length ||
-				( 'function' === typeof window.convIsChat &&
-					window.convIsChat() ) ||
-				( 'function' === typeof window.editorPlainTextPasteEnabled &&
-					window.editorPlainTextPasteEnabled() ) ||
-				'function' !== typeof $.fn.summernote
-			) {
-				return;
-			}
-
-			const html = event.clipboardData.getData( 'text/html' );
-			const $note = $( editable ).closest( '.note-editor' ).prev();
-			if (
-				! /background|bgcolor/i.test( html ) ||
-				! $note.data( 'summernote' )
-			) {
-				return;
-			}
-
-			const clean = withoutBackgrounds( html );
-			event.preventDefault();
-
-			// The browser's own paste, which leaves out styles the editor has, unlike Summernote's pasteHTML. Summernote's
-			// paste handler, after this one, records it to undo, and the input tells core to save the draft.
-			editable.ownerDocument.execCommand( 'insertHTML', false, clean );
-		} catch ( error ) {
-			window.console.error( error );
+	function onCopy( event ) {
+		const selection = document.getSelection();
+		const node =
+			selection && selection.rangeCount
+				? selection.getRangeAt( 0 ).commonAncestorContainer
+				: null;
+		const element =
+			node && window.Node.ELEMENT_NODE !== node.nodeType
+				? node.parentElement
+				: node;
+		if (
+			event.defaultPrevented ||
+			! element ||
+			element.closest( '.note-editable' )
+		) {
+			return;
 		}
+
+		const root = document.documentElement;
+		const restore = () => root.classList.remove( COPYING );
+		root.classList.add( COPYING );
+		window.requestAnimationFrame( restore );
+		window.setTimeout( restore, 100 );
 	}
 
-	document.addEventListener( 'paste', onPasteRichText, true );
+	document.addEventListener( 'copy', onCopy );
 
 	// Core's toolbar for the reply and note editors, which editing a thread, and the Saved Replies module, use too.
 	const toolbar = window.fs_conv_editor_toolbar;

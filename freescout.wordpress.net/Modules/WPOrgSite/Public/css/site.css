@@ -1027,3 +1027,9 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 .wporgsite-discarding .modal-backdrop {
 	visibility: hidden !important;
 }
+
+/* While the browser copies a selection, for editor.js: without the backgrounds it would copy with the text. */
+.wporgsite-copying * {
+	background-color: transparent !important;
+	background-image: none !important;
+}
