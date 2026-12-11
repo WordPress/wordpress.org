@@ -25,6 +25,13 @@ class Locale extends GP_Route {
 	 */
 	private $roles_adapter = null;
 
+	/**
+	 * In-memory cache for active sub projects per instance.
+	 *
+	 * @var array
+	 */
+	private $sub_projects_cache = [];
+
 	public function __construct() {
 		parent::__construct();
 
@@ -624,7 +631,7 @@ class Locale extends GP_Route {
 	/**
 	 * Retrieves active sub projects.
 	 *
-	 * @param  GP_Project $project           The parent project
+	 * @param  GP_Project $project           The parent project.
 	 * @param  bool       $with_sub_projects Whether sub projects should be fetched too.
 	 *                                       Default false.
 	 * @return array List of sub projects.
@@ -632,37 +639,69 @@ class Locale extends GP_Route {
 	private function get_active_sub_projects( $project, $with_sub_projects = false ) {
 		global $wpdb;
 
-		$_projects = $project->many( "
+		$cache_key = (int) $project->id . ':' . (int) $with_sub_projects;
+		if ( isset( $this->sub_projects_cache[ $cache_key ] ) ) {
+			return $this->sub_projects_cache[ $cache_key ];
+		}
+
+		$projects_sql = "
 			SELECT *
 			FROM {$wpdb->gp_projects}
 			WHERE
 				parent_project_id = %d
 				AND active = 1
 			ORDER BY id ASC
-		", $project->id );
+		";
 
-		$projects = array();
-		foreach ( $_projects as $project ) {
-			$projects[ $project->id ] = $project;
+		$_projects = $project->many( $projects_sql, $project->id );
 
-			if ( $with_sub_projects ) {
-				// e.g. wp/dev/admin/network
-				$sub_projects = $project->many( "
+		$projects = [];
+
+		if ( $with_sub_projects && ! empty( $_projects ) ) {
+			// Batch fetch all nested child projects in a single query.
+			$parent_ids = array_values( array_filter( array_map( 'intval', wp_list_pluck( $_projects, 'id' ) ) ) );
+
+			$sub_sub_projects = [];
+			if ( ! empty( $parent_ids ) ) {
+				$placeholders         = implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) );
+				$sub_sub_projects_sql = "
 					SELECT *
 					FROM {$wpdb->gp_projects}
 					WHERE
-						parent_project_id = %d
+						parent_project_id IN ( {$placeholders} )
 						AND active = 1
 					ORDER BY id ASC
-				", $project->id );
+				";
 
-				foreach ( $sub_projects as $sub_project ) {
-					$projects[ $sub_project->id ] = $sub_project;
+				$sub_sub_projects = $project->many( $sub_sub_projects_sql, ...$parent_ids );
+			}
+
+			// Group child projects by parent.
+			$children_by_parent = [];
+			foreach ( $sub_sub_projects as $child ) {
+				$children_by_parent[ (int) $child->parent_project_id ][] = $child;
+			}
+			unset( $sub_sub_projects );
+
+			foreach ( $_projects as $sub_project ) {
+				$sub_id              = (int) $sub_project->id;
+				$projects[ $sub_id ] = $sub_project;
+
+				if ( isset( $children_by_parent[ $sub_id ] ) ) {
+					foreach ( $children_by_parent[ $sub_id ] as $child ) {
+						$projects[ (int) $child->id ] = $child;
+					}
 				}
-				unset( $sub_projects);
+			}
+			unset( $children_by_parent );
+		} else {
+			foreach ( $_projects as $sub_project ) {
+				$projects[ (int) $sub_project->id ] = $sub_project;
 			}
 		}
 		unset( $_projects );
+
+		$this->sub_projects_cache[ $cache_key ] = $projects;
 
 		return $projects;
 	}
