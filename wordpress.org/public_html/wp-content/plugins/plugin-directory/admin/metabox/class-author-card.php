@@ -533,8 +533,8 @@ class Author_Card {
 				),
 				sprintf(
 					'<a href="%s" title="%s">%s</a>',
-					// Quoted, so the search matches the whole name, not each of its words.
-					esc_url( Helpdesk::search_url( '"' . $plugin_name . '"' ) ),
+					// Quoted, so the search matches the whole name, not each of its words; decoded, as readme names are stored escaped.
+					esc_url( Helpdesk::search_url( '"' . html_entity_decode( $plugin_name, ENT_QUOTES ) . '"' ) ),
 					/* translators: %s: Helpdesk name, like FreeScout. */
 					esc_attr( sprintf( __( 'Click to search %s for mentions of this plugin', 'wporg-plugins' ), Helpdesk::name() ) ),
 					esc_html( Helpdesk::name() )
