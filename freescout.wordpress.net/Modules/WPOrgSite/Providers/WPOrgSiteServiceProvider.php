@@ -448,7 +448,7 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 						$data['prev_thread'] = HelpScoutReplies::prev_thread( $data['mailbox'], (string) $data['from'], $data['message']->getInReplyTo(), $data['message']->getReferences() );
 
 						// Core only cuts off the quoted emails of replies it found the conversation of itself.
-						if ( $data['prev_thread'] ) {
+						if ( $data['prev_thread'] && method_exists( FetchEmails::class, 'separateReply' ) ) {
 							$data['body'] = ( new FetchEmails() )->separateReply( $data['body'], true, true );
 						}
 					}

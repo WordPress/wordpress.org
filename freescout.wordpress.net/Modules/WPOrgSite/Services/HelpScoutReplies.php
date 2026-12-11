@@ -55,6 +55,7 @@ final class HelpScoutReplies {
 			$thread = Thread::query()
 				->where( 'conversation_id', $conversation->id )
 				->whereIn( 'type', array( Thread::TYPE_MESSAGE, Thread::TYPE_CUSTOMER ) )
+				->where( 'state', Thread::STATE_PUBLISHED )
 				->orderByDesc( 'id' )
 				->first();
 
