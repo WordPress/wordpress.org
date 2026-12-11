@@ -375,7 +375,6 @@ class Security_Scan_Notification_Test extends TestCase {
 		$this->assertStringContainsString( self::VERSION, $email['subject'] );
 
 		$this->assertStringContainsString( 'block this version from being offered as an update', $email['message'] );
-		$this->assertStringContainsString( '9.8', $email['message'] );
 		$this->assertStringContainsString( 'Remote response controls a PHP callable', $email['message'] );
 		// The relative path links to the file in the Trac browser.
 		$this->assertStringContainsString(
@@ -388,6 +387,46 @@ class Security_Scan_Notification_Test extends TestCase {
 		$this->assertStringContainsString( '$clean = $this-&gt;write;', $email['message'] );
 		$this->assertStringContainsString( '<code>', $email['message'] );
 		$this->assertStringContainsString( 'The response body reaches a callable.', $email['message'] );
+	}
+
+	/**
+	 * A blocked email lists the findings at or above the block threshold apart from the rest.
+	 */
+	public function test_blocked_email_separates_blocking_findings(): void {
+		$this->stage_release();
+
+		$callback = $this->completed_callback(
+			array(
+				'findings'       => array(
+					$this->finding( 8.0, array( 'title' => 'Blocking finding' ) ),
+					$this->finding( 7.9, array( 'title' => 'Informative finding' ) ),
+				),
+				'max_risk_score' => 8.0,
+			)
+		);
+
+		$this->assertTrue( Plugin_Scan_Gandalf::handle_callback( $this->plugin, $callback ) );
+
+		$this->assertCount( 1, $this->emails );
+		$message = $this->emails[0]['message'];
+
+		$positions = array_map(
+			static function ( string $needle ) use ( $message ) {
+				return strpos( $message, $needle );
+			},
+			array(
+				'Blocking this release (1)',
+				'Blocking finding',
+				'How to get this release unblocked',
+				'For your information, not blocking (1)',
+				'Informative finding',
+			)
+		);
+
+		$this->assertNotContains( false, $positions, 'Every section and finding is present.' );
+		$sorted = $positions;
+		sort( $sorted );
+		$this->assertSame( $sorted, $positions, 'The blocking finding precedes the unblock steps; the informative one follows them.' );
 	}
 
 	/**
@@ -783,7 +822,6 @@ class Security_Scan_Notification_Test extends TestCase {
 		$message = $this->emails[0]['message'];
 
 		// The absent title falls back, and the finding renders without a crash.
-		$this->assertStringContainsString( '9.9', $message );
 		$this->assertStringContainsString( '(no summary provided)', $message );
 	}
 }

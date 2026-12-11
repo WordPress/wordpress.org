@@ -277,7 +277,8 @@ class Plugin_Scan_Gandalf {
 			$threshold = (float) apply_filters( 'wporg_plugins_security_scan_block_risk_score', self::BLOCK_RISK_SCORE, $plugin );
 
 			if ( $record['max_risk_score'] >= $threshold && self::block_release( $plugin, $record ) ) {
-				$record['action'] = 'blocked';
+				$record['action']           = 'blocked';
+				$record['block_risk_score'] = $threshold;
 
 				self::record_review_note( $plugin, $record );
 			}
