@@ -10,10 +10,12 @@ declare( strict_types = 1 );
 namespace Modules\WPOrgHelpScoutImport\Providers;
 
 use App\Conversation;
+use App\Mailbox;
 use Illuminate\Support\ServiceProvider;
 use Modules\WPOrgHelpScoutImport\Entities\ImportedConversation;
 use Modules\WPOrgHelpScoutImport\Services\Copies;
 use Modules\WPOrgHelpScoutImport\Services\HelpScout;
+use Modules\WPOrgHelpScoutImport\Services\Replies;
 
 /**
  * Adds the import page under Manage, for administrators.
@@ -160,6 +162,22 @@ final class WPOrgHelpScoutImportServiceProvider extends ServiceProvider {
 			},
 			10,
 			4
+		);
+
+		// Files senders' replies to HelpScout's emails in the conversations they were imported as.
+		\Eventy::addFilter(
+			'fetch_emails.data_to_save',
+			static function ( $data = array() ) {
+				try {
+					if ( is_array( $data ) && empty( $data['prev_thread'] ) && ! empty( $data['message_from_customer'] ) && $data['mailbox'] instanceof Mailbox ) {
+						$data['prev_thread'] = Replies::prev_thread( $data['mailbox'], (string) $data['from'], $data['message']->getInReplyTo(), $data['message']->getReferences() );
+					}
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgHelpScoutImport] Could not look for the conversation of a reply: ' . $e->getMessage() );
+				}
+
+				return $data;
+			}
 		);
 
 		// Highlights Manage while the pages are open.
