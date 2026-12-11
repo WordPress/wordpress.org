@@ -320,44 +320,42 @@ class Locale extends GP_Route {
 			'inherited' => [],
 		];
 
-		// Get the translation editors of the project.
-		$editors['project'] = (array) $wpdb->get_col( $wpdb->prepare( "
-			SELECT
-				`user_id`
-			FROM {$wpdb->wporg_translation_editors}
-			WHERE
-				`project_id` = %d
-				AND `locale` IN (%s, 'all-locales')
-		", $project->id, $locale_slug ) );
+		$project_id        = (int) $project->id;
+		$project_ids       = [ $project_id ];
+		$parent_project_id = (int) $project->parent_project_id;
 
-		// Get the translation editors of parent projects.
-		if ( $project->parent_project_id ) {
-			$parent_project_id = $project->parent_project_id;
+		// Collect parent project IDs.
+		while ( $parent_project_id && ! in_array( $parent_project_id, $project_ids, true ) ) {
 			$parent_project = GP::$project->get( $parent_project_id );
-			while ( $parent_project_id ) {
-				$editors['inherited'] = array_merge( $editors['inherited'], (array) $wpdb->get_col( $wpdb->prepare( "
-					SELECT
-						`user_id`
-					FROM {$wpdb->wporg_translation_editors}
-					WHERE
-						`project_id` = %d
-						AND `locale` IN (%s, 'all-locales')
-				", $parent_project->id, $locale_slug ) ) );
 
-				$parent_project = GP::$project->get( $parent_project_id );
-				$parent_project_id = $parent_project->parent_project_id;
+			if ( ! $parent_project ) {
+				break;
 			}
+
+			$project_ids[]     = $parent_project_id;
+			$parent_project_id = (int) $parent_project->parent_project_id;
 		}
 
-		// Get the translation editors for all projects.
-		$editors['inherited'] = array_merge( $editors['inherited'], (array) $wpdb->get_col( $wpdb->prepare( "
-			SELECT
-				`user_id`
-			FROM {$wpdb->wporg_translation_editors}
-			WHERE
-				`project_id` = '0'
-				AND `locale` = %s
-		", $locale_slug ) ) );
+		$results = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT
+					`project_id`,
+					`user_id`
+				FROM {$wpdb->wporg_translation_editors}
+				WHERE
+					( `project_id` IN ( " . implode( ', ', array_fill( 0, count( $project_ids ), '%d' ) ) . " ) AND `locale` IN ( %s, 'all-locales' ) )
+					OR ( `project_id` = 0 AND `locale` = %s )",
+				array_merge( $project_ids, [ $locale_slug, $locale_slug ] )
+			)
+		);
+
+		foreach ( (array) $results as $row ) {
+			if ( (int) $row->project_id === $project_id ) {
+				$editors['project'][] = $row->user_id;
+			} else {
+				$editors['inherited'][] = $row->user_id;
+			}
+		}
 
 		return $editors;
 	}
