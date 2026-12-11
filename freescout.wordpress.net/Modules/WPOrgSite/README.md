@@ -13,6 +13,7 @@ Adapts FreeScout to how WordPress.org runs it. Small changes to FreeScout's own 
 - **Recipients:** a reply, forward, or new conversation to more than 100 people, in To, Cc, Bcc, and the mailbox's Auto Bcc together, from a mailbox that sends through Gmail (`smtp.gmail.com`), isn't sent, and the form says why, naming the Auto Bcc when it's what puts the email over. Gmail refuses more than 100 people in To and Cc over SMTP, and counts every recipient, Bcc included, towards the mailbox's daily limits ([Google's limits](https://support.google.com/a/answer/166852)). Notes aren't emailed, so they aren't limited. It's in `Http/Middleware/LimitRecipients.php`.
 - **Replies Gmail stopped partway through aren't sent again:** FreeScout's mailer sends To and Cc one email, then each Bcc address one of its own, Auto Bcc included. When Gmail's daily sending limit is reached partway through, FreeScout would retry the whole reply every hour for a week, so the people it already reached would get it again each time, and the mailbox couldn't send anything else meanwhile. Once Gmail accepted any of a reply's emails, such a reply fails instead and shows as not sent, with a note listing everyone who didn't get it, ready to paste into Bcc. One that Gmail refused from the start, like any reply while the mailbox is over its limit, is still retried. It's in `Services/PartialSends.php`, which listens to Swift's SMTP conversation for whom Gmail accepted the reply for, and then adds Gmail's error to core's `app.no_retry_mail_errors` for that reply.
 - **HelpScout's links:** [a HelpScout link with FreeScout's address opens the conversation it was imported as](#helpscouts-links).
+- **Replies to HelpScout's emails:** [land in the conversation they were imported as](#replies-to-helpscouts-emails), rather than starting one.
 - **Branding:** the WordPress mark in the top left and, on a blue tile, as the favicon. The login page keeps FreeScout's logo, so it doesn't pass for a WordPress.org login, redrawn as an SVG so it's sharp on high-resolution screens.
 - **Saved replies:** [chosen from the keyboard](#saved-replies-from-the-keyboard), with `/` in the editor.
 - **Editor:** an **Inline code** button, after Underline in the toolbar of the reply and note editors, and of those that take their toolbar from them, like editing a thread and the Saved Replies module's, marks the selected text as code, in a `<code>` element; a selection across lines gets one per line. On text that's all code already, it takes the mark off, and with nothing selected, off the code the caret is in. Pasting a URL over selected text links the text, in every editor, rather than replacing it with the URL; not when the text is a URL itself or has a link in it, nor in chats. Cmd/Ctrl+Shift+V pastes the URL as it is. Both can be undone, and save the draft as typing does. It's in `Public/js/editor.js`.
@@ -31,6 +32,15 @@ HelpScout's links, `https://secure.helpscout.net/conversation/{ID}/{number}/`, a
 - **`/conversation/{ID}/{number}`** is this module's route, in `Http/Controllers/HelpScoutLinksController.php`; the number is ignored.
 - **`/conversation/{ID}`** is core's route. Where core answers with a 404, `Http/Middleware/RedirectHelpScoutLinks.php` redirects instead, so FreeScout's own conversations are untouched.
 - **Agents** are redirected once logged in, and only to a conversation they may see; otherwise, it's a 404.
+
+## Replies to HelpScout's emails
+
+HelpScout doesn't give out the Message-IDs of the emails its agents sent, so the importer couldn't keep them, and core would start a new conversation for every reply to one. Those Message-IDs name HelpScout's conversation, though, `reply-<mailbox>-<conversation>-<thread>-<time>-<random>@helpscout.net`, and replies quote them.
+
+- **The conversation** is the one the IDs above say it was imported as, even for emails HelpScout sent after the last import, and even once the importer is gone. The reply goes after its latest email, without the emails it quotes, as core does with replies it matches itself.
+- **Only participants:** Message-IDs aren't secret, so like core, the reply has to come from the conversation's sender, or from someone on one of its emails, and to its mailbox. Anyone else starts a conversation.
+- **Merged conversations** have no emails left, so a reply to one starts a conversation.
+- It's `Services/HelpScoutReplies.php`, on core's `fetch_emails.data_to_save` filter, which only applies it to senders' emails core didn't match itself.
 
 ## Keyboard shortcuts
 
