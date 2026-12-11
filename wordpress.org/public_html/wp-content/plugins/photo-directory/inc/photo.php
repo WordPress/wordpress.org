@@ -1289,7 +1289,6 @@ $exif = self::exif_read_data_as_data_stream( $file );
 
 		return false;
 	}
-
 }
 
 add_action( 'plugins_loaded', [ __NAMESPACE__ . '\Photo', 'init' ] );

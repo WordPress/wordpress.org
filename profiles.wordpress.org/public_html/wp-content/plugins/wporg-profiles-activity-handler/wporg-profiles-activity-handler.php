@@ -280,6 +280,9 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				case 'glotpress':
 					$activity_id = $this->handle_glotpress_activity( $data );
 					break;
+				case 'photos':
+					$activity_id = $this->handle_photos_activity( $data );
+					break;
 				case 'plugin':
 					$activity_id = $this->handle_plugin_activity( $data );
 					break;
@@ -1271,6 +1274,50 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			}
 
 			return implode( ', ', $links ) . ( count( $links ) > 1 ? ',' : '' ) . ' and ' . $last;
+		}
+
+		/**
+		 * Process activity from the Photo Directory (wordpress.org/photos/).
+		 *
+		 * Recognized activities, each kept as a daily digest per user:
+		 *  - Reviewing a photo: approving or rejecting it, by a moderator.
+		 *  - Having a photo published, for its contributor. The `primary_link` is the contributor's photo archive.
+		 *
+		 * @param array $data The request data.
+		 * @return int|WP_Error The activity ID.
+		 * @throws Exception When the user ID is not recognized.
+		 */
+		protected function handle_photos_activity( array $data ) {
+			$activity  = $this->sanitize_activity( $data );
+			$directory = '<a href="https://wordpress.org/photos/">WordPress Photo Directory</a>';
+
+			$activity['component'] = 'photos';
+
+			switch ( $activity['type'] ) {
+				case 'photos_photo_reviewed':
+					$activity['primary_link'] = 'https://wordpress.org/photos/';
+
+					$singular = 'Reviewed %s photo in the ' . $directory . '.';
+					$plural   = 'Reviewed %s photos in the ' . $directory . '.';
+					break;
+
+				case 'photos_photo_published':
+					if ( ! $activity['primary_link'] ) {
+						$activity['primary_link'] = 'https://wordpress.org/photos/';
+					}
+
+					// `digest_bump()` runs this through sprintf(); escape literal percent signs in the URL.
+					$archive = str_replace( '%', '%%', esc_url( $activity['primary_link'] ) );
+
+					$singular = 'Published <a href="' . $archive . '">a photo</a> to the ' . $directory . '.';
+					$plural   = 'Published <a href="' . $archive . '">%s photos</a> to the ' . $directory . '.';
+					break;
+
+				default:
+					return new WP_Error( 'unknown_type', 'Unrecognized Photo Directory activity.', [ 'status' => 400 ] );
+			}
+
+			return $this->digest_bump( $activity, 1, $singular, $plural );
 		}
 
 		/**
