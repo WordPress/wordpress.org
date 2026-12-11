@@ -42,8 +42,17 @@ final class PinnedNote {
 	private const PINNED = 'wporgsite_pinned_notes';
 
 	/**
+	 * Production's WordPress.org users that write notes for automated actions, which aren't the context agents keep:
+	 * their notes are never pinned, and an agent's note before them still is.
+	 *
+	 * @var int[]
+	 */
+	public const AUTOMATED_USERS = array( 1, 81, 153 );
+
+	/**
 	 * A conversation's latest note, if an email came after it: core shows the newest threads first, so emails push it
-	 * down. One that only status changes or drafts came after is near enough to the top already.
+	 * down. One that only status changes or drafts came after is near enough to the top already. Notes of automated
+	 * users don't count.
 	 *
 	 * @param Conversation $conversation Conversation.
 	 * @return Thread|null Note.
@@ -52,6 +61,12 @@ final class PinnedNote {
 		$note = $conversation->threads()
 			->where( 'type', Thread::TYPE_NOTE )
 			->where( 'state', Thread::STATE_PUBLISHED )
+			->where(
+				static function ( $query ): void {
+					// NOT IN leaves out rows without a user too.
+					$query->whereNull( 'created_by_user_id' )->orWhereNotIn( 'created_by_user_id', self::AUTOMATED_USERS );
+				}
+			)
 			->orderBy( 'created_at', 'desc' )
 			->orderBy( 'id', 'desc' )
 			->first();

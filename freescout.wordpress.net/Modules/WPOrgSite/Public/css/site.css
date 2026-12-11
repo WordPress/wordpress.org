@@ -974,6 +974,14 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	transform: rotate( 180deg );
 }
 
+/* The threads' text under their author's photo too, rather than indented past it, and below the header. */
+.wporgsite-alt-layout .thread-body {
+	margin-top: 16px;
+	margin-left: 0;
+	padding-right: 8px;
+	padding-left: 8px;
+}
+
 /* Without room for the sidebar next to the conversation, as in core, it goes above it, taking a part of the height. */
 @media ( max-width: 1100px ) {
 
@@ -1018,4 +1026,10 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 .wporgsite-discarding .modal,
 .wporgsite-discarding .modal-backdrop {
 	visibility: hidden !important;
+}
+
+/* While the browser copies a selection, for editor.js: without the backgrounds it would copy with the text. */
+.wporgsite-copying * {
+	background-color: transparent !important;
+	background-image: none !important;
 }

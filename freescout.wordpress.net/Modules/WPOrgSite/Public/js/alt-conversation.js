@@ -6,7 +6,7 @@
  * - The rest of the subject block as it was, scrolling away with the threads.
  * - At the top of the sidebar, which scrolls on its own: the number, which copies itself when clicked, the previous
  *   and next conversations, and the assignee and status selectors.
- * - The threads oldest first, and the page scrolled to the newest as it opens.
+ * - The threads oldest first, and the page scrolled to the newest as it opens, and as new ones arrive, if it was there.
  * - Reply and Note buttons at the bottom, over the threads, which the forms take the place of as they open.
  *
  * The page doesn't scroll itself: the conversation does, with its scrollbar by its side, and each sidebar on its own.
@@ -346,14 +346,18 @@
 	);
 
 	// Scrolled to the end, the conversation stays there as the bottom grows; scrolled from its top, the navigation hides.
+	// Only if the conversation would still scroll without it: otherwise, the room it leaves makes the conversation fit,
+	// back at its top, which brings it back, and so on.
 	let atEnd = true;
 	const onScroll = () => {
-		atEnd =
-			scroller.scrollTop + scroller.clientHeight >=
-			scroller.scrollHeight - 2;
-		document.documentElement.classList.toggle(
+		const root = document.documentElement;
+		const overflow = scroller.scrollHeight - scroller.clientHeight;
+		atEnd = scroller.scrollTop >= overflow - 2;
+		root.classList.toggle(
 			'wporgsite-alt-scrolled',
-			scroller.scrollTop > 0
+			scroller.scrollTop > 0 &&
+				( root.classList.contains( 'wporgsite-alt-scrolled' ) ||
+					overflow > ( navbar ? navbar.offsetHeight : 0 ) )
 		);
 	};
 	scroller.addEventListener( 'scroll', onScroll, { passive: true } );
@@ -375,12 +379,23 @@
 	} );
 	window.addEventListener( 'load', scrollToEnd );
 
+	// As the form at the bottom grows, and as new threads arrive there, or their images load: when there's more to
+	// scroll, not when the conversation's own height changes, as the navigation slides, which the threads fill.
 	const dock = document.querySelector( '.wporgsite-alt-dock' );
-	if ( dock && 'function' === typeof window.ResizeObserver ) {
-		new window.ResizeObserver( () => {
-			if ( atEnd ) {
+	const main = document.getElementById( 'conv-layout-main' );
+	if ( 'function' === typeof window.ResizeObserver ) {
+		let height = scroller.scrollHeight;
+		const observer = new window.ResizeObserver( () => {
+			const grew = scroller.scrollHeight > height;
+			height = scroller.scrollHeight;
+			if ( atEnd && grew ) {
 				scroller.scrollTop = scroller.scrollHeight;
 			}
-		} ).observe( dock );
+		} );
+		[ dock, main ].forEach( ( observed ) => {
+			if ( observed ) {
+				observer.observe( observed );
+			}
+		} );
 	}
 } )( jQuery );
