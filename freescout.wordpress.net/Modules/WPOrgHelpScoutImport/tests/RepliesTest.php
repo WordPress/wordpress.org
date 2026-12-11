@@ -15,6 +15,8 @@ use App\Thread;
 use Modules\WPOrgHelpScoutImport\Entities\ImportedConversation;
 use Modules\WPOrgHelpScoutImport\Providers\WPOrgHelpScoutImportServiceProvider;
 use Modules\WPOrgHelpScoutImport\Services\Replies;
+use Webklex\PHPIMAP\ClientManager;
+use Webklex\PHPIMAP\Message;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
 /**
@@ -67,19 +69,47 @@ final class RepliesTest extends TestCase {
 	}
 
 	/**
-	 * A reply to a HelpScout email sent after the import lands after the conversation's last email.
+	 * A fetched reply to a HelpScout email sent after the import lands after the conversation's last email, without the
+	 * emails it quotes.
 	 *
 	 * @return void
 	 */
-	public function test_files_a_reply_in_the_imported_conversation(): void {
-		$thread = Replies::prev_thread(
-			$this->mailbox,
-			'Author@Example.org',
-			'reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net',
-			array( '<reply-83653-3523254804-10766221349-1795453292-1189958982@helpscout.net>' )
+	public function test_files_a_fetched_reply_in_the_imported_conversation(): void {
+		// The IMAP library reads its configuration from the manager, which core creates before parsing an email.
+		new ClientManager();
+
+		$message = Message::fromString(
+			implode(
+				"\r\n",
+				array(
+					'From: Author <Author@Example.org>',
+					'To: plugins@wordpress.org',
+					'Subject: Re: [WordPress Plugin Directory] Review in Progress: NoPos',
+					'Message-ID: <reply-1@example.org>',
+					'In-Reply-To: <reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net>',
+					'References: <reply-83653-3523254804-10766221349-1795453292-1189958982@helpscout.net>',
+					' <reply-83653-3523254804-10829878055-1797006394-1601247001@helpscout.net>',
+					'Content-Type: text/plain',
+					'',
+					'Fixed.',
+				)
+			)
 		);
 
-		$this->assertSame( $this->review->id, $thread?->id );
+		$data = \Eventy::filter(
+			'fetch_emails.data_to_save',
+			array(
+				'mailbox'               => $this->mailbox,
+				'prev_thread'           => null,
+				'from'                  => 'author@example.org',
+				'body'                  => '<div>Fixed.</div><div class="gmail_quote"><div>On Thu, Dec 11, 2026, Plugins wrote:</div><blockquote>Review in Progress</blockquote></div>',
+				'message'               => $message,
+				'message_from_customer' => true,
+			)
+		);
+
+		$this->assertSame( $this->review->id, $data['prev_thread']?->id );
+		$this->assertStringNotContainsString( 'Review in Progress', $data['body'] );
 	}
 
 	/**
