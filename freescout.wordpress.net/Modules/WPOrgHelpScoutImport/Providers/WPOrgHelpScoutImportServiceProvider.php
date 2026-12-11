@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgHelpScoutImport\Providers;
 
+use App\Console\Commands\FetchEmails;
 use App\Conversation;
 use App\Mailbox;
 use Illuminate\Support\ServiceProvider;
@@ -171,6 +172,11 @@ final class WPOrgHelpScoutImportServiceProvider extends ServiceProvider {
 				try {
 					if ( is_array( $data ) && empty( $data['prev_thread'] ) && ! empty( $data['message_from_customer'] ) && $data['mailbox'] instanceof Mailbox ) {
 						$data['prev_thread'] = Replies::prev_thread( $data['mailbox'], (string) $data['from'], $data['message']->getInReplyTo(), $data['message']->getReferences() );
+
+						// Core only cuts off the quoted emails of replies it found the conversation of itself.
+						if ( $data['prev_thread'] ) {
+							$data['body'] = ( new FetchEmails() )->separateReply( $data['body'], true, true );
+						}
 					}
 				} catch ( \Throwable $e ) {
 					\Log::error( '[WPOrgHelpScoutImport] Could not look for the conversation of a reply: ' . $e->getMessage() );
