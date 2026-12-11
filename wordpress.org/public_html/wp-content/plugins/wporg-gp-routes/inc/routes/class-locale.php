@@ -972,7 +972,7 @@ class Locale extends GP_Route {
 	 * @param array $args {
 	 *     @type int         $per_page        Number of items per page. Default 20.
 	 *     @type int         $page            The page of results to view. Default 1.
-	 *     @type string      $search          The search string.
+	 *     @type string      $search          The search string. Default ''.
 	 *     @type string      $set_slug        The translation set to view.
 	 *     @type string      $locale          The locale of the translation set to view.
 	 *     @type string|bool $filter          The filter to apply, or false. Default false.
@@ -986,7 +986,7 @@ class Locale extends GP_Route {
 		$defaults = array(
 			'per_page'        => 20,
 			'page'            => 1,
-			'search'          => false,
+			'search'          => '',
 			'set_slug'        => '',
 			'locale'          => '',
 			'filter'          => false,
@@ -1126,7 +1126,7 @@ class Locale extends GP_Route {
 			}
 		}
 
-		if ( '' !== $search ) {
+		if ( is_string( $search ) && '' !== $search ) {
 			$tp_where    .= ' AND ( tp.name LIKE %s OR tp.slug LIKE %s )';
 			$search_param = '%' . $wpdb->esc_like( $search ) . '%';
 			$tp_params[]  = $search_param;
