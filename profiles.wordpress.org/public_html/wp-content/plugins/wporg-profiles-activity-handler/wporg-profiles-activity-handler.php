@@ -1298,7 +1298,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			$activity['component']    = 'photos';
 			$activity['primary_link'] = 'https://wordpress.org/photos/';
 
-			$where = ' on <a href="https://wordpress.org/photos/">wordpress.org/photos/</a>.';
+			$where = ' in the <a href="https://wordpress.org/photos/">WordPress Photo Directory</a>.';
 
 			return $this->digest_bump(
 				$activity,
