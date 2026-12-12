@@ -659,7 +659,7 @@ class Import {
 			delete_post_meta( $plugin->ID, 'dashboard_widget_name' );
 		}
 
-		// Connectors: plugins that declare a connector for the Settings > Connectors screen in connectors.json.
+		// Connectors: plugins that declare a connector for the Settings > Connectors screen in connector.json.
 		if ( $connectors ) {
 			wp_add_object_terms( $plugin->ID, 'connectors', 'plugin_section' );
 			update_post_meta( $plugin->ID, 'connectors', wp_slash( $connectors ) );
@@ -1255,8 +1255,8 @@ class Import {
 		}
 
 		$connectors = array();
-		if ( is_file( "$base_dir/connectors.json" ) ) {
-			$connectors = self::parse_connectors_json( (string) file_get_contents( "$base_dir/connectors.json" ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		if ( is_file( "$base_dir/connector.json" ) ) {
+			$connectors = self::parse_connector_json( (string) file_get_contents( "$base_dir/connector.json" ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
 		}
 
 		return apply_filters(
@@ -1667,16 +1667,16 @@ class Import {
 	}
 
 	/**
-	 * Read the connectors a plugin declares in its connectors.json file.
+	 * Read the connectors a plugin declares in its connector.json file.
 	 *
 	 * The file is an object keyed by connector ID, each value taking the same
 	 * arguments as `WP_Connector_Registry::register()`. Entries that core would
 	 * refuse to register are skipped.
 	 *
-	 * @param string $contents Contents of connectors.json.
+	 * @param string $contents Contents of connector.json.
 	 * @return array[] List of connectors with `id`, `name`, `type` and `authentication` keys.
 	 */
-	public static function parse_connectors_json( $contents ) {
+	public static function parse_connector_json( $contents ) {
 		$decoded = json_decode( $contents, true );
 		if ( ! is_array( $decoded ) ) {
 			return array();

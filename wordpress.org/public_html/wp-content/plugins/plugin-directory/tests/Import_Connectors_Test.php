@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for Import::parse_connectors_json().
+ * Tests for Import::parse_connector_json().
  *
  * @package WordPressdotorg\Plugin_Directory\Tests
  */
@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Plugin_Directory\CLI\Import;
 
 /**
- * Tests reading a plugin's connectors.json during import.
+ * Tests reading a plugin's connector.json during import.
  *
  * @group import
  */
@@ -57,7 +57,7 @@ class Import_Connectors_Test extends TestCase {
 					'authentication' => 'none',
 				),
 			),
-			Import::parse_connectors_json( $json )
+			Import::parse_connector_json( $json )
 		);
 	}
 
@@ -65,7 +65,7 @@ class Import_Connectors_Test extends TestCase {
 	 * A numeric ID is valid for core, so it must not be dropped when PHP turns it into an integer key.
 	 */
 	public function test_keeps_numeric_ids(): void {
-		$connectors = Import::parse_connectors_json( '{"123":{"name":"Numeric","type":"ai_provider","authentication":{"method":"none"}}}' );
+		$connectors = Import::parse_connector_json( '{"123":{"name":"Numeric","type":"ai_provider","authentication":{"method":"none"}}}' );
 
 		$this->assertSame( array( '123' ), array_column( $connectors, 'id' ) );
 	}
@@ -103,8 +103,8 @@ class Import_Connectors_Test extends TestCase {
 			)
 		);
 
-		$this->assertSame( array(), Import::parse_connectors_json( $json ) );
-		$this->assertSame( array(), Import::parse_connectors_json( 'not json' ) );
-		$this->assertSame( array(), Import::parse_connectors_json( '"ai_provider"' ) );
+		$this->assertSame( array(), Import::parse_connector_json( $json ) );
+		$this->assertSame( array(), Import::parse_connector_json( 'not json' ) );
+		$this->assertSame( array(), Import::parse_connector_json( '"ai_provider"' ) );
 	}
 }
