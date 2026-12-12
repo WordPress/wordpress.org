@@ -17,5 +17,6 @@ const PLUGIN_DIR  = __DIR__;
 require_once PLUGIN_DIR . '/inc/namespace.php';
 require_once PLUGIN_DIR . '/inc/locales.php';
 require_once PLUGIN_DIR . '/inc/editor-requests.php';
+require_once PLUGIN_DIR . '/inc/posts-list.php';
 
 bootstrap();
