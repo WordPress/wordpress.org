@@ -537,16 +537,22 @@ class Language_Pack extends WP_CLI_Command {
 	/**
 	 * Builds a PO file for translations.
 	 *
-	 * @param GP_Project          $gp_project The GlotPress project.
-	 * @param GP_Locale           $gp_locale  The GlotPress locale.
-	 * @param GP_Translation_Set  $set        The translation set.
-	 * @param Translation_Entry[] $entries    The translation entries.
-	 * @param string              $dest       Destination file name.
+	 * @param GP_Project          $gp_project    The GlotPress project.
+	 * @param GP_Locale           $gp_locale     The GlotPress locale.
+	 * @param GP_Translation_Set  $set           The translation set.
+	 * @param Translation_Entry[] $entries       The translation entries.
+	 * @param string              $dest          Destination file name.
+	 * @param string|null         $last_modified Optional. Revision date to use instead of the one GlotPress sets. Default null.
 	 * @return string|WP_Error Last updated date on success, WP_Error on failure.
 	 */
-	private function build_po_file( $gp_project, $gp_locale, $set, $entries, $dest ) {
+	private function build_po_file( $gp_project, $gp_locale, $set, $entries, $dest, $last_modified = null ) {
 		$format     = gp_array_get( GP::$formats, 'po' );
 		$po_content = $format->print_exported_file( $gp_project, $gp_locale, $set, $entries );
+
+		// GlotPress dates the header by current translations only, missing waiting ones of Translation Publishers.
+		if ( $last_modified ) {
+			$po_content = preg_replace( '/^"PO-Revision-Date: .*\+\d+\\\n/m', '"PO-Revision-Date: ' . $last_modified . '+0000\n', $po_content );
+		}
 
 		// Get last updated.
 		preg_match( '/^"PO-Revision-Date: (.*)\+\d+\\\n/m', $po_content, $match );
@@ -770,7 +776,7 @@ class Language_Pack extends WP_CLI_Command {
 			}
 
 			// Create PO file.
-			$last_modified = $this->build_po_file( $data->gp_project, $gp_locale, $set, $po_entries, $po_file );
+			$last_modified = $this->build_po_file( $data->gp_project, $gp_locale, $set, $po_entries, $po_file, $publisher_ids ? max( wp_list_pluck( $entries, 'date_modified' ) ) : null );
 
 			if ( is_wp_error( $last_modified ) ) {
 				WP_CLI::warning( sprintf( "PO generation for {$wp_locale} failed: %s", $last_modified->get_error_message() ) );
