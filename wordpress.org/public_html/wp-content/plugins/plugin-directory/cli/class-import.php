@@ -1670,8 +1670,8 @@ class Import {
 	 * Read the connectors a plugin declares in its connectors.json file.
 	 *
 	 * The file is an object keyed by connector ID, each value taking the same
-	 * arguments as `WP_Connector_Registry::register()`. Entries without a valid
-	 * ID or a `type` are skipped.
+	 * arguments as `WP_Connector_Registry::register()`. Entries that core would
+	 * refuse to register are skipped.
 	 *
 	 * @param string $contents Contents of connectors.json.
 	 * @return array[] List of connectors with `id`, `name`, `type` and `authentication` keys.
@@ -1685,15 +1685,21 @@ class Import {
 		$connectors = array();
 		foreach ( $decoded as $id => $connector ) {
 			$id = (string) $id;
-			if ( ! preg_match( '/^[a-z0-9_-]+$/', $id ) || ! is_array( $connector ) || ! is_string( $connector['type'] ?? null ) ) {
+			if (
+				! preg_match( '/^[a-z0-9_-]+$/', $id ) ||
+				! is_array( $connector ) ||
+				! is_string( $connector['name'] ?? null ) || '' === $connector['name'] ||
+				! is_string( $connector['type'] ?? null ) || '' === $connector['type'] ||
+				! in_array( $connector['authentication']['method'] ?? null, array( 'api_key', 'application_password', 'none' ), true )
+			) {
 				continue;
 			}
 
 			$connectors[] = array(
 				'id'             => $id,
-				'name'           => is_string( $connector['name'] ?? null ) ? $connector['name'] : '',
+				'name'           => $connector['name'],
 				'type'           => $connector['type'],
-				'authentication' => is_string( $connector['authentication']['method'] ?? null ) ? $connector['authentication']['method'] : null,
+				'authentication' => $connector['authentication']['method'],
 			);
 		}
 

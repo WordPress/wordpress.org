@@ -35,7 +35,9 @@ class Import_Connectors_Test extends TestCase {
 					),
 				),
 				'other'      => array(
-					'type' => 'storage',
+					'name'           => 'Other',
+					'type'           => 'storage',
+					'authentication' => array( 'method' => 'none' ),
 				),
 			)
 		);
@@ -50,9 +52,9 @@ class Import_Connectors_Test extends TestCase {
 				),
 				array(
 					'id'             => 'other',
-					'name'           => '',
+					'name'           => 'Other',
 					'type'           => 'storage',
-					'authentication' => null,
+					'authentication' => 'none',
 				),
 			),
 			Import::parse_connectors_json( $json )
@@ -63,7 +65,7 @@ class Import_Connectors_Test extends TestCase {
 	 * A numeric ID is valid for core, so it must not be dropped when PHP turns it into an integer key.
 	 */
 	public function test_keeps_numeric_ids(): void {
-		$connectors = Import::parse_connectors_json( '{"123":{"type":"ai_provider"}}' );
+		$connectors = Import::parse_connectors_json( '{"123":{"name":"Numeric","type":"ai_provider","authentication":{"method":"none"}}}' );
 
 		$this->assertSame( array( '123' ), array_column( $connectors, 'id' ) );
 	}
@@ -72,10 +74,31 @@ class Import_Connectors_Test extends TestCase {
 	 * Entries core would reject, and files that aren't a JSON object, add no connectors.
 	 */
 	public function test_skips_invalid_entries(): void {
+		$auth = array( 'method' => 'api_key' );
 		$json = wp_json_encode(
 			array(
-				'Bad ID'     => array( 'type' => 'ai_provider' ),
-				'no-type'    => array( 'name' => 'No Type' ),
+				'Bad ID'     => array(
+					'name'           => 'Bad ID',
+					'type'           => 'ai_provider',
+					'authentication' => $auth,
+				),
+				'no-name'    => array(
+					'type'           => 'ai_provider',
+					'authentication' => $auth,
+				),
+				'no-type'    => array(
+					'name'           => 'No Type',
+					'authentication' => $auth,
+				),
+				'no-auth'    => array(
+					'name' => 'No Auth',
+					'type' => 'ai_provider',
+				),
+				'bad-method' => array(
+					'name'           => 'Bad Method',
+					'type'           => 'ai_provider',
+					'authentication' => array( 'method' => 'oauth' ),
+				),
 				'not-object' => 'ai_provider',
 			)
 		);
