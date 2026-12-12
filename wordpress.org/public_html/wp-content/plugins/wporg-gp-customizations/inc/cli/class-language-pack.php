@@ -9,6 +9,7 @@ use WP_CLI;
 use WP_CLI\Utils;
 use WP_CLI_Command;
 use WP_Error;
+use WordPressdotorg\GlotPress\Customizations\Translation_Publishers;
 
 class Language_Pack extends WP_CLI_Command {
 
@@ -653,6 +654,22 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
+	 * Calculates the percent translated of a set for a given number of translations.
+	 *
+	 * Same as `GP_Translation_Set::percent_translated()`, which only counts current translations.
+	 *
+	 * @param \GP_Translation_Set $set   The translation set.
+	 * @param int                 $count Number of translated originals.
+	 * @return int Percent translated.
+	 */
+	private function percent_translated( $set, $count ) {
+		$original_counts = GP::$original->count_by_project_id( $set->project_id, 'all' );
+		$original_count  = GP::$permission->current_user_can( 'write', 'project', $set->project_id ) ? $original_counts->total : $original_counts->public;
+
+		return $original_count ? floor( $count / $original_count * 100 ) : 0;
+	}
+
+	/**
 	 * Builds a language pack.
 	 *
 	 * @param object $data The data of a language pack.
@@ -660,6 +677,7 @@ class Language_Pack extends WP_CLI_Command {
 	private function build_language_packs( $data ) {
 		$existing_packs = $this->get_active_language_packs( $data->type, $data->domain, $data->version );
 		$svn_command    = $this->get_svn_command();
+		$publisher_ids  = Translation_Publishers::get_user_ids( $data->gp_project );
 
 		foreach ( $data->translation_sets as $set ) {
 			// Get WP locale.
@@ -675,8 +693,18 @@ class Language_Pack extends WP_CLI_Command {
 				$wp_locale = $wp_locale . '_' . $set->slug;
 			}
 
+			// Translations from Translation Publishers count as translated, so they're picked up front.
+			$entries = null;
+			if ( $publisher_ids ) {
+				$entries = Translation_Publishers::pick_for_language_pack(
+					GP::$translation->for_export( $data->gp_project, $set, [ 'status' => 'current_or_waiting' ] ),
+					$publisher_ids
+				);
+			}
+
 			// Check if any current translations exist.
-			if ( 0 === $set->current_count() ) {
+			$translated_count = null === $entries ? $set->current_count() : count( $entries );
+			if ( 0 === $translated_count ) {
 				WP_CLI::log( "Skip {$wp_locale}, no translations." );
 				continue;
 			}
@@ -684,7 +712,7 @@ class Language_Pack extends WP_CLI_Command {
 			// Check if percent translated is above threshold for initial language pack.
 			$has_existing_pack = $this->has_active_language_pack( $data->type, $data->domain, $wp_locale );
 			if ( ! $has_existing_pack ) {
-				$percent_translated = $set->percent_translated();
+				$percent_translated = null === $entries ? $set->percent_translated() : $this->percent_translated( $set, $translated_count );
 				if ( ! $this->force && $percent_translated < self::PACKAGE_THRESHOLD ) {
 					WP_CLI::log( "Skip {$wp_locale}, translations below threshold ({$percent_translated}%)." );
 					continue;
@@ -694,7 +722,7 @@ class Language_Pack extends WP_CLI_Command {
 			// Check if new translations are available since last build.
 			if ( ! $this->force && isset( $existing_packs[ $wp_locale ] ) ) {
 				$pack_time = strtotime( $existing_packs[ $wp_locale ]->updated );
-				$glotpress_time = strtotime( $set->last_modified() );
+				$glotpress_time = strtotime( null === $entries ? $set->last_modified() : max( wp_list_pluck( $entries, 'date_modified' ) ) );
 
 				if ( $pack_time >= $glotpress_time ) {
 					WP_CLI::log( "Skip {$wp_locale}, no new translations." );
@@ -702,7 +730,9 @@ class Language_Pack extends WP_CLI_Command {
 				}
 			}
 
-			$entries = GP::$translation->for_export( $data->gp_project, $set, [ 'status' => 'current' ] );
+			if ( null === $entries ) {
+				$entries = GP::$translation->for_export( $data->gp_project, $set, [ 'status' => 'current' ] );
+			}
 			if ( ! $entries ) {
 				WP_CLI::warning( "No current translations available for {$wp_locale}." );
 				continue;

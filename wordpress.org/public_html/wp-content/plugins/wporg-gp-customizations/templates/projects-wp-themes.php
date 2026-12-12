@@ -54,6 +54,12 @@ gp_tmpl_header();
 	</div>
 <?php endif; ?>
 
+<?php if ( \WordPressdotorg\GlotPress\Customizations\Translation_Publishers::get_user_ids( $project ) ) : ?>
+	<div class="wporg-notice wporg-notice-info">
+		<p>This theme&#8217;s developers publish machine translations that haven&#8217;t been reviewed by a human yet. They are used wherever no approved translation exists. You can help by reviewing and improving the suggestions waiting in your language.</p>
+	</div>
+<?php endif; ?>
+
 <div class="stats-table">
 	<table id="stats-table" class="table">
 		<thead>

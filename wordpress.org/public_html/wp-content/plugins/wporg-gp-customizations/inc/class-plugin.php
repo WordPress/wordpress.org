@@ -106,6 +106,7 @@ class Plugin {
 
 		// Load the API endpoints.
 		add_action( 'rest_api_init', array( __NAMESPACE__ . '\REST_API\Base', 'load_endpoints' ) );
+		add_action( 'admin_menu', array( Translation_Publishers::class, 'register_admin_page' ) );
 
 		//Locales\Serbian_Latin::init();
 
