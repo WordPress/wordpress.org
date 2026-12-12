@@ -25,14 +25,6 @@ use WordPressdotorg\Plugin_Directory\Zip\Builder;
 class Import {
 	const PLUGIN_SVN_BASE = 'https://plugins.svn.wordpress.org';
 
-	/**
-	 * Connector IDs that WordPress core registers itself.
-	 *
-	 * A plugin that registers one of these is changing an existing connector,
-	 * not providing a new one.
-	 */
-	const CORE_CONNECTOR_IDS = array( 'akismet', 'anthropic', 'google', 'openai' );
-
 	// Readme fields which get stored in plugin meta
 	public $readme_fields = array(
 		'donate_link',
@@ -1250,8 +1242,7 @@ class Import {
 			return preg_match( '!\.(?:js|jsx|css)$!i', $filename );
 		} ) );
 
-		// Find dashboard widgets (wp_add_dashboard_widget() calls) and connectors
-		// (WP_Connector_Registry::register() or AI Client providers) in one pass.
+		// Find dashboard widgets and connectors in one pass.
 		$dashboard_widgets = array();
 		$found_connectors  = array();
 		foreach ( Filesystem::list_files( $base_dir, true, '!\.php$!i' ) as $filename ) {
@@ -1260,7 +1251,7 @@ class Import {
 				continue;
 			}
 
-			$contents = file_get_contents( $filename );
+			$contents = file_get_contents( $filename ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
 			if ( ! $contents ) {
 				continue;
 			}
@@ -1694,11 +1685,12 @@ class Import {
 	/**
 	 * Look for connector registrations within a single PHP file.
 	 *
-	 * Two forms are recognised:
+	 * Two forms are recognized:
 	 *  - `$registry->register( 'id', array( ... ) )` calls whose arguments
-	 *    include `type` and `authentication` keys, or whose arguments are not
-	 *    an inline array (then only the ID is known). They only count when the
-	 *    plugin hooks `wp_connectors_init` in any of its files.
+	 *    include `type` and `authentication` keys, or, in a file that hooks
+	 *    `wp_connectors_init`, whose arguments are not an inline array (then
+	 *    only the ID is known). They only count when the plugin hooks
+	 *    `wp_connectors_init` in any of its files.
 	 *  - `->registerProvider()` calls on the WordPress AI Client registry. Core
 	 *    turns each registered AI provider into a connector.
 	 *
@@ -1718,7 +1710,7 @@ class Import {
 			return self::find_connectors_in_contents( '' );
 		}
 
-		return self::find_connectors_in_contents( (string) file_get_contents( $filename ) );
+		return self::find_connectors_in_contents( (string) file_get_contents( $filename ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
 	}
 
 	/**
@@ -1736,9 +1728,7 @@ class Import {
 			'unregistered' => array(),
 		);
 
-		// The hook and the register() call can live in different files, so they are
-		// matched up in filter_connectors(). Only tokenise files that could hold a
-		// connector definition or the hook callback.
+		// The hook can live in another file, so also tokenize files that could hold a connector definition.
 		if ( $found['uses_hook'] || false !== stripos( $contents, 'authentication' ) ) {
 			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->register' ) as $args ) {
 				$id   = $args[0] ?? null;
@@ -1747,8 +1737,8 @@ class Import {
 					continue;
 				}
 
-				// Arguments that aren't an inline array can't be read, so the connector is listed without its details.
-				if ( null === $data ) {
+				// Unreadable arguments are only trusted next to the hook, as other registries share register( $name, $args ).
+				if ( null === $data && $found['uses_hook'] ) {
 					$data = array();
 				} elseif ( ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
 					continue;
@@ -1807,7 +1797,8 @@ class Import {
 				if ( ! $uses_hook ) {
 					continue;
 				}
-				if ( in_array( $connector['id'], self::CORE_CONNECTOR_IDS, true ) || in_array( $connector['id'], $unregistered, true ) ) {
+				// Core registers these itself, so a plugin registering one changes an existing connector.
+				if ( in_array( $connector['id'], array( 'akismet', 'anthropic', 'google', 'openai' ), true ) || in_array( $connector['id'], $unregistered, true ) ) {
 					continue;
 				}
 				// Prefix the key so a numeric ID never turns into an integer index.

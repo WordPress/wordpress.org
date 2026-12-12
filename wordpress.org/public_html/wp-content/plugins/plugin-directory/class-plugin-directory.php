@@ -756,7 +756,7 @@ class Plugin_Directory {
 		// For any invalid values passed to browse, set it to featured instead
 		if (
 			! empty ( $wp_query->query['browse'] ) &&
-			! in_array( $wp_query->query['browse'], array( 'featured', 'popular', 'beta', 'blocks', 'block', 'new', 'favorites', 'adopt-me', 'updated', 'preview', 'dashboard-widgets', 'connectors' ) )
+			! in_array( $wp_query->query['browse'], array( 'featured', 'popular', 'beta', 'blocks', 'block', 'new', 'favorites', 'adopt-me', 'updated', 'preview', 'dashboard-widgets', 'connectors' ), true )
 		) {
 			 $wp_query->query['browse']      = 'featured';
 			 $wp_query->query_vars['browse'] = 'featured';
@@ -832,7 +832,7 @@ class Plugin_Directory {
 		}
 
 		// For /browse/ requests, we conditionally need to avoid querying the taxonomy for most views (as it's handled in code above)
-		if ( isset( $wp_query->query['browse'] ) && ! in_array( $wp_query->query['browse'], array( 'beta', 'blocks', 'block', 'featured', 'adopt-me', 'connectors' ) ) ) {
+		if ( isset( $wp_query->query['browse'] ) && ! in_array( $wp_query->query['browse'], array( 'beta', 'blocks', 'block', 'featured', 'adopt-me', 'connectors' ), true ) ) {
 			unset( $wp_query->query_vars['browse'] );
 
 			add_filter( 'the_posts', function( $posts, $wp_query ) {

@@ -365,6 +365,9 @@ PHP;
 		);
 	}
 
+	/**
+	 * Nullsafe instance method calls (`?->name`).
+	 */
 	public function test_method_call_matches_nullsafe_operator() {
 		$this->assertSame(
 			array( array( 'id' ) ),
@@ -372,6 +375,9 @@ PHP;
 		);
 	}
 
+	/**
+	 * A method needle skips plain function and static calls.
+	 */
 	public function test_method_call_ignores_function_and_static_calls() {
 		$this->assertSame(
 			array(),
@@ -379,6 +385,9 @@ PHP;
 		);
 	}
 
+	/**
+	 * A function needle still skips method calls.
+	 */
 	public function test_function_call_still_ignores_method_calls() {
 		$this->assertSame(
 			array(),

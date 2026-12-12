@@ -5,46 +5,81 @@
  * @package WordPressdotorg\Plugin_Directory\Tests
  */
 
+declare( strict_types = 1 );
+
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Plugin_Directory\CLI\Import;
 
 /**
+ * Tests connector detection during plugin import.
+ *
  * @group import
  */
 #[Group( 'import' )]
 class Import_Connectors_Test extends TestCase {
 
+	/**
+	 * Temporary files created by the test.
+	 *
+	 * @var string[]
+	 */
 	private array $files = array();
 
+	/**
+	 * Removes the temporary files.
+	 */
 	protected function tearDown(): void {
 		foreach ( $this->files as $file ) {
-			unlink( $file );
+			wp_delete_file( $file );
 		}
 		$this->files = array();
 	}
 
+	/**
+	 * Writes a temporary file with the given extension.
+	 *
+	 * @param string $extension File extension.
+	 * @param string $contents  File contents.
+	 * @return string Path of the file.
+	 */
 	private function temp_file( string $extension, string $contents ): string {
 		$base = tempnam( sys_get_temp_dir(), 'connector' );
-		unlink( $base );
+		wp_delete_file( $base );
 		$file = $base . '.' . $extension;
-		file_put_contents( $file, $contents );
+		file_put_contents( $file, $contents ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
 		$this->files[] = $file;
 
 		return $file;
 	}
 
+	/**
+	 * Scans PHP source for connectors.
+	 *
+	 * @param string $php PHP source without the opening tag.
+	 * @return array Result of Import::find_connectors_in_file().
+	 */
 	private function find( string $php ): array {
 		$file = $this->temp_file( 'php', "<?php\n" . $php );
 
 		return Import::find_connectors_in_file( $file );
 	}
 
+	/**
+	 * Scans PHP source and filters the result like an import of a single-file plugin.
+	 *
+	 * @param string $php  PHP source without the opening tag.
+	 * @param string $slug Plugin slug.
+	 * @return array[] Connectors the plugin provides.
+	 */
 	private function connectors( string $php, string $slug = 'my-plugin' ): array {
 		return Import::filter_connectors( array( $this->find( $php ) ), $slug );
 	}
 
-	public function test_registered_connector_is_found() {
+	/**
+	 * A registration inside the hook callback is found with its details.
+	 */
+	public function test_registered_connector_is_found(): void {
 		$php = <<<'PHP'
 add_action( 'wp_connectors_init', function ( WP_Connector_Registry $registry ) {
 	$registry->register(
@@ -74,13 +109,19 @@ PHP;
 		);
 	}
 
-	public function test_register_without_connectors_hook_is_ignored() {
+	/**
+	 * A registration is ignored when the plugin never hooks wp_connectors_init.
+	 */
+	public function test_register_without_connectors_hook_is_ignored(): void {
 		$php = "\$registry->register( 'acme', array( 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );";
 
 		$this->assertSame( array(), $this->connectors( $php ) );
 	}
 
-	public function test_hook_and_registration_in_different_files() {
+	/**
+	 * The hook in one file validates a registration in another.
+	 */
+	public function test_hook_and_registration_in_different_files(): void {
 		$hook     = $this->find( "add_action( 'wp_connectors_init', array( 'Acme_Connector', 'register' ) );" );
 		$register = $this->find( "class Acme_Connector {\n\tpublic static function register( \$registry ) {\n\t\t\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'api_key' ) ) );\n\t}\n}" );
 
@@ -99,7 +140,7 @@ PHP;
 	/**
 	 * Registrations whose args aren't inline are listed by ID only, and still honor the ID skip rules.
 	 */
-	public function test_registration_with_args_in_variable_is_found() {
+	public function test_registration_with_args_in_variable_is_found(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$args = array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) );\n"
 			. "\$registry->register( 'acme', \$args );\n"
@@ -118,7 +159,20 @@ PHP;
 		);
 	}
 
-	public function test_unrelated_register_calls_are_ignored() {
+	/**
+	 * Other registries' register( $name, $args ) calls outside the hook's file are not connectors.
+	 */
+	public function test_args_in_variable_outside_hook_file_are_ignored(): void {
+		$hook     = $this->find( "add_action( 'wp_connectors_init', 'cb' );" );
+		$patterns = $this->find( "// Requires authentication.\nWP_Block_Patterns_Registry::get_instance()->register( 'acme/hero', \$pattern );" );
+
+		$this->assertSame( array(), Import::filter_connectors( array( $hook, $patterns ), 'my-plugin' ) );
+	}
+
+	/**
+	 * Register calls without connector arguments are ignored.
+	 */
+	public function test_unrelated_register_calls_are_ignored(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$this->register( 'thing', array( 'label' => 'Thing' ) );\n"
 			. "\$this->register( \$id, array( 'type' => 'x', 'authentication' => array() ) );";
@@ -126,14 +180,20 @@ PHP;
 		$this->assertSame( array(), $this->connectors( $php ) );
 	}
 
-	public function test_core_connector_ids_are_ignored() {
+	/**
+	 * Connectors core registers itself are not listed.
+	 */
+	public function test_core_connector_ids_are_ignored(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$registry->register( 'openai', array( 'name' => 'OpenAI', 'type' => 'ai_provider', 'authentication' => array( 'method' => 'api_key' ) ) );";
 
 		$this->assertSame( array(), $this->connectors( $php ) );
 	}
 
-	public function test_replaced_connectors_are_ignored() {
+	/**
+	 * A connector the plugin unregisters first is a replacement, not a new one.
+	 */
+	public function test_replaced_connectors_are_ignored(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$registry->unregister( 'acme' );\n"
 			. "\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );";
@@ -141,21 +201,30 @@ PHP;
 		$this->assertSame( array(), $this->connectors( $php ) );
 	}
 
-	public function test_unregister_in_another_file_is_respected() {
+	/**
+	 * An unregister call in another file still marks the connector as replaced.
+	 */
+	public function test_unregister_in_another_file_is_respected(): void {
 		$register   = $this->find( "add_action( 'wp_connectors_init', 'cb' );\n\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );" );
 		$unregister = $this->find( "add_action( 'wp_connectors_init', 'cb' );\n\$registry->unregister( 'acme' );" );
 
 		$this->assertSame( array(), Import::filter_connectors( array( $register, $unregister ), 'my-plugin' ) );
 	}
 
-	public function test_connector_for_another_plugin_is_ignored() {
+	/**
+	 * A connector whose plugin file belongs to another plugin is ignored.
+	 */
+	public function test_connector_for_another_plugin_is_ignored(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ), 'plugin' => array( 'file' => 'other-plugin/other.php' ) ) );";
 
 		$this->assertSame( array(), $this->connectors( $php ) );
 	}
 
-	public function test_connector_without_plugin_file_is_kept() {
+	/**
+	 * A connector without a plugin file is kept.
+	 */
+	public function test_connector_without_plugin_file_is_kept(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );";
 
@@ -171,7 +240,10 @@ PHP;
 		);
 	}
 
-	public function test_duplicate_registrations_are_listed_once() {
+	/**
+	 * The same ID registered twice is listed once.
+	 */
+	public function test_duplicate_registrations_are_listed_once(): void {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );\n"
 			. "\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );";
@@ -179,7 +251,10 @@ PHP;
 		$this->assertCount( 1, $this->connectors( $php ) );
 	}
 
-	public function test_numeric_id_does_not_replace_ai_provider() {
+	/**
+	 * A numeric connector ID does not overwrite an AI provider entry.
+	 */
+	public function test_numeric_id_does_not_replace_ai_provider(): void {
 		$provider = $this->find( "use WordPress\\AiClient\\AiClient;\nAiClient::defaultRegistry()->registerProvider( Acme_Provider::class );" );
 		$register = $this->find( "add_action( 'wp_connectors_init', 'cb' );\n\$registry->register( '0', array( 'name' => 'Zero', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );" );
 
@@ -189,9 +264,12 @@ PHP;
 		);
 	}
 
-	public function test_ai_provider_is_found() {
+	/**
+	 * AI Client providers count as connectors without the hook.
+	 */
+	public function test_ai_provider_is_found(): void {
 		$php = "use WordPress\\AiClient\\AiClient;\n"
-			. "AiClient::defaultRegistry()->registerProvider( Acme_Provider::class );";
+			. 'AiClient::defaultRegistry()->registerProvider( Acme_Provider::class );';
 
 		$this->assertSame(
 			array(
@@ -205,11 +283,17 @@ PHP;
 		);
 	}
 
-	public function test_register_provider_without_ai_client_is_ignored() {
-		$this->assertSame( array(), $this->connectors( "\$container->registerProvider( Foo::class );" ) );
+	/**
+	 * A registerProvider() call on something other than the AI Client is ignored.
+	 */
+	public function test_register_provider_without_ai_client_is_ignored(): void {
+		$this->assertSame( array(), $this->connectors( '$container->registerProvider( Foo::class );' ) );
 	}
 
-	public function test_non_php_files_are_ignored() {
+	/**
+	 * Only PHP files are scanned.
+	 */
+	public function test_non_php_files_are_ignored(): void {
 		$file = $this->temp_file( 'js', "wp_connectors_init; registry->register( 'acme', {} );" );
 
 		$this->assertSame(
