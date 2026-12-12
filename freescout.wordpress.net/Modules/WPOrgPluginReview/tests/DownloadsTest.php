@@ -11,6 +11,7 @@ namespace Modules\WPOrgPluginReview\Tests;
 
 use App\User;
 use Modules\WPOrgPluginReview\Providers\WPOrgPluginReviewServiceProvider;
+use Modules\WPOrgPluginReview\Services\OpenOrder;
 use Modules\WPOrgPluginReview\Services\Reviewers;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
@@ -56,6 +57,13 @@ final class DownloadsTest extends TestCase {
 		$this->assertStringContainsString( 'class="wporg-downloads-copy"', $html );
 		$this->assertStringContainsString( 'class="wporg-downloads-clear"', $html );
 		$this->assertStringContainsString( 'Copy :count URLs', html_entity_decode( $html ) );
+
+		// One for each group the Open buttons open, those their +1 and +2 opened apart.
+		for ( $group = 0; $group < OpenOrder::GROUPS; $group++ ) {
+			$this->assertStringContainsString( '<li class="wporg-downloads hidden" data-group="' . $group . '"', $html );
+		}
+		$this->assertStringContainsString( 'Copy :count URLs (+:group)', html_entity_decode( $html ) );
+		$this->assertSame( OpenOrder::GROUPS, substr_count( $html, 'class="wporg-downloads-copy"' ) );
 
 		$scripts = implode( ' ', (array) \Eventy::filter( 'javascripts', array() ) );
 		$this->assertStringContainsString( '/js/downloads.js', $scripts );

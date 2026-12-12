@@ -50,14 +50,43 @@
 					<span class="wporg-worklist-count">{{ count( $conversations ) }}</span>
 				</h2>
 				@if ( 'participating' === $section && $conversations )
-					{{-- Opens the active ones in new tabs; hovering or focusing a button marks which, in order. --}}
+					@php
+						$open_buttons = array(
+							'oldest'   => array(
+								'label' => __( 'Open Oldest First' ),
+								'title' => __( 'Opens the active ones that waited :hours hours or more in new tabs, the longest waiting first.', array( 'hours' => \Modules\WPOrgPluginReview\Services\OpenOrder::MIN_AGE_HOURS ) ),
+							),
+							'progress' => array(
+								'label' => __( 'Open Progress Based' ),
+								'title' => __( 'Opens the active ones in new tabs, the longest waiting first, after waiting longer the more the team replied to them.' ),
+							),
+						);
+					@endphp
+					{{--
+						Opens the active ones in new tabs, a group at a time: each button's own, or with its +1 and +2, the next groups in the same order,
+						whose URLs the header copies on their own. Hovering or focusing a button marks which, in order.
+					--}}
 					<div class="wporg-worklist-open" data-strings="{{ json_encode( array( 'blocked' => __( 'Your browser blocked :count of the tabs. Allow pop-ups for this site, then try again.' ) ) ) }}">
-						<button type="button" class="btn btn-default btn-sm wporg-worklist-open-button" data-conversations="{{ implode( ',', $open['oldest'] ) }}" title="{{ __( 'Opens the active ones that waited :hours hours or more in new tabs, the longest waiting first.', array( 'hours' => \Modules\WPOrgPluginReview\Services\OpenOrder::MIN_AGE_HOURS ) ) }}" @if ( ! $open['oldest'] ) disabled @endif>
-							{{ __( 'Open Oldest First' ) }} <span class="wporg-worklist-open-count">{{ count( $open['oldest'] ) }}</span>
-						</button>
-						<button type="button" class="btn btn-default btn-sm wporg-worklist-open-button" data-conversations="{{ implode( ',', $open['progress'] ) }}" title="{{ __( 'Opens the active ones in new tabs, the longest waiting first, after waiting longer the more the team replied to them.' ) }}" @if ( ! $open['progress'] ) disabled @endif>
-							{{ __( 'Open Progress Based' ) }} <span class="wporg-worklist-open-count">{{ count( $open['progress'] ) }}</span>
-						</button>
+						@foreach ( $open_buttons as $order => $open_button )
+							@php
+								$groups = $open[ $order ];
+							@endphp
+							<div class="btn-group wporg-worklist-open-group" role="group" aria-label="{{ $open_button['label'] }}">
+								<button type="button" class="btn btn-default btn-sm wporg-worklist-open-button" data-conversations="{{ implode( ',', $groups[0] ) }}" title="{{ $open_button['title'] }}" @if ( ! $groups[0] ) disabled @endif>
+									{{ $open_button['label'] }} <span class="wporg-worklist-open-count">{{ count( $groups[0] ) }}</span>
+								</button>
+								@for ( $group = 1; $group < count( $groups ); $group++ )
+									@php
+										$previous   = 1 === $group ? $open_button['label'] : '+' . ( $group - 1 );
+										$next_label = __( ':button, group +:group', array( 'button' => $open_button['label'], 'group' => $group ) );
+										$next_title = $groups[ $group ]
+											? __( 'Opens the next :count in new tabs, after those of :previous, in the same order. The header copies their URLs on their own, as +:group.', array( 'count' => count( $groups[ $group ] ), 'previous' => $previous, 'group' => $group ) )
+											: __( 'There are no more to open after those of :previous.', array( 'previous' => $previous ) );
+									@endphp
+									<button type="button" class="btn btn-default btn-sm wporg-worklist-open-button wporg-worklist-open-next" data-group="{{ $group }}" data-conversations="{{ implode( ',', $groups[ $group ] ) }}" aria-label="{{ $next_label }}" title="{{ $next_title }}" @if ( ! $groups[ $group ] ) disabled @endif>+{{ $group }}</button>
+								@endfor
+							</div>
+						@endforeach
 						<a class="wporg-worklist-open-limit" href="{{ route( 'users.profile', array( 'id' => auth()->id() ) ) }}" title="{{ __( 'Change it in your profile' ) }}">{{ __( 'Up to :limit at a time', array( 'limit' => $limit ) ) }}</a>
 					</div>
 				@endif

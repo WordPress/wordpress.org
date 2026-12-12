@@ -23,7 +23,7 @@ use Modules\WPOrgPluginReview\Services\Worklist;
  * Shows the plugins team's mailbox's My Reviews and My Cases folders: a team's open and pending conversations that a
  * member replied to, that they're mentioned in, and that need someone. They're the agent's own unless they choose
  * another member; My Cases can also be filtered by tag. The active ones they're participating in can be opened in new
- * tabs, the longest waiting first or by progress.
+ * tabs, the longest waiting first or by progress, a group at a time: the first ones, or the next groups after them.
  */
 final class WorklistController extends Controller {
 
@@ -71,8 +71,8 @@ final class WorklistController extends Controller {
 		$sections  = Worklist::load( $ids );
 		$limit     = OpenOrder::limit( $viewer );
 		$open      = array(
-			'oldest'   => OpenOrder::oldest_first( $sections['participating'], $limit ),
-			'progress' => OpenOrder::progress_based( $sections['participating'], $limit ),
+			'oldest'   => OpenOrder::groups( OpenOrder::oldest_first( $sections['participating'], $limit * OpenOrder::GROUPS ), $limit ),
+			'progress' => OpenOrder::groups( OpenOrder::progress_based( $sections['participating'], $limit * OpenOrder::GROUPS ), $limit ),
 		);
 		$folders   = $mailbox->getAssesibleFolders();
 		$folder    = $folders->first( array( $list, 'is_folder' ) ) ?? $list->folder( $mailbox );

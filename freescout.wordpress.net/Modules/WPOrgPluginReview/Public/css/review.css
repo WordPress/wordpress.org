@@ -421,6 +421,17 @@
 	margin-left: 2px;
 }
 
+/* Each button's +1 and +2, which open the next groups, stay small at its end. */
+.wporg-worklist-open-group {
+	display: inline-flex;
+}
+
+.wporg-worklist-open-group .wporg-worklist-open-next {
+	padding-right: 7px;
+	padding-left: 7px;
+	font-weight: 600;
+}
+
 .wporg-worklist-open-limit {
 	color: var( --fs-text-soft, #4a5561 );
 	font-size: 12px;

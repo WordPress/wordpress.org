@@ -216,6 +216,21 @@ final class OpenOrderTest extends TestCase {
 	}
 
 	/**
+	 * The conversations to open split into the groups each button and its +1 and +2 open, as many each, in order.
+	 *
+	 * @return void
+	 */
+	public function test_groups(): void {
+		$ids = array( 7, 3, 9, 1, 4, 8, 2 );
+
+		$this->assertSame( array( array( 7, 3, 9 ), array( 1, 4, 8 ), array( 2 ) ), OpenOrder::groups( $ids, 3 ) );
+		$this->assertSame( array( array( 7, 3 ), array( 9, 1 ), array( 4, 8 ) ), OpenOrder::groups( $ids, 2 ) );
+		$this->assertSame( array( $ids, array(), array() ), OpenOrder::groups( $ids, 25 ) );
+		$this->assertSame( array( array(), array(), array() ), OpenOrder::groups( array(), 25 ) );
+		$this->assertCount( OpenOrder::GROUPS, OpenOrder::groups( $ids, 0 ) );
+	}
+
+	/**
 	 * How many open at a time is 25, unless the agent chose otherwise, from 1 to 100.
 	 *
 	 * @return void
@@ -273,6 +288,26 @@ final class OpenOrderTest extends TestCase {
 		$this->assertStringContainsString( 'Open Oldest First', $html );
 		$this->assertStringContainsString( 'Open Progress Based', $html );
 		$this->assertStringContainsString( 'Up to 10 at a time', $html );
+	}
+
+	/**
+	 * Each button's +1 and +2 carry the next groups, in the same order, and are disabled when there are no more.
+	 *
+	 * @return void
+	 */
+	public function test_page_has_the_next_groups(): void {
+		$day  = $this->conversation( 1, 24 );
+		$week = $this->conversation( 9, 168 );
+		OpenOrder::set_limit( $this->reviewer, 1 );
+
+		$html = $this->actingAs( $this->reviewer )->get( Worklist::reviews()->url( (int) $this->mailbox->id ) )->getContent();
+
+		// Both buttons open the week-old one first, and their +1 the day-old one.
+		$this->assertSame( 2, substr_count( $html, 'data-conversations="' . $week->id . '"' ) );
+		$this->assertSame( 2, substr_count( $html, 'data-group="1" data-conversations="' . $day->id . '"' ) );
+		$this->assertSame( 2, substr_count( $html, 'data-group="2" data-conversations=""' ) );
+		$this->assertSame( 2, preg_match_all( '/data-group="2"[^>]* disabled\s*>\+2</', $html ) );
+		$this->assertSame( 0, preg_match_all( '/data-group="1"[^>]* disabled\s*>\+1</', $html ) );
 	}
 
 	/**
