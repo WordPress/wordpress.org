@@ -20,7 +20,7 @@ use WordPressdotorg\Plugin_Directory\CLI\Import;
 class Import_Connectors_Test extends TestCase {
 
 	/**
-	 * Each connector is stored with its ID, name, type and authentication method.
+	 * Each connector is stored with its ID, name, type and authentication method, even a method core doesn't know yet.
 	 */
 	public function test_reads_connectors(): void {
 		$json = wp_json_encode(
@@ -37,7 +37,7 @@ class Import_Connectors_Test extends TestCase {
 				'other'      => array(
 					'name'           => 'Other',
 					'type'           => 'storage',
-					'authentication' => array( 'method' => 'none' ),
+					'authentication' => array( 'method' => 'oauth' ),
 				),
 			)
 		);
@@ -54,7 +54,7 @@ class Import_Connectors_Test extends TestCase {
 					'id'             => 'other',
 					'name'           => 'Other',
 					'type'           => 'storage',
-					'authentication' => 'none',
+					'authentication' => 'oauth',
 				),
 			),
 			Import::parse_connector_json( $json )
@@ -71,7 +71,7 @@ class Import_Connectors_Test extends TestCase {
 	}
 
 	/**
-	 * Entries core would reject, and files that aren't a JSON object, add no connectors.
+	 * Entries missing a valid ID, name, type or authentication method, and files that aren't a JSON object, add no connectors.
 	 */
 	public function test_skips_invalid_entries(): void {
 		$auth = array( 'method' => 'api_key' );
@@ -93,11 +93,6 @@ class Import_Connectors_Test extends TestCase {
 				'no-auth'    => array(
 					'name' => 'No Auth',
 					'type' => 'ai_provider',
-				),
-				'bad-method' => array(
-					'name'           => 'Bad Method',
-					'type'           => 'ai_provider',
-					'authentication' => array( 'method' => 'oauth' ),
 				),
 				'not-object' => 'ai_provider',
 			)

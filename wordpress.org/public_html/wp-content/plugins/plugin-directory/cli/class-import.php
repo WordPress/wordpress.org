@@ -1670,8 +1670,9 @@ class Import {
 	 * Read the connectors a plugin declares in its connector.json file.
 	 *
 	 * The file is an object keyed by connector ID, each value taking the same
-	 * arguments as `WP_Connector_Registry::register()`. Entries that core would
-	 * refuse to register are skipped.
+	 * arguments as `WP_Connector_Registry::register()`. Entries without a valid
+	 * ID, a name, a type or an authentication method are skipped. The method is
+	 * kept as given, so methods core adds later still count.
 	 *
 	 * @param string $contents Contents of connector.json.
 	 * @return array[] List of connectors with `id`, `name`, `type` and `authentication` keys.
@@ -1690,7 +1691,7 @@ class Import {
 				! is_array( $connector ) ||
 				! is_string( $connector['name'] ?? null ) || '' === $connector['name'] ||
 				! is_string( $connector['type'] ?? null ) || '' === $connector['type'] ||
-				! in_array( $connector['authentication']['method'] ?? null, array( 'api_key', 'application_password', 'none' ), true )
+				! is_string( $connector['authentication']['method'] ?? null ) || '' === $connector['authentication']['method']
 			) {
 				continue;
 			}
