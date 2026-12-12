@@ -291,6 +291,32 @@ final class OpenOrderTest extends TestCase {
 	}
 
 	/**
+	 * The section of the reviews that need a reviewer has Open Oldest First too, for its own conversations, and not
+	 * Open Progress Based.
+	 *
+	 * @return void
+	 */
+	public function test_needs_section_has_the_oldest_first_button(): void {
+		$mine       = $this->conversation( 1, 30 );
+		$unanswered = $this->conversation( 0, 24 );
+
+		$html = $this->actingAs( $this->reviewer )->get( Worklist::reviews()->url( (int) $this->mailbox->id ) )->getContent();
+		preg_match( '#data-section="needs".*?</section>#s', $html, $needs );
+		preg_match( '#data-section="participating".*?</section>#s', $html, $participating );
+		$needs         = $needs[0] ?? '';
+		$participating = $participating[0] ?? '';
+
+		$this->assertStringContainsString( 'Open Oldest First', $needs );
+		$this->assertStringNotContainsString( 'Open Progress Based', $needs );
+		$this->assertSame( 1, substr_count( $needs, 'data-conversations="' . $unanswered->id . '"' ) );
+		$this->assertStringNotContainsString( 'data-conversations="' . $mine->id . '"', $needs );
+
+		$this->assertStringContainsString( 'Open Oldest First', $participating );
+		$this->assertStringContainsString( 'Open Progress Based', $participating );
+		$this->assertSame( 2, substr_count( $participating, 'data-conversations="' . $mine->id . '"' ) );
+	}
+
+	/**
 	 * Each button's +1 and +2 carry the next groups, in the same order, and are disabled when there are no more.
 	 *
 	 * @return void

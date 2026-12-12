@@ -38,6 +38,7 @@
 		<span class="wporg-worklist-scope text-help">{{ __( 'Open and pending conversations assigned to :team.', array( 'team' => $list->team ) ) }}</span>
 	</form>
 
+	{{-- In Worklist::PAGE_SECTIONS' order: the ones that need someone and those the member is mentioned in when they have any, then the ones they're participating in. --}}
 	@foreach ( $sections as $section => $conversations )
 		@php
 			// Conversations someone is participating in can be changed together, with FreeScout's own bulk actions.
@@ -49,7 +50,7 @@
 					{{ $headings[ $section ] }}
 					<span class="wporg-worklist-count">{{ count( $conversations ) }}</span>
 				</h2>
-				@if ( 'participating' === $section && $conversations )
+				@if ( isset( $open[ $section ] ) && $conversations )
 					@php
 						$open_buttons = array(
 							'oldest'   => array(
@@ -67,9 +68,10 @@
 						whose URLs the header copies on their own. Hovering or focusing a button marks which, in order.
 					--}}
 					<div class="wporg-worklist-open" data-strings="{{ json_encode( array( 'blocked' => __( 'Your browser blocked :count of the tabs. Allow pop-ups for this site, then try again.' ) ) ) }}">
-						@foreach ( $open_buttons as $order => $open_button )
+						{{-- Only the orders the section is opened in, as Worklist::OPENABLE_SECTIONS says. --}}
+						@foreach ( array_intersect_key( $open_buttons, $open[ $section ] ) as $order => $open_button )
 							@php
-								$groups = $open[ $order ];
+								$groups = $open[ $section ][ $order ];
 							@endphp
 							<div class="btn-group wporg-worklist-open-group" role="group" aria-label="{{ $open_button['label'] }}">
 								<button type="button" class="btn btn-default btn-sm wporg-worklist-open-button" data-conversations="{{ implode( ',', $groups[0] ) }}" title="{{ $open_button['title'] }}" @if ( ! $groups[0] ) disabled @endif>
