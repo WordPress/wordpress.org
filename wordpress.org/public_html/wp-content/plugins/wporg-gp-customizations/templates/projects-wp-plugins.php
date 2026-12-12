@@ -57,6 +57,12 @@ gp_tmpl_header();
 	</div>
 <?php endif; ?>
 
+<?php if ( \WordPressdotorg\GlotPress\Customizations\Translation_Publishers::get_user_ids( $project ) ) : ?>
+	<div class="wporg-notice wporg-notice-info">
+		<p>This plugin&#8217;s developers publish machine translations that haven&#8217;t been reviewed by a human yet. They are used wherever no approved translation exists. You can help by reviewing and improving the suggestions waiting in your language.</p>
+	</div>
+<?php endif; ?>
+
 <?php if ( $has_error ) : ?>
 	<div class="wporg-notice wporg-notice-error">
 		<p>This plugin is not <a href="https://developer.wordpress.org/plugins/internationalization/how-to-internationalize-your-plugin/">properly prepared for localization</a>. If you would like to translate this plugin, <a href="<?php echo esc_url( 'https://wordpress.org/support/plugin/' . $project->slug ); ?>">please contact the author</a>.</p>

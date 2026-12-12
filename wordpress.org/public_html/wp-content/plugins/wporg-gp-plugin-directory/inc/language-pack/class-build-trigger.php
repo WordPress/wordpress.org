@@ -4,6 +4,7 @@ namespace WordPressdotorg\GlotPress\Plugin_Directory\Language_Pack;
 
 use GP;
 use WordPressdotorg\GlotPress\Plugin_Directory\Plugin;
+use WordPressdotorg\GlotPress\Customizations\Translation_Publishers;
 
 class Build_Trigger {
 
@@ -46,8 +47,8 @@ class Build_Trigger {
 	public function queue_project_on_translation_edit( $translation ) {
 		global $wpdb;
 
-		// Only current translations without warnings.
-		if ( 'current' !== $translation->status || ! empty( $translation->warnings ) ) {
+		// Only current translations, or waiting ones of Translation Publishers, without warnings.
+		if ( ! in_array( $translation->status, array( 'current', 'waiting' ), true ) || ! empty( $translation->warnings ) ) {
 			return;
 		}
 
@@ -57,6 +58,10 @@ class Build_Trigger {
 		);
 
 		if ( ! $project || ! Plugin::project_is_plugin( $project->path ) ) {
+			return;
+		}
+
+		if ( 'waiting' === $translation->status && ! Translation_Publishers::is_publisher( $translation->user_id, $project ) ) {
 			return;
 		}
 
