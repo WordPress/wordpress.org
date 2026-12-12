@@ -1686,11 +1686,12 @@ class Import {
 	 * Look for connector registrations within a single PHP file.
 	 *
 	 * Two forms are recognized:
-	 *  - `$registry->register( 'id', array( ... ) )` calls whose arguments
-	 *    include `type` and `authentication` keys, or, in a file that hooks
-	 *    `wp_connectors_init`, whose arguments are not an inline array (then
-	 *    only the ID is known). They only count when the plugin hooks
-	 *    `wp_connectors_init` in any of its files.
+	 *  - `$registry->register( 'id', array( ... ) )` calls on the first parameter
+	 *    of a `wp_connectors_init` callback, whose arguments include `type` and
+	 *    `authentication` keys or are not an inline array (then only the ID is
+	 *    known). The callback is either a closure passed to
+	 *    `add_action( 'wp_connectors_init', ... )`, or a function or method
+	 *    hooked by name, which may be declared in another file.
 	 *  - `->registerProvider()` calls on the WordPress AI Client registry. Core
 	 *    turns each registered AI provider into a connector.
 	 *
@@ -1700,9 +1701,10 @@ class Import {
 	 *
 	 * @param string $filename Pathname of the file.
 	 * @return array {
-	 *     @type bool     $uses_hook    Whether the file mentions `wp_connectors_init`.
-	 *     @type array[]  $registered   Connectors with `id`, `type`, `authentication` and `plugin_file` (string|null each).
-	 *     @type string[] $unregistered Connector IDs passed to unregister().
+	 *     @type string[] $callbacks    Lowercase names of functions or methods hooked to `wp_connectors_init`.
+	 *     @type array    $hooked       Calls made by inline `wp_connectors_init` callbacks, as `register` and `unregister` lists.
+	 *     @type array    $functions    Lowercase function or method name => calls on its first parameter, as `register` and `unregister` lists.
+	 *     @type int      $ai_providers Number of AI Client provider registrations.
 	 * }
 	 */
 	public static function find_connectors_in_file( $filename ) {
@@ -1722,52 +1724,18 @@ class Import {
 	 * @return array See Import::find_connectors_in_file().
 	 */
 	public static function find_connectors_in_contents( $contents ) {
+		$methods = array( 'register', 'unregister' );
+		$hooks   = Tokenisation_Helpers::find_hook_callbacks( $contents, 'wp_connectors_init', $methods );
+
 		$found = array(
-			'uses_hook'    => false !== stripos( $contents, 'wp_connectors_init' ),
-			'registered'   => array(),
-			'unregistered' => array(),
+			'callbacks'    => $hooks['names'],
+			'hooked'       => $hooks['calls'],
+			'functions'    => Tokenisation_Helpers::find_parameter_method_calls( $contents, $methods ),
+			'ai_providers' => 0,
 		);
 
-		// The hook can live in another file, so also tokenize files that could hold a connector definition.
-		if ( $found['uses_hook'] || false !== stripos( $contents, 'authentication' ) ) {
-			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->register' ) as $args ) {
-				$id   = $args[0] ?? null;
-				$data = $args[1] ?? null;
-				if ( ! is_string( $id ) || count( $args ) < 2 ) {
-					continue;
-				}
-
-				// Unreadable arguments are only trusted next to the hook, as other registries share register( $name, $args ).
-				if ( null === $data && $found['uses_hook'] ) {
-					$data = array();
-				} elseif ( ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
-					continue;
-				}
-
-				$found['registered'][] = array(
-					'id'             => $id,
-					'type'           => is_string( $data['type'] ?? null ) ? $data['type'] : null,
-					'authentication' => is_string( $data['authentication']['method'] ?? null ) ? $data['authentication']['method'] : null,
-					'plugin_file'    => is_string( $data['plugin']['file'] ?? null ) ? $data['plugin']['file'] : null,
-				);
-			}
-
-			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->unregister' ) as $args ) {
-				if ( is_string( $args[0] ?? null ) ) {
-					$found['unregistered'][] = $args[0];
-				}
-			}
-		}
-
 		if ( false !== stripos( $contents, 'AiClient' ) ) {
-			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->registerProvider' ) as $args ) {
-				$found['registered'][] = array(
-					'id'             => null,
-					'type'           => 'ai_provider',
-					'authentication' => null,
-					'plugin_file'    => null,
-				);
-			}
+			$found['ai_providers'] = count( Tokenisation_Helpers::find_function_calls( $contents, '->registerProvider' ) );
 		}
 
 		return $found;
@@ -1776,8 +1744,10 @@ class Import {
 	/**
 	 * Reduce the connectors found in a plugin's files to the ones it provides itself.
 	 *
-	 * A registration is dropped when:
-	 *  - no file of the plugin hooks `wp_connectors_init` (AI providers excepted),
+	 * Only calls made by a `wp_connectors_init` callback count. A registration
+	 * is dropped when:
+	 *  - its ID is not a literal string, or its arguments are an inline array
+	 *    without `type` and `authentication` keys,
 	 *  - its ID is one WordPress core registers,
 	 *  - the plugin also unregisters that ID (it replaces an existing connector),
 	 *  - its `plugin.file` points at a different plugin.
@@ -1787,39 +1757,91 @@ class Import {
 	 * @return array[] List of connectors with `id`, `type` and `authentication` keys.
 	 */
 	public static function filter_connectors( array $found, $plugin_slug ) {
-		$registered   = array_merge( array(), ...array_column( $found, 'registered' ) );
-		$unregistered = array_merge( array(), ...array_column( $found, 'unregistered' ) );
-		$uses_hook    = in_array( true, array_column( $found, 'uses_hook' ), true );
+		$callbacks = array_merge( array(), ...array_column( $found, 'callbacks' ) );
+
+		// Calls made by a hooked callback, kept per file so connectors stay in file order.
+		$registered   = array();
+		$unregistered = array();
+		foreach ( $found as $index => $file ) {
+			$hooked = array( $file['hooked'] );
+			foreach ( $file['functions'] as $name => $calls ) {
+				if ( in_array( (string) $name, $callbacks, true ) ) {
+					$hooked[] = $calls;
+				}
+			}
+
+			$registered[ $index ] = array();
+			foreach ( $hooked as $calls ) {
+				array_push( $registered[ $index ], ...( $calls['register'] ?? array() ) );
+				foreach ( $calls['unregister'] ?? array() as $args ) {
+					if ( is_string( $args[0] ?? null ) ) {
+						$unregistered[] = $args[0];
+					}
+				}
+			}
+		}
 
 		$connectors = array();
-		foreach ( $registered as $connector ) {
-			if ( null !== $connector['id'] ) {
-				if ( ! $uses_hook ) {
+		foreach ( $found as $index => $file ) {
+			foreach ( $registered[ $index ] as $args ) {
+				$connector = self::connector_from_register_args( $args );
+				if ( null === $connector ) {
 					continue;
 				}
 				// Core registers these itself, so a plugin registering one changes an existing connector.
 				if ( in_array( $connector['id'], array( 'akismet', 'anthropic', 'google', 'openai' ), true ) || in_array( $connector['id'], $unregistered, true ) ) {
 					continue;
 				}
-				// Prefix the key so a numeric ID never turns into an integer index.
-				if ( isset( $connectors[ 'id:' . $connector['id'] ] ) ) {
+				if ( null !== $connector['plugin_file'] && strtok( $connector['plugin_file'], '/' ) !== $plugin_slug ) {
 					continue;
+				}
+
+				// Prefix the key so a numeric ID never turns into an integer index.
+				$key = 'id:' . $connector['id'];
+				if ( ! isset( $connectors[ $key ] ) ) {
+					unset( $connector['plugin_file'] );
+					$connectors[ $key ] = $connector;
 				}
 			}
 
-			if ( null !== $connector['plugin_file'] && strtok( $connector['plugin_file'], '/' ) !== $plugin_slug ) {
-				continue;
-			}
-
-			unset( $connector['plugin_file'] );
-			if ( null === $connector['id'] ) {
-				$connectors[] = $connector;
-			} else {
-				$connectors[ 'id:' . $connector['id'] ] = $connector;
+			for ( $i = 0; $i < $file['ai_providers']; $i++ ) {
+				$connectors[] = array(
+					'id'             => null,
+					'type'           => 'ai_provider',
+					'authentication' => null,
+				);
 			}
 		}
 
 		return array_values( $connectors );
+	}
+
+	/**
+	 * Read a connector from the arguments of a `$registry->register()` call.
+	 *
+	 * @param array $args Resolved arguments, see Tokenisation_Helpers::find_function_calls().
+	 * @return array|null Connector with `id`, `type`, `authentication` and `plugin_file` keys, or null when it isn't one.
+	 */
+	private static function connector_from_register_args( array $args ) {
+		$id   = $args[0] ?? null;
+		$data = $args[1] ?? null;
+		if ( ! is_string( $id ) || count( $args ) < 2 ) {
+			return null;
+		}
+
+		// Arguments that aren't an inline array can't be read, so the connector is listed without its details.
+		if ( null === $data ) {
+			$data = array();
+		} elseif ( ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
+			return null;
+		}
+
+		return array(
+			'id'             => $id,
+			'type'           => is_string( $data['type'] ?? null ) ? $data['type'] : null,
+			'authentication' => is_string( $data['authentication']['method'] ?? null ) ? $data['authentication']['method'] : null,
+			'plugin_file'    => is_string( $data['plugin']['file'] ?? null ) ? $data['plugin']['file'] : null,
+		);
 	}
 
 	/**
