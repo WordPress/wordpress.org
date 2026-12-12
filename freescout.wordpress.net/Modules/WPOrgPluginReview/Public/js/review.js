@@ -82,13 +82,15 @@
 
 	/**
 	 * The parameters the worklists' Open buttons add to the conversations they open: when they were opened, and in
-	 * which position, so their plugins' download URLs keep that order.
+	 * which position, so their plugins' download URLs keep that order; and, for the +1 and +2 that open the next
+	 * groups, which group, so the header copies their URLs on their own.
 	 *
 	 * @type {Object<string, string>}
 	 */
 	const OPEN_PARAMS = {
 		batch: 'wporg_open_batch',
 		order: 'wporg_open_order',
+		group: 'wporg_open_group',
 	};
 
 	/**
@@ -817,12 +819,13 @@
 	);
 
 	/*
-	 * And open them in new tabs, in that order, telling each when and in which position it was opened; browsers block
-	 * all but the first, unless the site may open pop-ups.
+	 * And open them in new tabs, in that order, telling each when and in which position it was opened, and which group
+	 * when a +1 or +2 opened it; browsers block all but the first, unless the site may open pop-ups.
 	 */
 	$( document ).on( 'click', '.wporg-worklist-open-button', function () {
 		const $button = $( this );
 		const batch = String( Date.now() );
+		const group = Number( $button.attr( 'data-group' ) ) || 0;
 		let blocked = 0;
 
 		rowsToOpen( $button ).forEach( ( $row, index ) => {
@@ -834,6 +837,9 @@
 			const url = new URL( href, window.location.href );
 			url.searchParams.set( OPEN_PARAMS.batch, batch );
 			url.searchParams.set( OPEN_PARAMS.order, String( index + 1 ) );
+			if ( group > 0 ) {
+				url.searchParams.set( OPEN_PARAMS.group, String( group ) );
+			}
 			if ( ! window.open( url.href, '_blank' ) ) {
 				blocked++;
 			}

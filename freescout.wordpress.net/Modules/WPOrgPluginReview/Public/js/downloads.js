@@ -8,8 +8,13 @@
  * whose page doesn't hold its lock anymore are left out, and removed. Pages the worklists' Open buttons opened go in
  * the order they were opened, which their URL tells; the others in the order they loaded.
  *
+ * The pages the buttons' +1 and +2 opened, the next groups of conversations, go in groups of their own, which the
+ * header copies apart, each with a button of its own, so they can be reviewed in parallel. The other pages go with the
+ * buttons' own.
+ *
  * The sidebar's Plugins & Themes panel gets a button next to each plugin's download link, which adds its URL, or
- * removes it when it's there. Added URLs stay, after the others, until they're removed: no page holds them.
+ * removes it when it's there. Added URLs stay, after the others of the page's group, until they're removed: no page
+ * holds them.
  *
  * @param {jQuery} $ jQuery.
  */
@@ -44,7 +49,16 @@
 	const OPEN_PARAMS = {
 		batch: 'wporg_open_batch',
 		order: 'wporg_open_order',
+		group: 'wporg_open_group',
 	};
+
+	/**
+	 * How many groups the URLs go in: the Open buttons' own, 0, and the ones their +1 and +2 opened, as OpenOrder's
+	 * GROUPS.
+	 *
+	 * @type {number}
+	 */
+	const GROUPS = 3;
 
 	/**
 	 * How long "Copied" shows, in milliseconds.
@@ -93,18 +107,18 @@
 	let locked = false;
 
 	/**
-	 * The URLs the header shows, which are the ones it copies.
+	 * The URLs the header shows, by group, which are the ones it copies.
 	 *
-	 * @type {string[]}
+	 * @type {string[][]}
 	 */
 	let shown = [];
 
 	/**
-	 * Until when the header says they were copied, as a time in milliseconds.
+	 * Until when the header says a group's were copied, as a time in milliseconds, by group.
 	 *
-	 * @type {number}
+	 * @type {number[]}
 	 */
-	let copiedUntil = 0;
+	const copiedUntil = [];
 
 	/**
 	 * The refresh waiting for other pages' changes to settle.
@@ -139,19 +153,35 @@
 	}
 
 	/**
-	 * Where this page goes in the order: when the Open button that opened it was clicked, and in which position, or
-	 * else when it loaded; first time this conversation loaded in this tab, so a reload keeps its place.
+	 * A group, as a URL or the storage gives it: one of the next groups, or else 0, the Open buttons' own.
 	 *
-	 * @return {Object} Batch, a time in milliseconds, and order in it; 0 for pages that weren't opened together.
+	 * @param {string|number|null|undefined} value Value.
+	 * @return {number} Group.
+	 */
+	function toGroup( value ) {
+		const group = Number( value );
+
+		return Number.isInteger( group ) && group > 0 && group < GROUPS
+			? group
+			: 0;
+	}
+
+	/**
+	 * Where this page goes in the order: when the Open button that opened it was clicked, in which position, and in
+	 * which group, or else when it loaded; first time this conversation loaded in this tab, so a reload keeps its
+	 * place.
+	 *
+	 * @return {Object} Batch, a time in milliseconds, order in it, 0 for pages that weren't opened together, and group.
 	 */
 	function place() {
 		const params = new URLSearchParams( window.location.search );
 		const batch = Number( params.get( OPEN_PARAMS.batch ) );
 		const order = Number( params.get( OPEN_PARAMS.order ) );
+		const group = toGroup( params.get( OPEN_PARAMS.group ) );
 		const session = storage( 'sessionStorage' );
 		const key = PLACES + window.location.pathname;
 
-		let found = batch > 0 && order > 0 ? { batch, order } : null;
+		let found = batch > 0 && order > 0 ? { batch, order, group } : null;
 		if ( ! found && session ) {
 			try {
 				found = JSON.parse( session.getItem( key ) || 'null' );
@@ -160,7 +190,7 @@
 			}
 		}
 		if ( ! found || ! ( Number( found.batch ) > 0 ) ) {
-			found = { batch: Date.now(), order: 0 };
+			found = { batch: Date.now(), order: 0, group: 0 };
 		}
 
 		try {
@@ -169,7 +199,11 @@
 			// Then a reload puts it last.
 		}
 
-		return { batch: Number( found.batch ), order: Number( found.order ) };
+		return {
+			batch: Number( found.batch ),
+			order: Number( found.order ),
+			group: toGroup( found.group ),
+		};
 	}
 
 	/**
@@ -237,7 +271,25 @@
 	}
 
 	/**
-	 * Updates the header's buttons: shown once there are URLs, with how many.
+	 * What a group's Copy button says: how many URLs it copies, and which group, for the next ones.
+	 *
+	 * @param {Object} strings Strings.
+	 * @param {number} count   How many.
+	 * @param {number} group   Group.
+	 * @return {string} Label.
+	 */
+	function copyLabel( strings, count, group ) {
+		const one = group ? strings.one_group : strings.one;
+		const many = group ? strings.many_group : strings.many;
+
+		return String( ( 1 === count ? one : many ) || '' )
+			.replace( ':count', String( count ) )
+			.replace( ':group', String( group ) );
+	}
+
+	/**
+	 * Updates the header's buttons: each group's shown once it has URLs, with how many, and the one that forgets them
+	 * once any has.
 	 */
 	function refresh() {
 		const $items = $( '.wporg-downloads' );
@@ -252,18 +304,35 @@
 					Number( a.order ) - Number( b.order ) ||
 					Number( a.at ) - Number( b.at )
 			);
-			shown = [ ...new Set( found.map( ( item ) => item.url ) ) ];
+			shown = Array.from( { length: GROUPS }, ( unused, group ) => [
+				...new Set(
+					found
+						.filter( ( item ) => toGroup( item.group ) === group )
+						.map( ( item ) => item.url )
+				),
+			] );
 
 			const strings = $items.first().data( 'strings' ) || {};
-			let label = String(
-				( 1 === shown.length ? strings.one : strings.many ) || ''
-			).replace( ':count', String( shown.length ) );
-			if ( Date.now() < copiedUntil ) {
-				label = String( strings.copied || label );
-			}
+			$items.filter( '[data-group]' ).each( function () {
+				const $item = $( this );
+				const group = toGroup( $item.attr( 'data-group' ) );
+				const urls = shown[ group ];
 
-			$items.toggleClass( 'hidden', ! shown.length );
-			$items.find( '.wporg-downloads-label' ).text( label );
+				$item
+					.toggleClass( 'hidden', ! urls.length )
+					.find( '.wporg-downloads-label' )
+					.text(
+						Date.now() < ( copiedUntil[ group ] || 0 )
+							? String( strings.copied || '' )
+							: copyLabel( strings, urls.length, group )
+					);
+			} );
+			$items
+				.not( '[data-group]' )
+				.toggleClass(
+					'hidden',
+					! shown.some( ( urls ) => urls.length )
+				);
 			updateToggles();
 		} );
 	}
@@ -308,7 +377,7 @@
 	 */
 	function updateToggles() {
 		const strings = $( '.wporg-downloads' ).first().data( 'strings' ) || {};
-		const listed = new Set( shown.map( normalize ) );
+		const listed = new Set( shown.flat().map( normalize ) );
 
 		$( '.wporg-downloads-toggle' ).each( function () {
 			const $toggle = $( this );
@@ -330,7 +399,7 @@
 	}
 
 	/**
-	 * Adds a URL from the sidebar, after the others.
+	 * Adds a URL from the sidebar, after the others of this page's group.
 	 *
 	 * @param {string} url URL.
 	 */
@@ -347,6 +416,7 @@
 					url,
 					batch: Date.now(),
 					order: 0,
+					group: place().group,
 					at: Date.now(),
 					added: true,
 				} )
@@ -455,19 +525,25 @@
 		}
 	} );
 
-	// Copies them in quotes, separated by pipes, as the local tool reads them.
+	// Copies a group's in quotes, separated by pipes, as the local tool reads them.
 	$( document ).on( 'click', '.wporg-downloads-copy', ( event ) => {
 		event.preventDefault();
 
+		const group = toGroup(
+			$( event.currentTarget )
+				.closest( '.wporg-downloads' )
+				.attr( 'data-group' )
+		);
+		const urls = shown[ group ] || [];
 		const clipboard = window.navigator.clipboard;
-		if ( ! clipboard || ! shown.length ) {
+		if ( ! clipboard || ! urls.length ) {
 			return;
 		}
 
 		clipboard
-			.writeText( '"' + shown.join( '|' ) + '"' )
+			.writeText( '"' + urls.join( '|' ) + '"' )
 			.then( () => {
-				copiedUntil = Date.now() + COPIED_FOR;
+				copiedUntil[ group ] = Date.now() + COPIED_FOR;
 				refresh();
 				setTimeout( refresh, COPIED_FOR );
 			} )

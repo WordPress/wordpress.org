@@ -45,6 +45,14 @@ final class OpenOrder {
 	public const MIN_AGE_HOURS = 12;
 
 	/**
+	 * How many groups of conversations each Open button opens, one at a time: its own, and the ones its +1 and +2
+	 * open, the next ones in the same order, so they can be reviewed in parallel.
+	 *
+	 * @var int
+	 */
+	public const GROUPS = 3;
+
+	/**
 	 * How many days a conversation waits at least before it's opened by progress, by how many replies the team sent
 	 * to it: the most replies each wait is for. Replies are the team's emails, including the first if the team wrote
 	 * it, and not notes.
@@ -131,6 +139,24 @@ final class OpenOrder {
 		arsort( $ahead );
 
 		return array_slice( array_keys( $ahead ), 0, max( 0, $limit ) );
+	}
+
+	/**
+	 * Splits the conversations to open into the groups an Open button and its +1 and +2 open: the first ones, up to how
+	 * many open at a time, then the next as many, and so on.
+	 *
+	 * @param int[] $ids   Conversation IDs, in the order to open them.
+	 * @param int   $limit How many to open at a time.
+	 * @return int[][] GROUPS groups of conversation IDs, in order; empty when there aren't enough.
+	 */
+	public static function groups( array $ids, int $limit ): array {
+		$limit  = max( 1, $limit );
+		$groups = array();
+		for ( $group = 0; $group < self::GROUPS; $group++ ) {
+			$groups[] = array_slice( array_values( $ids ), $group * $limit, $limit );
+		}
+
+		return $groups;
 	}
 
 	/**
