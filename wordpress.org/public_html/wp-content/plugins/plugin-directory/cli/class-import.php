@@ -1250,26 +1250,25 @@ class Import {
 			return preg_match( '!\.(?:js|jsx|css)$!i', $filename );
 		} ) );
 
-		// Find dashboard widget registrations (wp_add_dashboard_widget calls).
+		// Find dashboard widgets (wp_add_dashboard_widget() calls) and connectors
+		// (WP_Connector_Registry::register() or AI Client providers) in one pass.
 		$dashboard_widgets = array();
+		$found_connectors  = array();
 		foreach ( Filesystem::list_files( $base_dir, true, '!\.php$!i' ) as $filename ) {
 			// Skip third-party dependencies — they are not the plugin itself.
 			if ( str_contains( $filename, '/vendor/' ) ) {
 				continue;
 			}
-			foreach ( self::find_dashboard_widgets_in_file( $filename ) as $widget ) {
+
+			$contents = file_get_contents( $filename );
+			if ( ! $contents ) {
+				continue;
+			}
+
+			foreach ( self::find_dashboard_widgets_in_contents( $contents ) as $widget ) {
 				$dashboard_widgets[] = $widget;
 			}
-		}
-
-		// Find connectors the plugin registers (WP_Connector_Registry::register() or AI Client providers).
-		$found_connectors = array();
-		foreach ( Filesystem::list_files( $base_dir, true, '!\.php$!i' ) as $filename ) {
-			// Skip third-party dependencies — they are not the plugin itself.
-			if ( str_contains( $filename, '/vendor/' ) ) {
-				continue;
-			}
-			$found_connectors[] = self::find_connectors_in_file( $filename );
+			$found_connectors[] = self::find_connectors_in_contents( $contents );
 		}
 		$connectors = self::filter_connectors( $found_connectors, $plugin_slug );
 
@@ -1672,6 +1671,18 @@ class Import {
 			return array();
 		}
 
+		return self::find_dashboard_widgets_in_contents( $contents );
+	}
+
+	/**
+	 * Look for wp_add_dashboard_widget() calls within PHP source.
+	 *
+	 * @see Import::find_dashboard_widgets_in_file()
+	 *
+	 * @param string $contents PHP source code.
+	 * @return string[] List of widget label strings (empty string for non-literal labels).
+	 */
+	public static function find_dashboard_widgets_in_contents( $contents ) {
 		$widgets = array();
 		foreach ( Tokenisation_Helpers::find_function_calls( $contents, 'wp_add_dashboard_widget' ) as $args ) {
 			$label     = $args[1] ?? null;
@@ -1684,9 +1695,9 @@ class Import {
 	 * Look for connector registrations within a single PHP file.
 	 *
 	 * Two forms are recognised:
-	 *  - `$registry->register( 'id', array( ... ) )` calls in a file that hooks
-	 *    `wp_connectors_init`, where the arguments include `type` and
-	 *    `authentication` keys.
+	 *  - `$registry->register( 'id', array( ... ) )` calls whose arguments
+	 *    include `type` and `authentication` keys. They only count when the
+	 *    plugin hooks `wp_connectors_init` in any of its files.
 	 *  - `->registerProvider()` calls on the WordPress AI Client registry. Core
 	 *    turns each registered AI provider into a connector.
 	 *
@@ -1696,26 +1707,38 @@ class Import {
 	 *
 	 * @param string $filename Pathname of the file.
 	 * @return array {
+	 *     @type bool     $uses_hook    Whether the file mentions `wp_connectors_init`.
 	 *     @type array[]  $registered   Connectors with `id`, `type`, `authentication` and `plugin_file` (string|null each).
 	 *     @type string[] $unregistered Connector IDs passed to unregister().
 	 * }
 	 */
 	public static function find_connectors_in_file( $filename ) {
+		if ( 'php' !== strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ) ) {
+			return self::find_connectors_in_contents( '' );
+		}
+
+		return self::find_connectors_in_contents( (string) file_get_contents( $filename ) );
+	}
+
+	/**
+	 * Look for connector registrations within PHP source.
+	 *
+	 * @see Import::find_connectors_in_file()
+	 *
+	 * @param string $contents PHP source code.
+	 * @return array See Import::find_connectors_in_file().
+	 */
+	public static function find_connectors_in_contents( $contents ) {
 		$found = array(
+			'uses_hook'    => false !== stripos( $contents, 'wp_connectors_init' ),
 			'registered'   => array(),
 			'unregistered' => array(),
 		);
 
-		if ( 'php' !== strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ) ) {
-			return $found;
-		}
-
-		$contents = file_get_contents( $filename );
-		if ( ! $contents ) {
-			return $found;
-		}
-
-		if ( false !== stripos( $contents, 'wp_connectors_init' ) ) {
+		// The hook and the register() call can live in different files, so they are
+		// matched up in filter_connectors(). Only tokenise files that could hold a
+		// connector definition or the hook callback.
+		if ( $found['uses_hook'] || false !== stripos( $contents, 'authentication' ) ) {
 			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->register' ) as $args ) {
 				$id   = $args[0] ?? null;
 				$data = $args[1] ?? null;
@@ -1756,6 +1779,7 @@ class Import {
 	 * Reduce the connectors found in a plugin's files to the ones it provides itself.
 	 *
 	 * A registration is dropped when:
+	 *  - no file of the plugin hooks `wp_connectors_init` (AI providers excepted),
 	 *  - its ID is one WordPress core registers,
 	 *  - the plugin also unregisters that ID (it replaces an existing connector),
 	 *  - its `plugin.file` points at a different plugin.
@@ -1767,10 +1791,14 @@ class Import {
 	public static function filter_connectors( array $found, $plugin_slug ) {
 		$registered   = array_merge( array(), ...array_column( $found, 'registered' ) );
 		$unregistered = array_merge( array(), ...array_column( $found, 'unregistered' ) );
+		$uses_hook    = in_array( true, array_column( $found, 'uses_hook' ), true );
 
 		$connectors = array();
 		foreach ( $registered as $connector ) {
 			if ( null !== $connector['id'] ) {
+				if ( ! $uses_hook ) {
+					continue;
+				}
 				if ( in_array( $connector['id'], self::CORE_CONNECTOR_IDS, true ) || in_array( $connector['id'], $unregistered, true ) ) {
 					continue;
 				}

@@ -80,6 +80,22 @@ PHP;
 		$this->assertSame( array(), $this->connectors( $php ) );
 	}
 
+	public function test_hook_and_registration_in_different_files() {
+		$hook     = $this->find( "add_action( 'wp_connectors_init', array( 'Acme_Connector', 'register' ) );" );
+		$register = $this->find( "class Acme_Connector {\n\tpublic static function register( \$registry ) {\n\t\t\$registry->register( 'acme', array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'api_key' ) ) );\n\t}\n}" );
+
+		$this->assertSame(
+			array(
+				array(
+					'id'             => 'acme',
+					'type'           => 'x',
+					'authentication' => 'api_key',
+				),
+			),
+			Import::filter_connectors( array( $hook, $register ), 'my-plugin' )
+		);
+	}
+
 	public function test_unrelated_register_calls_are_ignored() {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$this->register( 'thing', array( 'label' => 'Thing' ) );\n"
@@ -166,6 +182,7 @@ PHP;
 
 		$this->assertSame(
 			array(
+				'uses_hook'    => false,
 				'registered'   => array(),
 				'unregistered' => array(),
 			),
