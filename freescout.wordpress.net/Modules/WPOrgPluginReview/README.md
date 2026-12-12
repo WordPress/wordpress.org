@@ -85,7 +85,7 @@ Issues are listed by the short names the team uses, in `Services/IssueNames.php`
 
 The module keeps the table `wporgpluginreview_reviews`: which replies are review emails or follow-ups, of what type, and about which plugin (the plugin ID between `P0TDX` and `HGN`, or 0 when the line names none), from their Review ID lines. Replies are indexed as they're published, changed (including when merging moves them to another conversation), and deleted, and a conversation's again when it moves to another mailbox, as that doesn't change its replies. Conversations deleted for good leave the index. The sidebar reads the latest review from the index; it reads a conversation in full, and indexes it again, when the latest rows' replies changed without their events, and reads the newer replies that may hold a Review ID but aren't indexed.
 
-Switching the module on for the first time runs its migration, which queues indexing the review emails FreeScout already has. After it was switched off for a while, or after a HelpScout import, index them again with `php artisan wporgpluginreview:index` (`--now` to do it in the command rather than on the queue).
+Switching the module on for the first time runs its migration, which queues indexing the review emails FreeScout already has. The HelpScout import writes replies, and moves conversations between mailboxes, without their events; it fires `wporghelpscoutimport.conversation_imported` for each conversation instead, which indexes it again. After the module was switched off for a while, index them again with `php artisan wporgpluginreview:index` (`--now` to do it in the command rather than on the queue).
 
 ### Looking up a plugin's conversations
 

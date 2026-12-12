@@ -149,6 +149,16 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// The HelpScout import writes replies, and moves conversations, without their events.
+		\Eventy::addAction(
+			'wporghelpscoutimport.conversation_imported',
+			static function ( mixed $conversation = null ): void {
+				if ( $conversation instanceof Conversation ) {
+					Review::reindex( $conversation );
+				}
+			}
+		);
+
 		// Core deletes conversations' threads with a query, which their hooks don't see.
 		\Eventy::addAction(
 			'conversation.deleting',

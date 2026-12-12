@@ -189,13 +189,9 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 		 * @return WP_User|WP_Error WP_User on success, WP_Error on failure.
 		 */
 		public function authenticate_block_check( $user, $user_login ) {
+			$support_users = defined( 'WPORG_SUPPORT_FORUMS_BLOGID' ) ? $this->get_accounts_for_login_entry( $user_login ) : array();
 
-			$support_user = get_user_by( 'login', $user_login );
-			if ( ! $support_user ) {
-				$support_user = get_user_by( 'email', $user_login );
-			}
-
-			if ( $support_user && defined( 'WPORG_SUPPORT_FORUMS_BLOGID' ) ) {
+			foreach ( $support_users as $support_user ) {
 				$support_user->for_site( WPORG_SUPPORT_FORUMS_BLOGID );
 
 				if (
@@ -231,7 +227,16 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 		public function authenticate_block_nologin_accounts( $user, $user_login ) {
 			global $nologin_accounts; // [ 'user1', 'user2' ]
 
-			if ( ! empty( $nologin_accounts ) && in_array( $user_login, $nologin_accounts, true ) ) {
+			if ( empty( $nologin_accounts ) ) {
+				return $user;
+			}
+
+			$logins = array( $user_login );
+			foreach ( $this->get_accounts_for_login_entry( $user_login ) as $account ) {
+				$logins[] = $account->user_login;
+			}
+
+			if ( array_intersect( array_map( 'strtolower', $logins ), array_map( 'strtolower', $nologin_accounts ) ) ) {
 				// Returning a WP_Error from an authenticate filter doesn't block auth, as a later hooked item can return truthful.
 				remove_all_actions( 'authenticate' );
 
@@ -239,6 +244,23 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 			}
 
 			return $user;
+		}
+
+		/**
+		 * Finds the accounts that an entry in the login form's username field can stand for.
+		 *
+		 * WordPress tries the entry as a login in any letter case, and an email address also as an email, so both are looked up.
+		 *
+		 * @param string $user_login What was entered as the username.
+		 * @return WP_User[] The accounts found, if any.
+		 */
+		private function get_accounts_for_login_entry( $user_login ) {
+			$accounts = array( get_user_by( 'login', $user_login ) );
+			if ( is_email( $user_login ) ) {
+				$accounts[] = get_user_by( 'email', $user_login );
+			}
+
+			return array_filter( $accounts );
 		}
 
 		/**
@@ -764,8 +786,9 @@ if ( class_exists( 'WPOrg_SSO' ) && ! class_exists( 'WP_WPOrg_SSO' ) ) {
 			// Never hand off to the SSO host itself; it set the cookie the user already holds.
 			if (
 				$user &&
+				$redirect_host &&
 				$this->_normalize_token_host( $redirect_host ) !== $this->_normalize_token_host( $this->sso_host ) &&
-				$this->_is_valid_targeted_domain( $redirect_host ) &&
+				$this->_is_valid_targeted_domain( $redirect ) &&
 				! $this->_is_wordpress_org_host( $redirect_host )
 			) {
 				$redirect = set_url_scheme( $redirect, 'https' );

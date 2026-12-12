@@ -454,9 +454,6 @@ class WPORG_Themes_Upload {
 			$this->author = get_user_by( 'login', $author );
 		}
 
-		// The version should be set live as it's from SVN.
-		$this->version_status = 'live';
-
 		if ( 'themedropbox' !== $author && function_exists( 'bump_stats_extra' ) ) {
 			bump_stats_extra( 'themes', 'upload_by_svn' );
 		}
@@ -680,8 +677,8 @@ class WPORG_Themes_Upload {
 
 		// Account for "twenty" themes, these themes have slugs that do not match the normal conventions.
 		$this->theme_slug = str_replace(
-			array( 'twenty-ten', 'twenty-eleven', 'twenty-twelve', 'twenty-thirteen', 'twenty-fourteen', 'twenty-fifteen', 'twenty-sixteen', 'twenty-seventeen', 'twenty-eighteen', 'twenty-nineteen', 'twenty-twenty-one', 'twenty-twenty-two', 'twenty-twenty-three', 'twenty-twenty-four', 'twenty-twenty-five', 'twenty-twenty-six', 'twenty-twenty-seven', 'twenty-twenty-eight', 'twenty-twenty-nine', 'twenty-thirty', 'twenty-twenty'),
-			array( 'twentyten',  'twentyeleven',  'twentytwelve',  'twentythirteen',  'twentyfourteen',  'twentyfifteen',  'twentysixteen',  'twentyseventeen',  'twentyeighteen',  'twentynineteen', 'twentytwentyone', 'twentytwentytwo', 'twentytwentythree', 'twentytwentyfour',  'twentytwentyfive', 'twentytwentysix', 'twentytwentyseven', 'twentytwentyeight', 'twentytwentynine', 'twentythirty', 'twentytwenty' ),
+			array( 'twenty-ten', 'twenty-eleven', 'twenty-twelve', 'twenty-thirteen', 'twenty-fourteen', 'twenty-fifteen', 'twenty-sixteen', 'twenty-seventeen', 'twenty-eighteen', 'twenty-nineteen', 'twenty-twenty-one', 'twenty-twenty-two', 'twenty-twenty-three', 'twenty-twenty-four', 'twenty-twenty-five', 'twenty-twenty'),
+			array( 'twentyten',  'twentyeleven',  'twentytwelve',  'twentythirteen',  'twentyfourteen',  'twentyfifteen',  'twentysixteen',  'twentyseventeen',  'twentyeighteen',  'twentynineteen', 'twentytwentyone', 'twentytwentytwo', 'twentytwentythree', 'twentytwentyfour',  'twentytwentyfive', 'twentytwenty' ),
 			$this->theme_slug
 		);
 
@@ -697,7 +694,7 @@ class WPORG_Themes_Upload {
 			);
 
 			$style_errors->add( 'no_name', $error );
-		} elseif ( ! $this->theme_slug ) {
+		} elseif ( ! preg_match( '/^[a-z0-9_-]+$/', $this->theme_slug ) ) {
 			$style_errors->add(
 				'unsupported_name',
 				sprintf(
@@ -752,8 +749,6 @@ class WPORG_Themes_Upload {
 		if (
 			// Reserved slugs include twenty* and other terms
 			$this->has_reserved_slug() &&
-			// ...so limit to twenty* only
-			str_starts_with( $this->theme_slug, 'twenty' ) &&
 			// The current user is a Core Committer. [ 'user_login' => 'Trac Title', ... ]
 			! empty( $GLOBALS['committers'][ $this->author->user_login ] ) &&
 			(
@@ -1487,11 +1482,14 @@ class WPORG_Themes_Upload {
 			'twentyten', 'twentyeleven', 'twentytwelve','twentythirteen', 'twentyfourteen', 'twentyfifteen',
 			'twentysixteen', 'twentyseventeen','twentyeighteen', 'twentynineteen', 'twentytwenty',
 			'twentytwentyone', 'twentytwentytwo', 'twentytwentythree', 'twentytwentyfour', 'twentytwentyfive',
-			'twentytwentysix', 'twentytwentyseven', 'twentytwentyeight', 'twentytwentynine', 'twentythirty',
+			'twentytwentysix',
 
 			// Theme Showcase URL parameters.
 			'browse', 'tag', 'search', 'filter', 'upload', 'commercial',
 			'featured', 'popular', 'new', 'updated',
+
+			// other official themes
+			'ipsum', 'metis', 
 		);
 
 		// If it's not a reserved slug, they can have it.
@@ -1806,8 +1804,8 @@ TICKET;
 		/*
 		 * If the previous version is still on an open ticket — either awaiting review
 		 * (`new`) or approved and waiting out the release delay (`approved`) — update that
-		 * same ticket rather than opening a new one. Re-uploading resets the ticket's
-		 * changetime, so an approved update's release delay restarts from this upload and
+		 * same ticket rather than opening a new one. The release delay is measured from
+		 * the latest upload, so an approved update's delay restarts from this upload and
 		 * the superseded version is simply demoted to `old`.
 		 */
 		if ( in_array( $prev_status, [ 'new', 'approved' ], true ) ) {

@@ -25,6 +25,9 @@ class Report_Topic {
 		add_action( 'bbp_theme_before_reply_author_details', array( $this, 'show_report_author_badge' ) );
 
 		add_filter( 'bbp_get_reply_content', array( $this, 'append_report_meta' ) );
+
+		add_action( 'pre_get_comments', array( $this, 'exclude_report_replies' ) );
+		add_filter( 'comment_feed_where', array( $this, 'exclude_report_replies_from_feeds' ), 10, 2 );
 	}
 
 	/**
@@ -111,9 +114,12 @@ class Report_Topic {
 			)
 		);
 
+		// Comment queries leave replies to reports out, this one is for them.
+		remove_action( 'pre_get_comments', array( $this, 'exclude_report_replies' ) );
 		$replies = get_comments( array(
 			'post_id' => get_the_ID(),
 		) );
+		add_action( 'pre_get_comments', array( $this, 'exclude_report_replies' ) );
 
 		foreach ( $replies as $reply ) {
 			if ( current_user_can( 'moderate' ) ) {
@@ -166,6 +172,49 @@ class Report_Topic {
 		}
 
 		return $content;
+	}
+
+	/**
+	 * Leave replies to reports out of comment queries, as they are only shown with their report.
+	 *
+	 * @param \WP_Comment_Query $query The comment query.
+	 * @return void
+	 */
+	public function exclude_report_replies( $query ) {
+		if ( current_user_can( 'moderate' ) ) {
+			return;
+		}
+
+		$post_types = wp_parse_list( $query->query_vars['post_type'] );
+		if ( ! $post_types || in_array( 'any', $post_types, true ) ) {
+			$post_types = get_post_types();
+		}
+
+		$post_types = array_diff( $post_types, array( 'reported_topics' ) );
+		if ( ! $post_types ) {
+			// Only reports were asked for, and an empty list would lift the restriction.
+			$query->query_vars['comment__in'] = array( 0 );
+		}
+
+		$query->query_vars['post_type'] = $post_types;
+	}
+
+	/**
+	 * Leave replies to reports, and the reports they belong to, out of comment feeds.
+	 *
+	 * @param string    $where The WHERE clause of the comment feed query.
+	 * @param \WP_Query $query The query the feed is built for.
+	 * @return string
+	 */
+	public function exclude_report_replies_from_feeds( $where, $query ) {
+		global $wpdb;
+
+		// The feed for a single post doesn't join the posts table.
+		if ( $query->is_singular ) {
+			return 'reported_topics' === get_post_type( $query->posts[0] ) ? $where . ' AND 1 = 0' : $where;
+		}
+
+		return $where . " AND {$wpdb->posts}.post_type != 'reported_topics'";
 	}
 
 	/**

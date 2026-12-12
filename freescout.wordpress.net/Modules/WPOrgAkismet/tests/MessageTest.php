@@ -68,6 +68,12 @@ final class MessageTest extends TestCase {
 
 		// Exim: the HELO is inside the parentheses.
 		$this->assertSame( '93.184.216.34', Message::sender_ip( "Received: from [93.184.216.34] (helo=[8.8.8.8]) by mx.wordpress.org\r\n" ) );
+
+		// An envelope sender's address naming LMTP doesn't make the newest hop local delivery.
+		$headers = "Received: from sender.example (sender.example [203.0.113.50]) by smtp1.dca.wordpress.org (Postfix) with ESMTPS id 1 (envelope-from <\"a with LMTP\"@sender.example>)\r\n"
+			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by sender.example\r\n";
+
+		$this->assertSame( '203.0.113.50', Message::sender_ip( $headers ) );
 	}
 
 	/**
@@ -80,18 +86,59 @@ final class MessageTest extends TestCase {
 			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by mx.wordpress.org\r\n";
 
 		$this->assertNull( Message::sender_ip( $headers ) );
+
+		// A HELO that claims LMTP below the topmost hop doesn't make it local delivery.
+		$headers = "Received: from x by y with LMTP (sender.example [203.0.113.5]) by smtp1.dca.wordpress.org (Postfix) with ESMTPS id 1\r\n"
+			. "Received: from forged.example.org (forged.example.org [93.184.216.34]) by evil.example.org\r\n";
+
+		$this->assertNull( Message::sender_ip( "Received: from imap.wordpress.org by imap.wordpress.org with LMTP\r\n" . $headers ) );
 	}
 
 	/**
-	 * Local delivery names no sending server, and is skipped.
+	 * Local delivery hands the email from a server to itself, and is skipped.
 	 *
+	 * @dataProvider data_local_delivery
+	 *
+	 * @param string $headers Raw email headers.
+	 * @param string $ip      The sender's IP address.
 	 * @return void
 	 */
-	public function test_local_delivery_is_skipped(): void {
-		$headers = "Received: by imap.wordpress.org with LMTP id 1; Wed, 1 Oct 2026 10:00:01 +0000\r\n"
-			. "Received: from example.org (example.org [93.184.216.34]) by mx.wordpress.org\r\n";
+	public function test_local_delivery_is_skipped( string $headers, string $ip ): void {
+		$this->assertSame( $ip, Message::sender_ip( $headers ) );
+	}
 
-		$this->assertSame( '93.184.216.34', Message::sender_ip( $headers ) );
+	/**
+	 * Local delivery with and without a "from" part.
+	 *
+	 * @return array
+	 */
+	public static function data_local_delivery(): array {
+		return array(
+			'without a sending server'       => array(
+				"Received: by imap.wordpress.org with LMTP id 1; Wed, 1 Oct 2026 10:00:01 +0000\r\n"
+					. "Received: from example.org (example.org [93.184.216.34]) by mx.wordpress.org\r\n",
+				'93.184.216.34',
+			),
+			// Production's headers: Dovecot names the host itself, without an address.
+			'naming itself, as Dovecot does' => array(
+				"Delivered-To: dpo-at-wordpress-dot-org@freescout.wordpress.org\r\n"
+					. "Received: from freescout.dca.wordpress.org\r\n"
+					. "\tby freescout.dca.wordpress.org with LMTP\r\n"
+					. "\tid DFSwNH3tDmsO+C0A8PBmkw\r\n"
+					. "\t(envelope-from <bounce@email-forward.wordpress.org>)\r\n"
+					. "\tfor <dpo-at-wordpress-dot-org@freescout.wordpress.org>; Tue, 01 Dec 2026 15:53:33 +0000\r\n"
+					. "Received: from smtp1.dca.wordpress.org (smtp1.dca.wordpress.org [66.6.42.146])\r\n"
+					. "\tby freescout.dca.wordpress.org (Postfix) with ESMTP id D20E25808FF\r\n"
+					. "\tfor <dpo-at-wordpress-dot-org@freescout.wordpress.org>; Tue, 01 Dec 2026 15:53:33 +0000 (UTC)\r\n"
+					. "Received: from sender-145.psu3.zcsend.net (sender-145.psu3.zcsend.net [135.84.81.145])\r\n"
+					. "\t(using TLSv1.3 with cipher TLS_AES_256_GCM_SHA384 (256/256 bits)\r\n"
+					. "\t key-exchange x25519 server-signature RSA-PSS (2048 bits) server-digest SHA256)\r\n"
+					. "\t(No client certificate requested)\r\n"
+					. "\tby smtp1.dca.wordpress.org (Postfix) with ESMTPS id 4jf55j1jp9z5wY8\r\n"
+					. "\tfor <dpo@wordpress.org>; Tue, 01 Dec 2026 15:53:33 +0000\r\n",
+				'135.84.81.145',
+			),
+		);
 	}
 
 	/**
@@ -133,6 +180,9 @@ final class MessageTest extends TestCase {
 		// FreeScout makes whoever replied last the conversation's sender.
 		$conversation->customer_email = 'cc@example.org';
 
+		// Notifications leave the app in the last agent's language.
+		app()->setLocale( 'de' );
+
 		$fields = Message::fields( $thread, 'My theme' );
 
 		$this->assertSame( '93.184.216.34', $fields['user_ip'] );
@@ -143,6 +193,40 @@ final class MessageTest extends TestCase {
 		$this->assertSame( 'My theme', $fields['contact_form_subject'] );
 		$this->assertSame( '2026-10-01T10:00:00+00:00', $fields['comment_date_gmt'] );
 		$this->assertSame( (string) config( 'app.url' ), $fields['blog'] );
+		$this->assertSame( 'en', $fields['blog_lang'] );
+	}
+
+	/**
+	 * Akismet gets the headers that tell mass mailings apart, as WordPress.org's servers last saw them.
+	 *
+	 * @return void
+	 */
+	public function test_header_fields(): void {
+		$conversation    = $this->create_conversation( $this->create_mailbox( 'Themes' ), $this->create_sender( 'jane@example.org' ) );
+		$thread          = $this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Hi', null, '2026-10-01 10:00:00' );
+		$thread->headers = "ARC-Authentication-Results: i=2; smtp1.dca.wordpress.org;\r\n\tdkim=pass header.d=example.org; spf=pass\r\n"
+			. "Received: from example.org (example.org [93.184.216.34]) by smtp1.dca.wordpress.org\r\n"
+			. "ARC-Authentication-Results: i=1; mx.example.org; spf=fail\r\n"
+			. "X-Mailer: Mass Mailer 2.0\r\n"
+			. "List-Unsubscribe: <https://example.org/unsubscribe>\r\n"
+			. "Message-ID: <abc@example.org>\r\n";
+
+		$fields = Message::fields( $thread, 'Hi' );
+
+		$this->assertSame( 'i=2; smtp1.dca.wordpress.org; dkim=pass header.d=example.org; spf=pass', $fields['HTTP_ARC_AUTHENTICATION_RESULTS'] );
+		$this->assertSame( 'Mass Mailer 2.0', $fields['user_agent'] );
+		$this->assertSame( '<https://example.org/unsubscribe>', $fields['HTTP_LIST_UNSUBSCRIBE'] );
+		$this->assertSame( '<abc@example.org>', $fields['HTTP_MESSAGE_ID'] );
+		$this->assertArrayNotHasKey( 'HTTP_REPLY_TO', $fields );
+
+		$thread->headers = "User-Agent: Thunderbird 140.0\r\n" . $thread->headers;
+
+		$this->assertSame( 'Thunderbird 140.0', Message::fields( $thread, 'Hi' )['user_agent'] );
+
+		// A sender's own results, on top when WordPress.org's servers added none, aren't passed on as theirs.
+		$thread->headers = "ARC-Authentication-Results: i=3; mx.example.org; dkim=pass; spf=pass\r\n" . $thread->headers;
+
+		$this->assertArrayNotHasKey( 'HTTP_ARC_AUTHENTICATION_RESULTS', Message::fields( $thread, 'Hi' ) );
 	}
 
 	/**

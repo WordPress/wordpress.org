@@ -446,8 +446,8 @@ function bb_base_get_homepage_topics( $args = false ) {
 	$expiration    = MINUTE_IN_SECONDS * 5;
 	$transient_key = 'bb_base_homepage_topics';
 
-	// Logged-in viewers get per-user topic lists, so only anonymous renders are shared.
-	$cacheable = ! is_user_logged_in();
+	// Logged-in viewers and requests with parameters get their own topic lists, so only plain anonymous renders are shared.
+	$cacheable = ! is_user_logged_in() && ! $_GET && ! $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- Only checks whether the request carries any input.
 	$output    = $cacheable ? get_transient( $transient_key ) : false;
 
 	// No transient found, so query for topics again
@@ -519,8 +519,8 @@ function bb_base_get_support_topics() {
 	$expiration    = MINUTE_IN_SECONDS * 5;
 	$transient_key = 'bb_base_support_topics';
 
-	// Logged-in viewers get per-user topic lists, so only anonymous renders are shared.
-	$cacheable = ! is_user_logged_in();
+	// Logged-in viewers and requests with parameters get their own topic lists, so only plain anonymous renders are shared.
+	$cacheable = ! is_user_logged_in() && ! $_GET && ! $_POST; // phpcs:ignore WordPress.Security.NonceVerification -- Only checks whether the request carries any input.
 	$output    = $cacheable ? get_transient( $transient_key ) : false;
 
 	// No transient found, so query for topics again

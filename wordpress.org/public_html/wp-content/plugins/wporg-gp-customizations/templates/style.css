@@ -2286,6 +2286,22 @@ ul.ct-legend {
 	opacity: .5;
 }
 
+.translations-unique > ul {
+	padding-left: 0.5rem;
+}
+
+.translations-unique > ul > li {
+	margin-top: 0.5rem;
+}
+
+#translations-overview.notice.wporg-notice-warning li {
+	font-size: 15px;
+}
+
+#translations-overview button.is-primary.consistency-update-form-submit {
+	margin: 0.2rem 0;
+}
+
 .paging a {
 	text-decoration: none !important;
 }

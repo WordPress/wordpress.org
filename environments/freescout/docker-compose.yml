@@ -7,7 +7,7 @@ services:
       context: .
       args:
         FREESCOUT_REF: ${FREESCOUT_REF:-dist}
-    image: wporg-freescout:${FREESCOUT_REF:-dist}
+    image: ${COMPOSE_PROJECT_NAME:-wporg-freescout}:${FREESCOUT_REF:-dist}
     ports:
       - "127.0.0.1:${FREESCOUT_PORT:-8890}:80"
     environment:
@@ -34,6 +34,8 @@ services:
       WPORG_AKISMET_KEY: ${WPORG_AKISMET_KEY:-}
       WPORG_HELPSCOUT_APP_ID: ${WPORG_HELPSCOUT_APP_ID:-}
       WPORG_HELPSCOUT_APP_SECRET: ${WPORG_HELPSCOUT_APP_SECRET:-}
+      # Local requests don't come through the proxy.
+      WPORG_SSO_REQUIRE_PROXY: ${WPORG_SSO_REQUIRE_PROXY:-false}
       # The mock identity provider in mock-api; its key is for local development only.
       WPORG_SSO_IDP_ENTITY_ID: http://127.0.0.1:${MOCK_IDP_PORT:-8892}/idp
       WPORG_SSO_IDP_URL: http://127.0.0.1:${MOCK_IDP_PORT:-8892}/idp
@@ -96,9 +98,9 @@ services:
       # Signs responses with WPOrgSSO's SAML library and test identity provider.
       - ../../freescout.wordpress.net/Modules:/srv/modules:ro
 
-# One database and storage per FreeScout ref: trying master migrates its database forward, which dist can't run on.
+# One database and storage per project and FreeScout ref: trying master migrates its database forward, which dist can't run on.
 volumes:
   storage:
-    name: wporg-freescout-storage-${FREESCOUT_REF:-dist}
+    name: ${COMPOSE_PROJECT_NAME:-wporg-freescout}-storage-${FREESCOUT_REF:-dist}
   db:
-    name: wporg-freescout-db-${FREESCOUT_REF:-dist}
+    name: ${COMPOSE_PROJECT_NAME:-wporg-freescout}-db-${FREESCOUT_REF:-dist}
