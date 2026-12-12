@@ -122,6 +122,23 @@ The page's footer is hidden. Below 1100px, where core stacks the customer sideba
 
 The body gets the `wporgsite-alt-conversation` class, through core's `body.class` hook. `Public/js/alt-conversation.js` then moves core's own elements, so their handlers go with them and core's code still finds them, as it runs at the end of the page, before core and the other scripts set it up, and gives the page the `wporgsite-alt-layout` class that `Public/css/site.css` lays it out by. If anything it moves isn't there, it leaves the page as core lays it out. The choice is kept as `wporgsite_alt_conversation_{user ID}`, in `Services/AltConversation.php`.
 
+## Merging conversations through the API
+
+The API & Webhooks module's API has no merge, which the plugins team's tools need. Some senders' replies arrive as a conversation of their own, and core opens a new conversation when a reply comes from an address other than the conversation's sender's. The tools find which conversation the reply belongs to and merge it there.
+
+**`POST /api/conversations/{conversationId}/merge`**, with `{"mergeConversationId": 123}`, merges conversation 123 into `conversationId`. It uses core's own merge, `Conversation::mergeConversations()`, as the web interface does:
+- every thread moves;
+- both conversations get a "merged" line item;
+- 123 goes to Deleted;
+- the status of `conversationId` stays as it is.
+
+It answers `{"conversationId": …, "mergedConversationId": 123}`.
+
+- **Who merges:** a personal API key acts as its owner, and may only send `byUser` with its owner's ID. The global key needs `byUser`.
+- **What's refused:** the same as the web interface refuses, plus conversations of different mailboxes, since a merge changes who can read the threads. Both conversations must exist (404), be visible to that user and be in a mailbox the key may access (403), and be published, so neither drafts nor deleted ones, and differ (422). Errors come in the API's own shape, `{"message": …}`.
+- **Availability:** the route is only there while the API & Webhooks module is on, behind its API keys. WPOrgHotfixes' guard for that module's requests lets personal keys that aren't an administrator's call it (`mergeConversations`), and checks `byUser` the way it does for the module's own endpoints.
+- **Code:** `Http/Controllers/ApiMergeController.php` and `Services/MergeConversations.php`.
+
 ## Setup
 
 Nothing to configure.
