@@ -354,4 +354,35 @@ PHP;
 			$this->calls( "WP_Add_Dashboard_Widget( 'id', 'X', 'cb' );", 'wp_add_dashboard_widget' )
 		);
 	}
+
+	/**
+	 * Instance method calls (`'->name'`).
+	 */
+	public function test_method_call_matches_object_operator() {
+		$this->assertSame(
+			array( array( 'id', array( 'type' => 'x' ) ) ),
+			$this->calls( "\$registry->register( 'id', array( 'type' => 'x' ) );", '->register' )
+		);
+	}
+
+	public function test_method_call_matches_nullsafe_operator() {
+		$this->assertSame(
+			array( array( 'id' ) ),
+			$this->calls( "\$registry?->register( 'id' );", '->register' )
+		);
+	}
+
+	public function test_method_call_ignores_function_and_static_calls() {
+		$this->assertSame(
+			array(),
+			$this->calls( "register( 'a' ); Foo::register( 'b' ); function register() {}", '->register' )
+		);
+	}
+
+	public function test_function_call_still_ignores_method_calls() {
+		$this->assertSame(
+			array(),
+			$this->calls( "\$obj->register( 'a' );", 'register' )
+		);
+	}
 }

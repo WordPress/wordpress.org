@@ -25,6 +25,14 @@ use WordPressdotorg\Plugin_Directory\Zip\Builder;
 class Import {
 	const PLUGIN_SVN_BASE = 'https://plugins.svn.wordpress.org';
 
+	/**
+	 * Connector IDs that WordPress core registers itself.
+	 *
+	 * A plugin that registers one of these is changing an existing connector,
+	 * not providing a new one.
+	 */
+	const CORE_CONNECTOR_IDS = array( 'akismet', 'anthropic', 'google', 'openai' );
+
 	// Readme fields which get stored in plugin meta
 	public $readme_fields = array(
 		'donate_link',
@@ -144,6 +152,7 @@ class Import {
 		$blocks             = $data['blocks'];
 		$block_files        = $data['block_files'];
 		$dashboard_widgets  = $data['dashboard_widgets'] ?? array();
+		$connectors         = $data['connectors'] ?? array();
 		$current_stable_tag = get_post_meta( $plugin->ID, 'stable_tag', true ) ?: 'trunk';
 		$touches_stable_tag = (bool) array_intersect( [ $stable_tag, $current_stable_tag ], $svn_changed_tags );
 
@@ -656,6 +665,15 @@ class Import {
 		} else {
 			wp_remove_object_terms( $plugin->ID, 'dashboard-widgets', 'plugin_section' );
 			delete_post_meta( $plugin->ID, 'dashboard_widget_name' );
+		}
+
+		// Connectors: plugins that provide a connector for the Settings > Connectors screen.
+		if ( $connectors ) {
+			wp_add_object_terms( $plugin->ID, 'connectors', 'plugin_section' );
+			update_post_meta( $plugin->ID, 'connectors', wp_slash( $connectors ) );
+		} else {
+			wp_remove_object_terms( $plugin->ID, 'connectors', 'plugin_section' );
+			delete_post_meta( $plugin->ID, 'connectors' );
 		}
 
 		self::record_release( $plugin, $stable_tag, $version, $current_stable_tag, $last_committer, $last_revision );
@@ -1244,9 +1262,20 @@ class Import {
 			}
 		}
 
+		// Find connectors the plugin registers (WP_Connector_Registry::register() or AI Client providers).
+		$found_connectors = array();
+		foreach ( Filesystem::list_files( $base_dir, true, '!\.php$!i' ) as $filename ) {
+			// Skip third-party dependencies — they are not the plugin itself.
+			if ( str_contains( $filename, '/vendor/' ) ) {
+				continue;
+			}
+			$found_connectors[] = self::find_connectors_in_file( $filename );
+		}
+		$connectors = self::filter_connectors( $found_connectors, $plugin_slug );
+
 		return apply_filters(
 			'wporg_plugins_export_and_parse_plugin',
-			compact( 'readme', 'stable_tag', 'last_modified', 'last_committer', 'last_revision', 'tmp_dir', 'plugin_headers', 'assets', 'tagged_versions', 'blocks', 'block_files', 'dashboard_widgets' ),
+			compact( 'readme', 'stable_tag', 'last_modified', 'last_committer', 'last_revision', 'tmp_dir', 'plugin_headers', 'assets', 'tagged_versions', 'blocks', 'block_files', 'dashboard_widgets', 'connectors' ),
 			$plugin_slug,
 			$this,
 		);
@@ -1649,6 +1678,120 @@ class Import {
 			$widgets[] = is_string( $label ) ? $label : '';
 		}
 		return array_unique( $widgets );
+	}
+
+	/**
+	 * Look for connector registrations within a single PHP file.
+	 *
+	 * Two forms are recognised:
+	 *  - `$registry->register( 'id', array( ... ) )` calls in a file that hooks
+	 *    `wp_connectors_init`, where the arguments include `type` and
+	 *    `authentication` keys.
+	 *  - `->registerProvider()` calls on the WordPress AI Client registry. Core
+	 *    turns each registered AI provider into a connector.
+	 *
+	 * Calls to `$registry->unregister( 'id' )` are reported too, so that a plugin
+	 * which replaces an existing connector can be told apart from one that adds
+	 * its own.
+	 *
+	 * @param string $filename Pathname of the file.
+	 * @return array {
+	 *     @type array[]  $registered   Connectors with `id`, `type`, `authentication` and `plugin_file` (string|null each).
+	 *     @type string[] $unregistered Connector IDs passed to unregister().
+	 * }
+	 */
+	public static function find_connectors_in_file( $filename ) {
+		$found = array(
+			'registered'   => array(),
+			'unregistered' => array(),
+		);
+
+		if ( 'php' !== strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ) ) {
+			return $found;
+		}
+
+		$contents = file_get_contents( $filename );
+		if ( ! $contents ) {
+			return $found;
+		}
+
+		if ( false !== stripos( $contents, 'wp_connectors_init' ) ) {
+			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->register' ) as $args ) {
+				$id   = $args[0] ?? null;
+				$data = $args[1] ?? null;
+				if ( ! is_string( $id ) || ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
+					continue;
+				}
+
+				$found['registered'][] = array(
+					'id'             => $id,
+					'type'           => is_string( $data['type'] ) ? $data['type'] : null,
+					'authentication' => is_string( $data['authentication']['method'] ?? null ) ? $data['authentication']['method'] : null,
+					'plugin_file'    => is_string( $data['plugin']['file'] ?? null ) ? $data['plugin']['file'] : null,
+				);
+			}
+
+			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->unregister' ) as $args ) {
+				if ( is_string( $args[0] ?? null ) ) {
+					$found['unregistered'][] = $args[0];
+				}
+			}
+		}
+
+		if ( false !== stripos( $contents, 'AiClient' ) ) {
+			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->registerProvider' ) as $args ) {
+				$found['registered'][] = array(
+					'id'             => null,
+					'type'           => 'ai_provider',
+					'authentication' => null,
+					'plugin_file'    => null,
+				);
+			}
+		}
+
+		return $found;
+	}
+
+	/**
+	 * Reduce the connectors found in a plugin's files to the ones it provides itself.
+	 *
+	 * A registration is dropped when:
+	 *  - its ID is one WordPress core registers,
+	 *  - the plugin also unregisters that ID (it replaces an existing connector),
+	 *  - its `plugin.file` points at a different plugin.
+	 *
+	 * @param array[] $found       Results of find_connectors_in_file(), one per file.
+	 * @param string  $plugin_slug The plugin's slug.
+	 * @return array[] List of connectors with `id`, `type` and `authentication` keys.
+	 */
+	public static function filter_connectors( array $found, $plugin_slug ) {
+		$registered   = array_merge( array(), ...array_column( $found, 'registered' ) );
+		$unregistered = array_merge( array(), ...array_column( $found, 'unregistered' ) );
+
+		$connectors = array();
+		foreach ( $registered as $connector ) {
+			if ( null !== $connector['id'] ) {
+				if ( in_array( $connector['id'], self::CORE_CONNECTOR_IDS, true ) || in_array( $connector['id'], $unregistered, true ) ) {
+					continue;
+				}
+				if ( isset( $connectors[ $connector['id'] ] ) ) {
+					continue;
+				}
+			}
+
+			if ( null !== $connector['plugin_file'] && strtok( $connector['plugin_file'], '/' ) !== $plugin_slug ) {
+				continue;
+			}
+
+			unset( $connector['plugin_file'] );
+			if ( null === $connector['id'] ) {
+				$connectors[] = $connector;
+			} else {
+				$connectors[ $connector['id'] ] = $connector;
+			}
+		}
+
+		return array_values( $connectors );
 	}
 
 	/**

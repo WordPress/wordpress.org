@@ -58,13 +58,15 @@ class Tokenisation_Helpers {
 	 *
 	 * @param string $contents      PHP source code.
 	 * @param string $function_name Function name to match. Prefix with `'new '`
-	 *                              for a constructor (e.g. `'new WP_Block_Type'`).
+	 *                              for a constructor (e.g. `'new WP_Block_Type'`),
+	 *                              or with `'->'` for an instance method call
+	 *                              (e.g. `'->register'`).
 	 * @return array[] One entry per matched call.
 	 */
 	public static function find_function_calls( string $contents, string $function_name ): array {
 		// Cheap early-out: skip tokenisation entirely when the source can't
 		// contain the call. `stripos()` covers both `name(` and `\name(` forms.
-		$bare_needle = str_starts_with( $function_name, 'new ' ) ? substr( $function_name, 4 ) : $function_name;
+		$bare_needle = preg_replace( '/^(?:new |->)/', '', $function_name );
 		if ( false === stripos( $contents, $bare_needle ) ) {
 			return [];
 		}
@@ -100,7 +102,8 @@ class Tokenisation_Helpers {
 	 */
 	private static function walk_calls( array $tokens, string $function_name ): iterable {
 		$is_new      = str_starts_with( $function_name, 'new ' );
-		$needle      = $is_new ? substr( $function_name, 4 ) : $function_name;
+		$is_method   = str_starts_with( $function_name, '->' );
+		$needle      = preg_replace( '/^(?:new |->)/', '', $function_name );
 		$global_form = '\\' . $needle;
 		$count       = count( $tokens );
 
@@ -112,13 +115,20 @@ class Tokenisation_Helpers {
 				continue;
 			}
 
-			// Skip method/property access, function declarations, and constructor mismatches.
 			$prev_id = self::previous_significant_id( $tokens, $i );
-			if ( in_array( $prev_id, [ T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NULLSAFE_OBJECT_OPERATOR ], true ) ) {
-				continue;
-			}
-			if ( $is_new ? T_NEW !== $prev_id : T_NEW === $prev_id ) {
-				continue;
+			if ( $is_method ) {
+				// Only instance method calls: `$obj->name(` or `$obj?->name(`.
+				if ( ! in_array( $prev_id, [ T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR ], true ) ) {
+					continue;
+				}
+			} else {
+				// Skip method/property access, function declarations, and constructor mismatches.
+				if ( in_array( $prev_id, [ T_OBJECT_OPERATOR, T_DOUBLE_COLON, T_FUNCTION, T_NULLSAFE_OBJECT_OPERATOR ], true ) ) {
+					continue;
+				}
+				if ( $is_new ? T_NEW !== $prev_id : T_NEW === $prev_id ) {
+					continue;
+				}
 			}
 
 			$j = self::next_significant_index( $tokens, $i + 1 );
