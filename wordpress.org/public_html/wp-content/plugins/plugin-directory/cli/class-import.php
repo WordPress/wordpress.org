@@ -144,6 +144,7 @@ class Import {
 		$blocks             = $data['blocks'];
 		$block_files        = $data['block_files'];
 		$dashboard_widgets  = $data['dashboard_widgets'] ?? array();
+		$connectors         = $data['connectors'] ?? array();
 		$current_stable_tag = get_post_meta( $plugin->ID, 'stable_tag', true ) ?: 'trunk';
 		$touches_stable_tag = (bool) array_intersect( [ $stable_tag, $current_stable_tag ], $svn_changed_tags );
 
@@ -656,6 +657,15 @@ class Import {
 		} else {
 			wp_remove_object_terms( $plugin->ID, 'dashboard-widgets', 'plugin_section' );
 			delete_post_meta( $plugin->ID, 'dashboard_widget_name' );
+		}
+
+		// Connectors: plugins that declare a connector for the Settings > Connectors screen in connector.json.
+		if ( $connectors ) {
+			wp_add_object_terms( $plugin->ID, 'connectors', 'plugin_section' );
+			update_post_meta( $plugin->ID, 'connectors', wp_slash( $connectors ) );
+		} else {
+			wp_remove_object_terms( $plugin->ID, 'connectors', 'plugin_section' );
+			delete_post_meta( $plugin->ID, 'connectors' );
 		}
 
 		self::record_release( $plugin, $stable_tag, $version, $current_stable_tag, $last_committer, $last_revision );
@@ -1244,9 +1254,14 @@ class Import {
 			}
 		}
 
+		$connectors = array();
+		if ( is_file( "$base_dir/connector.json" ) ) {
+			$connectors = self::parse_connector_json( (string) file_get_contents( "$base_dir/connector.json" ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		}
+
 		return apply_filters(
 			'wporg_plugins_export_and_parse_plugin',
-			compact( 'readme', 'stable_tag', 'last_modified', 'last_committer', 'last_revision', 'tmp_dir', 'plugin_headers', 'assets', 'tagged_versions', 'blocks', 'block_files', 'dashboard_widgets' ),
+			compact( 'readme', 'stable_tag', 'last_modified', 'last_committer', 'last_revision', 'tmp_dir', 'plugin_headers', 'assets', 'tagged_versions', 'blocks', 'block_files', 'dashboard_widgets', 'connectors' ),
 			$plugin_slug,
 			$this,
 		);
@@ -1649,6 +1664,47 @@ class Import {
 			$widgets[] = is_string( $label ) ? $label : '';
 		}
 		return array_unique( $widgets );
+	}
+
+	/**
+	 * Read the connectors a plugin declares in its connector.json file.
+	 *
+	 * The file is an object keyed by connector ID, each value taking the same
+	 * arguments as `WP_Connector_Registry::register()`. Entries without a valid
+	 * ID, a name, a type or an authentication method are skipped. The method is
+	 * kept as given, so methods core adds later still count.
+	 *
+	 * @param string $contents Contents of connector.json.
+	 * @return array[] List of connectors with `id`, `name`, `type` and `authentication` keys.
+	 */
+	public static function parse_connector_json( $contents ) {
+		$decoded = json_decode( $contents, true );
+		if ( ! is_array( $decoded ) ) {
+			return array();
+		}
+
+		$connectors = array();
+		foreach ( $decoded as $id => $connector ) {
+			$id = (string) $id;
+			if (
+				! preg_match( '/^[a-z0-9_-]+$/', $id ) ||
+				! is_array( $connector ) ||
+				! is_string( $connector['name'] ?? null ) || '' === $connector['name'] ||
+				! is_string( $connector['type'] ?? null ) || '' === $connector['type'] ||
+				! is_string( $connector['authentication']['method'] ?? null ) || '' === $connector['authentication']['method']
+			) {
+				continue;
+			}
+
+			$connectors[] = array(
+				'id'             => $id,
+				'name'           => $connector['name'],
+				'type'           => $connector['type'],
+				'authentication' => $connector['authentication']['method'],
+			);
+		}
+
+		return $connectors;
 	}
 
 	/**
