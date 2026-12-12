@@ -1696,7 +1696,8 @@ class Import {
 	 *
 	 * Two forms are recognised:
 	 *  - `$registry->register( 'id', array( ... ) )` calls whose arguments
-	 *    include `type` and `authentication` keys. They only count when the
+	 *    include `type` and `authentication` keys, or whose arguments are not
+	 *    an inline array (then only the ID is known). They only count when the
 	 *    plugin hooks `wp_connectors_init` in any of its files.
 	 *  - `->registerProvider()` calls on the WordPress AI Client registry. Core
 	 *    turns each registered AI provider into a connector.
@@ -1742,13 +1743,20 @@ class Import {
 			foreach ( Tokenisation_Helpers::find_function_calls( $contents, '->register' ) as $args ) {
 				$id   = $args[0] ?? null;
 				$data = $args[1] ?? null;
-				if ( ! is_string( $id ) || ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
+				if ( ! is_string( $id ) || count( $args ) < 2 ) {
+					continue;
+				}
+
+				// Arguments that aren't an inline array can't be read, so the connector is listed without its details.
+				if ( null === $data ) {
+					$data = array();
+				} elseif ( ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
 					continue;
 				}
 
 				$found['registered'][] = array(
 					'id'             => $id,
-					'type'           => is_string( $data['type'] ) ? $data['type'] : null,
+					'type'           => is_string( $data['type'] ?? null ) ? $data['type'] : null,
 					'authentication' => is_string( $data['authentication']['method'] ?? null ) ? $data['authentication']['method'] : null,
 					'plugin_file'    => is_string( $data['plugin']['file'] ?? null ) ? $data['plugin']['file'] : null,
 				);

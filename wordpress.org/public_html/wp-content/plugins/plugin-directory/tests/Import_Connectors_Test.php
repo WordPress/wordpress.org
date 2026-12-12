@@ -96,6 +96,28 @@ PHP;
 		);
 	}
 
+	/**
+	 * Registrations whose args aren't inline are listed by ID only, and still honor the ID skip rules.
+	 */
+	public function test_registration_with_args_in_variable_is_found() {
+		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
+			. "\$args = array( 'name' => 'Acme', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) );\n"
+			. "\$registry->register( 'acme', \$args );\n"
+			. "\$registry->register( 'openai', \$args );\n"
+			. '$registry->register( $id, $args );';
+
+		$this->assertSame(
+			array(
+				array(
+					'id'             => 'acme',
+					'type'           => null,
+					'authentication' => null,
+				),
+			),
+			$this->connectors( $php )
+		);
+	}
+
 	public function test_unrelated_register_calls_are_ignored() {
 		$php = "add_action( 'wp_connectors_init', 'cb' );\n"
 			. "\$this->register( 'thing', array( 'label' => 'Thing' ) );\n"
