@@ -1802,7 +1802,8 @@ class Import {
 				if ( in_array( $connector['id'], self::CORE_CONNECTOR_IDS, true ) || in_array( $connector['id'], $unregistered, true ) ) {
 					continue;
 				}
-				if ( isset( $connectors[ $connector['id'] ] ) ) {
+				// Prefix the key so a numeric ID never turns into an integer index.
+				if ( isset( $connectors[ 'id:' . $connector['id'] ] ) ) {
 					continue;
 				}
 			}
@@ -1815,7 +1816,7 @@ class Import {
 			if ( null === $connector['id'] ) {
 				$connectors[] = $connector;
 			} else {
-				$connectors[ $connector['id'] ] = $connector;
+				$connectors[ 'id:' . $connector['id'] ] = $connector;
 			}
 		}
 

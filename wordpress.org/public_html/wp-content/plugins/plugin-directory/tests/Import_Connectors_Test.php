@@ -157,6 +157,16 @@ PHP;
 		$this->assertCount( 1, $this->connectors( $php ) );
 	}
 
+	public function test_numeric_id_does_not_replace_ai_provider() {
+		$provider = $this->find( "use WordPress\\AiClient\\AiClient;\nAiClient::defaultRegistry()->registerProvider( Acme_Provider::class );" );
+		$register = $this->find( "add_action( 'wp_connectors_init', 'cb' );\n\$registry->register( '0', array( 'name' => 'Zero', 'type' => 'x', 'authentication' => array( 'method' => 'none' ) ) );" );
+
+		$this->assertSame(
+			array( 'ai_provider', 'x' ),
+			array_column( Import::filter_connectors( array( $provider, $register ), 'my-plugin' ), 'type' )
+		);
+	}
+
 	public function test_ai_provider_is_found() {
 		$php = "use WordPress\\AiClient\\AiClient;\n"
 			. "AiClient::defaultRegistry()->registerProvider( Acme_Provider::class );";
