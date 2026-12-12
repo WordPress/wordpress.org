@@ -659,7 +659,7 @@ class Import {
 			delete_post_meta( $plugin->ID, 'dashboard_widget_name' );
 		}
 
-		// Connectors: plugins that provide a connector for the Settings > Connectors screen.
+		// Connectors: plugins that declare a connector for the Settings > Connectors screen in connectors.json.
 		if ( $connectors ) {
 			wp_add_object_terms( $plugin->ID, 'connectors', 'plugin_section' );
 			update_post_meta( $plugin->ID, 'connectors', wp_slash( $connectors ) );
@@ -1242,26 +1242,22 @@ class Import {
 			return preg_match( '!\.(?:js|jsx|css)$!i', $filename );
 		} ) );
 
-		// Find dashboard widgets and connectors in one pass.
+		// Find dashboard widget registrations (wp_add_dashboard_widget calls).
 		$dashboard_widgets = array();
-		$found_connectors  = array();
 		foreach ( Filesystem::list_files( $base_dir, true, '!\.php$!i' ) as $filename ) {
 			// Skip third-party dependencies — they are not the plugin itself.
 			if ( str_contains( $filename, '/vendor/' ) ) {
 				continue;
 			}
-
-			$contents = file_get_contents( $filename ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
-			if ( ! $contents ) {
-				continue;
-			}
-
-			foreach ( self::find_dashboard_widgets_in_contents( $contents ) as $widget ) {
+			foreach ( self::find_dashboard_widgets_in_file( $filename ) as $widget ) {
 				$dashboard_widgets[] = $widget;
 			}
-			$found_connectors[] = self::find_connectors_in_contents( $contents );
 		}
-		$connectors = self::filter_connectors( $found_connectors, $plugin_slug );
+
+		$connectors = array();
+		if ( is_file( "$base_dir/connectors.json" ) ) {
+			$connectors = self::parse_connectors_json( (string) file_get_contents( "$base_dir/connectors.json" ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
+		}
 
 		return apply_filters(
 			'wporg_plugins_export_and_parse_plugin',
@@ -1662,18 +1658,6 @@ class Import {
 			return array();
 		}
 
-		return self::find_dashboard_widgets_in_contents( $contents );
-	}
-
-	/**
-	 * Look for wp_add_dashboard_widget() calls within PHP source.
-	 *
-	 * @see Import::find_dashboard_widgets_in_file()
-	 *
-	 * @param string $contents PHP source code.
-	 * @return string[] List of widget label strings (empty string for non-literal labels).
-	 */
-	public static function find_dashboard_widgets_in_contents( $contents ) {
 		$widgets = array();
 		foreach ( Tokenisation_Helpers::find_function_calls( $contents, 'wp_add_dashboard_widget' ) as $args ) {
 			$label     = $args[1] ?? null;
@@ -1683,165 +1667,37 @@ class Import {
 	}
 
 	/**
-	 * Look for connector registrations within a single PHP file.
+	 * Read the connectors a plugin declares in its connectors.json file.
 	 *
-	 * Two forms are recognized:
-	 *  - `$registry->register( 'id', array( ... ) )` calls on the first parameter
-	 *    of a `wp_connectors_init` callback, whose arguments include `type` and
-	 *    `authentication` keys or are not an inline array (then only the ID is
-	 *    known). The callback is either a closure passed to
-	 *    `add_action( 'wp_connectors_init', ... )`, or a function or method
-	 *    hooked by name, which may be declared in another file.
-	 *  - `->registerProvider()` calls on the WordPress AI Client registry. Core
-	 *    turns each registered AI provider into a connector.
+	 * The file is an object keyed by connector ID, each value taking the same
+	 * arguments as `WP_Connector_Registry::register()`. Entries without a valid
+	 * ID or a `type` are skipped.
 	 *
-	 * Calls to `$registry->unregister( 'id' )` are reported too, so that a plugin
-	 * which replaces an existing connector can be told apart from one that adds
-	 * its own.
-	 *
-	 * @param string $filename Pathname of the file.
-	 * @return array {
-	 *     @type string[] $callbacks    Lowercase names of functions or methods hooked to `wp_connectors_init`.
-	 *     @type array    $hooked       Calls made by inline `wp_connectors_init` callbacks, as `register` and `unregister` lists.
-	 *     @type array    $functions    Lowercase function or method name => calls on its first parameter, as `register` and `unregister` lists.
-	 *     @type int      $ai_providers Number of AI Client provider registrations.
-	 * }
+	 * @param string $contents Contents of connectors.json.
+	 * @return array[] List of connectors with `id`, `name`, `type` and `authentication` keys.
 	 */
-	public static function find_connectors_in_file( $filename ) {
-		if ( 'php' !== strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ) ) {
-			return self::find_connectors_in_contents( '' );
-		}
-
-		return self::find_connectors_in_contents( (string) file_get_contents( $filename ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local file.
-	}
-
-	/**
-	 * Look for connector registrations within PHP source.
-	 *
-	 * @see Import::find_connectors_in_file()
-	 *
-	 * @param string $contents PHP source code.
-	 * @return array See Import::find_connectors_in_file().
-	 */
-	public static function find_connectors_in_contents( $contents ) {
-		$methods = array( 'register', 'unregister' );
-		$hooks   = Tokenisation_Helpers::find_hook_callbacks( $contents, 'wp_connectors_init', $methods );
-
-		$found = array(
-			'callbacks'    => $hooks['names'],
-			'hooked'       => $hooks['calls'],
-			'functions'    => Tokenisation_Helpers::find_parameter_method_calls( $contents, $methods ),
-			'ai_providers' => 0,
-		);
-
-		if ( false !== stripos( $contents, 'AiClient' ) ) {
-			$found['ai_providers'] = count( Tokenisation_Helpers::find_function_calls( $contents, '->registerProvider' ) );
-		}
-
-		return $found;
-	}
-
-	/**
-	 * Reduce the connectors found in a plugin's files to the ones it provides itself.
-	 *
-	 * Only calls made by a `wp_connectors_init` callback count. A registration
-	 * is dropped when:
-	 *  - its ID is not a literal string, or its arguments are an inline array
-	 *    without `type` and `authentication` keys,
-	 *  - its ID is one WordPress core registers,
-	 *  - the plugin also unregisters that ID (it replaces an existing connector),
-	 *  - its `plugin.file` points at a different plugin.
-	 *
-	 * @param array[] $found       Results of find_connectors_in_file(), one per file.
-	 * @param string  $plugin_slug The plugin's slug.
-	 * @return array[] List of connectors with `id`, `type` and `authentication` keys.
-	 */
-	public static function filter_connectors( array $found, $plugin_slug ) {
-		$callbacks = array_merge( array(), ...array_column( $found, 'callbacks' ) );
-
-		// Calls made by a hooked callback, kept per file so connectors stay in file order.
-		$registered   = array();
-		$unregistered = array();
-		foreach ( $found as $index => $file ) {
-			$hooked = array( $file['hooked'] );
-			foreach ( $file['functions'] as $name => $calls ) {
-				if ( in_array( (string) $name, $callbacks, true ) ) {
-					$hooked[] = $calls;
-				}
-			}
-
-			$registered[ $index ] = array();
-			foreach ( $hooked as $calls ) {
-				array_push( $registered[ $index ], ...( $calls['register'] ?? array() ) );
-				foreach ( $calls['unregister'] ?? array() as $args ) {
-					if ( is_string( $args[0] ?? null ) ) {
-						$unregistered[] = $args[0];
-					}
-				}
-			}
+	public static function parse_connectors_json( $contents ) {
+		$decoded = json_decode( $contents, true );
+		if ( ! is_array( $decoded ) ) {
+			return array();
 		}
 
 		$connectors = array();
-		foreach ( $found as $index => $file ) {
-			foreach ( $registered[ $index ] as $args ) {
-				$connector = self::connector_from_register_args( $args );
-				if ( null === $connector ) {
-					continue;
-				}
-				// Core registers these itself, so a plugin registering one changes an existing connector.
-				if ( in_array( $connector['id'], array( 'akismet', 'anthropic', 'google', 'openai' ), true ) || in_array( $connector['id'], $unregistered, true ) ) {
-					continue;
-				}
-				if ( null !== $connector['plugin_file'] && strtok( $connector['plugin_file'], '/' ) !== $plugin_slug ) {
-					continue;
-				}
-
-				// Prefix the key so a numeric ID never turns into an integer index.
-				$key = 'id:' . $connector['id'];
-				if ( ! isset( $connectors[ $key ] ) ) {
-					unset( $connector['plugin_file'] );
-					$connectors[ $key ] = $connector;
-				}
+		foreach ( $decoded as $id => $connector ) {
+			$id = (string) $id;
+			if ( ! preg_match( '/^[a-z0-9_-]+$/', $id ) || ! is_array( $connector ) || ! is_string( $connector['type'] ?? null ) ) {
+				continue;
 			}
 
-			for ( $i = 0; $i < $file['ai_providers']; $i++ ) {
-				$connectors[] = array(
-					'id'             => null,
-					'type'           => 'ai_provider',
-					'authentication' => null,
-				);
-			}
+			$connectors[] = array(
+				'id'             => $id,
+				'name'           => is_string( $connector['name'] ?? null ) ? $connector['name'] : '',
+				'type'           => $connector['type'],
+				'authentication' => is_string( $connector['authentication']['method'] ?? null ) ? $connector['authentication']['method'] : null,
+			);
 		}
 
-		return array_values( $connectors );
-	}
-
-	/**
-	 * Read a connector from the arguments of a `$registry->register()` call.
-	 *
-	 * @param array $args Resolved arguments, see Tokenisation_Helpers::find_function_calls().
-	 * @return array|null Connector with `id`, `type`, `authentication` and `plugin_file` keys, or null when it isn't one.
-	 */
-	private static function connector_from_register_args( array $args ) {
-		$id   = $args[0] ?? null;
-		$data = $args[1] ?? null;
-		if ( ! is_string( $id ) || count( $args ) < 2 ) {
-			return null;
-		}
-
-		// Arguments that aren't an inline array can't be read, so the connector is listed without its details.
-		if ( null === $data ) {
-			$data = array();
-		} elseif ( ! is_array( $data ) || ! array_key_exists( 'type', $data ) || ! array_key_exists( 'authentication', $data ) ) {
-			return null;
-		}
-
-		return array(
-			'id'             => $id,
-			'type'           => is_string( $data['type'] ?? null ) ? $data['type'] : null,
-			'authentication' => is_string( $data['authentication']['method'] ?? null ) ? $data['authentication']['method'] : null,
-			'plugin_file'    => is_string( $data['plugin']['file'] ?? null ) ? $data['plugin']['file'] : null,
-		);
+		return $connectors;
 	}
 
 	/**
