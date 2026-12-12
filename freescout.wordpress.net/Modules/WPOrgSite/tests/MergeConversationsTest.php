@@ -13,6 +13,7 @@ use App\Conversation;
 use App\Mailbox;
 use App\Thread;
 use App\User;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Modules\WPOrgSite\Http\Controllers\ApiMergeController;
@@ -152,6 +153,50 @@ final class MergeConversationsTest extends TestCase {
 	}
 
 	/**
+	 * Both conversations are locked, in the order of their IDs and in the merge's own transaction, before they're
+	 * checked, so a change made meanwhile, like a move to another mailbox, waits for the merge.
+	 *
+	 * @return void
+	 */
+	public function test_locks_both_conversations_before_merging(): void {
+		$queries = array();
+		\DB::listen(
+			static function ( QueryExecuted $query ) use ( &$queries ): void {
+				$queries[] = array(
+					'sql'      => strtolower( $query->sql ),
+					'bindings' => array_map( 'intval', $query->bindings ),
+					'level'    => \DB::transactionLevel(),
+				);
+			}
+		);
+		$level = \DB::transactionLevel();
+
+		$this->assertSame( 200, $this->merge( $this->review->id, $this->reply->id, $this->personal_key( $this->agent ) )->getStatusCode() );
+
+		$locks = array_keys(
+			array_filter(
+				$queries,
+				static fn( array $query ): bool => str_contains( $query['sql'], 'from `conversations`' ) && str_ends_with( $query['sql'], 'for update' )
+			)
+		);
+		$this->assertCount( 1, $locks );
+		$lock = $queries[ $locks[0] ];
+		$this->assertStringContainsString( 'order by `id` asc', $lock['sql'] );
+		$this->assertSame( array( (int) $this->review->id, (int) $this->reply->id ), $lock['bindings'] );
+		$this->assertGreaterThan( $level, $lock['level'] );
+
+		$moves = array_keys(
+			array_filter(
+				$queries,
+				static fn( array $query ): bool => str_starts_with( $query['sql'], 'update `threads`' )
+			)
+		);
+		$this->assertNotEmpty( $moves );
+		$this->assertGreaterThan( $locks[0], $moves[0] );
+		$this->assertSame( $lock['level'], $queries[ $moves[0] ]['level'] );
+	}
+
+	/**
 	 * A personal API key, as the API & Webhooks module's middleware leaves it in the request.
 	 *
 	 * @param User $owner           Key's owner.
@@ -213,7 +258,7 @@ final class MergeConversationsTest extends TestCase {
 				'mergeConversationId' => $merged,
 				'byUser'              => $by_user,
 			),
-			static fn( $value ) => null !== $value
+			static fn( mixed $value ): bool => null !== $value
 		);
 		$request    = Request::create( '/api/conversations/' . $into . '/merge', 'POST', $parameters );
 		if ( $api_key ) {

@@ -136,7 +136,8 @@ It answers `{"conversationId": …, "mergedConversationId": 123}`.
 
 - **Who merges:** a personal API key acts as its owner, and may only send `byUser` with its owner's ID. The global key needs `byUser`.
 - **What's refused:** the same as the web interface refuses, plus conversations of different mailboxes, since a merge changes who can read the threads. Both conversations must exist (404), be visible to that user and be in a mailbox the key may access (403), and be published, so neither drafts nor deleted ones, and differ (422). Errors come in the API's own shape, `{"message": …}`.
-- **Availability:** the route is only there while the API & Webhooks module is on, behind its API keys. WPOrgHotfixes' guard for that module's requests lets personal keys that aren't an administrator's call it (`mergeConversations`), and checks `byUser` the way it does for the module's own endpoints.
+- **Concurrent changes:** both conversations are locked and read again before the checks, in one transaction with the merge. A change made before, like a move to another mailbox or another request merging the same conversation, is refused by the checks. One made meanwhile waits for the merge to commit. When the locks can't be had in time (a lock wait timeout or a deadlock), nothing is merged and it answers 409, which can be retried. A failure halfway rolls the whole merge back.
+- **Availability:** the route is only there while the API & Webhooks module is on, behind its API keys. If finding that module fails, the failure is logged and the module's other routes stay. WPOrgHotfixes' guard for that module's requests lets personal keys that aren't an administrator's call it (`mergeConversations`), and checks `byUser` the way it does for the module's own endpoints.
 - **Code:** `Http/Controllers/ApiMergeController.php` and `Services/MergeConversations.php`.
 
 ## Setup

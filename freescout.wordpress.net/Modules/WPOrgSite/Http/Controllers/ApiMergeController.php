@@ -59,32 +59,30 @@ final class ApiMergeController extends Controller {
 			return self::error( 422, 'mergeConversationId parameter is required: the ID of the conversation to merge.', 'mergeConversationId' );
 		}
 
-		$into   = Conversation::find( (int) $conversation_id );
-		$merged = Conversation::find( (int) $merged_id );
-
-		// Keys can be limited to some mailboxes.
+		// Keys can be limited to some mailboxes. Checked on the conversations as the merge locked them, like the rest.
+		$key_allows = null;
 		if ( is_object( $api_key ) && method_exists( $api_key, 'isMailboxAllowed' ) ) {
-			foreach ( array( $into, $merged ) as $conversation ) {
-				if ( $conversation && ! $api_key->isMailboxAllowed( $conversation->mailbox_id ) ) {
-					return self::error( 403, 'This API key may not access this mailbox' );
+			$key_allows = static function ( ?Conversation $into, ?Conversation $merged ) use ( $api_key ): ?array {
+				foreach ( array( $into, $merged ) as $conversation ) {
+					if ( $conversation && ! $api_key->isMailboxAllowed( $conversation->mailbox_id ) ) {
+						return array( 403, 'This API key may not access this mailbox' );
+					}
 				}
-			}
+
+				return null;
+			};
 		}
 
-		$refusal = MergeConversations::refusal( $into, $merged, $user );
+		$refusal = MergeConversations::merge( (int) $conversation_id, (int) $merged_id, $user, $key_allows );
 
 		if ( null !== $refusal ) {
 			return self::error( $refusal[0], $refusal[1] );
 		}
 
-		if ( ! MergeConversations::merge( $into, $merged, $user ) ) {
-			return self::error( 422, 'The conversations could not be merged' );
-		}
-
 		return response()->json(
 			array(
-				'conversationId'       => (int) $into->id,
-				'mergedConversationId' => (int) $merged->id,
+				'conversationId'       => (int) $conversation_id,
+				'mergedConversationId' => (int) $merged_id,
 			)
 		);
 	}
