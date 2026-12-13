@@ -1,7 +1,5 @@
 import { __, sprintf } from '@wordpress/i18n';
-import { asset } from './config';
 import { emphasize } from './emphasize';
-import { getReleaseArt } from './release-art';
 import { TryModal } from './TryModal';
 
 type Props = {
@@ -25,25 +23,13 @@ export function WelcomeModal( {
 	running,
 	onPickSite,
 }: Props ) {
-	const art = getReleaseArt( version );
 	return (
 		<TryModal
 			open={ open }
 			onClose={ onClose }
 			labelledBy="try-welcome-title"
-			className={ `try-welcome${ art ? ' try-welcome--art' : '' }` }
+			className="try-welcome"
 		>
-			{ /* The running release's hero artwork from wordpress.org. */ }
-			{ art && (
-				<img
-					className="try-welcome__art"
-					src={ asset( art.src ) }
-					width={ art.width }
-					height={ art.height }
-					alt=""
-				/>
-			) }
-
 			<div className="try-welcome__content">
 				{ version && (
 					<p className="try-eyebrow">

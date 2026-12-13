@@ -45,8 +45,8 @@ function render( $attributes ) {
 	}
 
 	/**
-	 * Filters where the demo's files are served from: the themes, their demo content,
-	 * the release artwork and the avatar (the theme's assets/ folder). By default
+	 * Filters where the demo's files are served from: the themes, their demo content
+	 * and the avatar (the theme's assets/ folder). By default
 	 * that's the theme's `assets` folder, where its build puts them.
 	 *
 	 * The page downloads these itself, so another host has to allow cross-origin requests

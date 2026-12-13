@@ -6,7 +6,7 @@ import demoVersion from './demo-version.json';
  * renders.
  */
 export type TryConfig = {
-	/** The theme's assets folder (demo/, release-art/, avatar/), without a trailing slash. */
+	/** The theme's assets folder (demo/, avatar/), without a trailing slash. */
 	assetsUrl: string;
 	/** The page that shows previews (see preview-tabs.ts). */
 	previewUrl: string;
