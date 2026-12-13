@@ -825,7 +825,7 @@
 	 * when a +1 or +2 opened it; browsers block all but the first, unless the site may open pop-ups.
 	 *
 	 * First, while the page still has the focus the clipboard needs, downloads.js starts copying their download URLs,
-	 * for once the tabs that did open know them.
+	 * for once the tabs that did open know them, or were closed; it gets their positions and windows.
 	 */
 	$( document ).on( 'click', '.wporg-worklist-open-button', function () {
 		const $button = $( this );
@@ -856,8 +856,9 @@
 			if ( group > 0 ) {
 				url.searchParams.set( OPEN_PARAMS.group, String( group ) );
 			}
-			if ( window.open( url.href, '_blank' ) ) {
-				opened.push( index + 1 );
+			const tab = window.open( url.href, '_blank' );
+			if ( tab ) {
+				opened.push( { order: index + 1, tab } );
 			} else {
 				blocked++;
 			}

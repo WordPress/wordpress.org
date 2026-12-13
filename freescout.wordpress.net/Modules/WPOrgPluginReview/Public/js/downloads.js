@@ -16,8 +16,9 @@
  * Each has a button for each group: the pages the worklists' +1 and +2 opened, the next groups of conversations, go
  * apart, so they can be reviewed in parallel; the other pages go with the Open buttons' own.
  *
- * Clicking an Open button also copies the URLs of the conversations it opens, once all their pages know theirs. Pages
- * it opened keep an empty URL when they find they have none, so it doesn't wait for them; the header leaves those out.
+ * Clicking an Open button also copies the URLs of the conversations it opens, once all their pages know theirs, or were
+ * closed: like the header's, it leaves closed pages' out. Pages it opened keep an empty URL when they find they have
+ * none, so it doesn't wait for them; the header leaves those out.
  *
  * The sidebar's Plugins & Themes panel gets a button next to each plugin's download link, which adds its URL, or
  * removes it when it's there: a release's ZIP to Cases, and an upload to Reviews, after the others of the page's group.
@@ -640,42 +641,73 @@
 	}
 
 	/**
-	 * The URLs of the pages an Open button opened, once each has kept its own, or an empty one, or once WAIT_FOR passed.
-	 * Kept as they come, so a page closed before the others counts.
+	 * Whether a window was closed.
+	 *
+	 * @param {Window|null} tab Window.
+	 * @return {boolean} Whether it was.
+	 */
+	function isClosed( tab ) {
+		try {
+			return ! tab || true === tab.closed;
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * The URLs of the pages an Open button opened, once each has kept its own, or an empty one, or was closed, or once
+	 * WAIT_FOR passed: the ones still kept then, of the pages still open, as the header's.
 	 *
 	 * @param {number}   batch  When the button was clicked, as the pages' place says.
-	 * @param {number[]} orders The positions of the pages that opened; the browser may have blocked the others.
+	 * @param {Object[]} opened The pages that opened, each with its position, order, and window, tab; the browser may
+	 *                          have blocked the others.
 	 * @return {Promise<string[]>} URLs, in the order they were opened, each once.
 	 */
-	function batchUrls( batch, orders ) {
+	function batchUrls( batch, opened ) {
+		const orders = opened.map( ( page ) => Number( page.order ) );
+		const ours = ( found ) =>
+			found.filter(
+				( item ) =>
+					Number( item.batch ) === batch &&
+					orders.includes( Number( item.order ) )
+			);
+
 		return new Promise( ( resolve ) => {
-			const answered = new Map();
 			const started = Date.now();
 			let timer = 0;
+			let finished = false;
 
 			const finish = () => {
+				if ( finished ) {
+					return;
+				}
+				finished = true;
 				clearInterval( timer );
 				window.removeEventListener( 'storage', check );
 
-				const urls = orders
-					.map( ( order ) => answered.get( order ) )
-					.filter( Boolean );
+				open( entries() ).then( ( found ) => {
+					const urls = ours( found )
+						.sort(
+							( a, b ) => Number( a.order ) - Number( b.order )
+						)
+						.map( ( item ) => item.url )
+						.filter( Boolean );
 
-				resolve( [ ...new Set( urls ) ] );
+					resolve( [ ...new Set( urls ) ] );
+				} );
 			};
 
 			function check() {
-				entries()
-					.filter(
-						( item ) =>
-							Number( item.batch ) === batch &&
-							orders.includes( Number( item.order ) )
-					)
-					.forEach( ( item ) =>
-						answered.set( Number( item.order ), item.url )
-					);
+				const kept = new Set(
+					ours( entries() ).map( ( item ) => Number( item.order ) )
+				);
+				const waiting = opened.filter(
+					( page ) =>
+						! kept.has( Number( page.order ) ) &&
+						! isClosed( page.tab )
+				);
 
-				if ( answered.size >= orders.length ) {
+				if ( ! waiting.length ) {
 					finish();
 				}
 			}
@@ -731,11 +763,8 @@
 
 		// With no URLs, the copy fails, and the clipboard stays as it was.
 		const text = Promise.resolve( opening.opened )
-			.then( ( orders ) =>
-				batchUrls(
-					Number( opening.batch ),
-					( orders || [] ).map( Number )
-				)
+			.then( ( opened ) =>
+				batchUrls( Number( opening.batch ), opened || [] )
 			)
 			.then( ( urls ) =>
 				urls.length
