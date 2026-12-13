@@ -112,12 +112,14 @@ if ( 'plugin-review.php' === $endpoint ) {
 		310014 => array( 'quick-forms-builder', 'approved', 'Approved' ),
 		310015 => array( 'wp-quick-forms', 'rejected', 'Rejected' ),
 	);
-	list( $slug, $status, $status_label ) = $cases[ $plugin_id ] ?? array( 'mock-plugin-renamed', 'pending', 'In review' );
+
+	// Any other is in review.
+	list( $slug, $plugin_status, $status_label ) = $cases[ $plugin_id ] ?? array( 'mock-plugin-renamed', 'pending', 'In review' );
 
 	// As common.php's is_plugin_released() and get_plugin_download_url(): releases' ZIP once released, and the latest upload before.
-	$released    = ! in_array( $status, array( 'new', 'pending', 'approved', 'rejected' ), true );
+	$released    = ! in_array( $plugin_status, array( 'new', 'pending', 'approved', 'rejected' ), true );
 	$review_info = '#wporgapi:https://wordpress.org/plugins/wp-json/plugins/v1/plugin-review/' . $plugin_id . '-0123456789abcdef0123456789abcdef/';
-	if ( 'rejected' === $status ) {
+	if ( 'rejected' === $plugin_status ) {
 		$download_url = '';
 	} elseif ( $released ) {
 		$download_url = 'https://downloads.wordpress.org/plugin/' . $slug . '.latest-stable.zip' . $review_info;
@@ -132,7 +134,7 @@ if ( 'plugin-review.php' === $endpoint ) {
 				'id'           => $plugin_id,
 				'name'         => isset( $cases[ $plugin_id ] ) ? ucwords( str_replace( '-', ' ', $slug ) ) : 'Mock Plugin Renamed',
 				'slug'         => $slug,
-				'status'       => $status,
+				'status'       => $plugin_status,
 				'status_label' => $status_label,
 				'released'     => $released,
 				'scans_url'    => $released ? 'https://gandalf.wordpress.org/admin/subjects/plugin/' . $slug . '?tab=runs' : '',
@@ -143,7 +145,7 @@ if ( 'plugin-review.php' === $endpoint ) {
 					'username' => 'mockauthor',
 					'email'    => 'author@example.org',
 				),
-				'reviewer'     => in_array( $status, array( 'new', 'pending' ), true ) ? 'Mock Reviewer' : '',
+				'reviewer'     => in_array( $plugin_status, array( 'new', 'pending' ), true ) ? 'Mock Reviewer' : '',
 			),
 		)
 	);

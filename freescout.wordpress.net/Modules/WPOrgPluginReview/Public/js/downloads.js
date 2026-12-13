@@ -234,6 +234,21 @@
 	}
 
 	/**
+	 * The kind of a kept URL: its own, or, for one kept before there were kinds, what its URL says when the sidebar
+	 * added it; a page's was one in review, as only those were kept then.
+	 *
+	 * @param {Object} item Entry.
+	 * @return {string} Kind.
+	 */
+	function kindOf( item ) {
+		if ( KINDS.includes( item.kind ) ) {
+			return item.kind;
+		}
+
+		return item.added ? kindOfUrl( item.url ) : toKind( item.kind );
+	}
+
+	/**
 	 * What the URLs of a kind and group are kept under, in shown and copiedUntil.
 	 *
 	 * @param {string|null|undefined}        kind  Kind.
@@ -382,7 +397,7 @@
 
 			const sorted = {};
 			found.forEach( ( item ) => {
-				const name = bucket( item.kind, item.group );
+				const name = bucket( kindOf( item ), item.group );
 				( sorted[ name ] = sorted[ name ] || [] ).push( item.url );
 			} );
 			shown = {};
