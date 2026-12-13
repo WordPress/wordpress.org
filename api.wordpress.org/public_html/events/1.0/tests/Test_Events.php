@@ -109,14 +109,18 @@ class Test_Events extends TestCase {
 	 *
 	 * @group needs-db
 	 */
-	public function test_get_location_prefers_named_country() : void {
-		$location = get_location( array(
-			'location_name' => 'Banda, Uganda',
-			'locale'        => 'en_US',
-			'timezone'      => 'Asia/Kolkata',
-		) );
+	public function test_get_location_prefers_named_country(): void {
+		foreach ( array( 'Banda, Uganda', 'Banda,Uganda' ) as $location_name ) {
+			$location = get_location(
+				array(
+					'location_name' => $location_name,
+					'locale'        => 'en_US',
+					'timezone'      => 'Asia/Kolkata',
+				)
+			);
 
-		$this->assertSame( 'UG', strtoupper( $location['country'] ) );
+			$this->assertSame( 'UG', strtoupper( $location['country'] ), $location_name );
+		}
 	}
 
 	/**
@@ -126,29 +130,33 @@ class Test_Events extends TestCase {
 	 *
 	 * @group needs-db
 	 */
-	public function test_get_events_includes_ongoing_events() : void {
+	public function test_get_events_includes_ongoing_events(): void {
 		global $wpdb;
 
-		$ongoing = $wpdb->get_row( $wpdb->prepare(
-			"SELECT `latitude`, `longitude`, `url`
-			FROM `wporg_events`
-			WHERE `status` = 'scheduled' AND `date_utc` < %s AND `end_date` >= %s
-			LIMIT 1",
-			gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ),
-			gmdate( 'Y-m-d', time() + DAY_IN_SECONDS )
-		) );
+		$ongoing = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT `latitude`, `longitude`, `url`
+				FROM `wporg_events`
+				WHERE `status` = 'scheduled' AND `date_utc` < %s AND `end_date` >= %s
+				LIMIT 1",
+				gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ),
+				gmdate( 'Y-m-d', time() + DAY_IN_SECONDS )
+			)
+		);
 
 		if ( ! $ongoing ) {
 			$this->markTestSkipped( 'No ongoing event in the database.' );
 		}
 
-		$events = get_events( array(
-			'number' => 100,
-			'nearby' => array(
-				'latitude'  => $ongoing->latitude,
-				'longitude' => $ongoing->longitude,
-			),
-		) );
+		$events = get_events(
+			array(
+				'number' => 100,
+				'nearby' => array(
+					'latitude'  => $ongoing->latitude,
+					'longitude' => $ongoing->longitude,
+				),
+			)
+		);
 
 		$this->assertContains( $ongoing->url, array_column( $events, 'url' ) );
 	}
