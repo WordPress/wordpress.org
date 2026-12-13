@@ -56,6 +56,28 @@ class FinalNewlinePlugin {
 	}
 }
 
+/**
+ * Gives `import.meta.url` one value on every machine.
+ *
+ * Playground's client reads it, and webpack replaces it with the file's path on
+ * the machine that builds it. The build output is committed, so that path would
+ * differ from one build to the next, and name the folders of whoever built it.
+ */
+class FixedModuleUrlPlugin {
+	/**
+	 * Defines the value before webpack's own replacement runs.
+	 *
+	 * @param {Object} compiler Webpack compiler instance.
+	 */
+	apply( compiler ) {
+		new compiler.webpack.DefinePlugin( {
+			'import.meta.url': JSON.stringify(
+				'file:///node_modules/@wp-playground/client/index.js'
+			),
+		} ).apply( compiler );
+	}
+}
+
 module.exports = {
 	...defaultConfig,
 	plugins: [
@@ -67,6 +89,7 @@ module.exports = {
 		...defaultConfig.plugins.filter(
 			( plugin ) => plugin.constructor.name !== 'RtlCssPlugin'
 		),
+		new FixedModuleUrlPlugin(),
 		new FinalNewlinePlugin(),
 	],
 };
