@@ -434,10 +434,11 @@
 	/**
 	 * Asks for what isn't in the review emails, and shows it.
 	 *
-	 * @param {jQuery}                 $panel   Panel.
-	 * @param {Object}                 strings  Labels.
-	 * @param {function(Object): void} onPlugin Called with the plugin, once it's known.
-	 * @param {number}                 attempt  How many times it was asked for already.
+	 * @param {jQuery}                      $panel   Panel.
+	 * @param {Object}                      strings  Labels.
+	 * @param {function(Object|null): void} onPlugin Called with the plugin once it's known, or with null once it's known
+	 *                                               there's none, or it couldn't be asked for.
+	 * @param {number}                      attempt  How many times it was asked for already.
 	 */
 	function loadPlugin( $panel, strings, onPlugin, attempt = 0 ) {
 		$.getJSON( String( $panel.data( 'url' ) ) )
@@ -446,8 +447,8 @@
 
 				if ( plugin ) {
 					showPlugin( $panel, plugin, strings );
-					onPlugin( plugin );
 				}
+				onPlugin( plugin );
 				if ( result && result.owner ) {
 					showOwner(
 						$panel.find( '.wporg-review-owner' ),
@@ -474,6 +475,7 @@
 						429 === xhr.status ? strings.throttled : strings.failed
 					),
 				] );
+				onPlugin( null );
 			} );
 	}
 
@@ -821,12 +823,26 @@
 	/*
 	 * And open them in new tabs, in that order, telling each when and in which position it was opened, and which group
 	 * when a +1 or +2 opened it; browsers block all but the first, unless the site may open pop-ups.
+	 *
+	 * First, while the page still has the focus the clipboard needs, downloads.js starts copying their download URLs,
+	 * for once the tabs that did open know them.
 	 */
 	$( document ).on( 'click', '.wporg-worklist-open-button', function () {
 		const $button = $( this );
 		const batch = String( Date.now() );
 		const group = Number( $button.attr( 'data-group' ) ) || 0;
+		const opened = [];
 		let blocked = 0;
+		let tellOpened = () => {};
+
+		$( document ).trigger( 'wporgpluginreview:opening', [
+			{
+				batch: Number( batch ),
+				opened: new Promise( ( resolve ) => {
+					tellOpened = resolve;
+				} ),
+			},
+		] );
 
 		rowsToOpen( $button ).forEach( ( $row, index ) => {
 			const href = $row.find( 'a[href]' ).first().attr( 'href' );
@@ -840,10 +856,13 @@
 			if ( group > 0 ) {
 				url.searchParams.set( OPEN_PARAMS.group, String( group ) );
 			}
-			if ( ! window.open( url.href, '_blank' ) ) {
+			if ( window.open( url.href, '_blank' ) ) {
+				opened.push( index + 1 );
+			} else {
 				blocked++;
 			}
 		} );
+		tellOpened( opened );
 
 		if ( blocked ) {
 			const strings =
@@ -907,10 +926,10 @@
 		checkReply();
 
 		loadPlugin( $panel, strings, ( plugin ) => {
-			// For the header's Copy button, which collects the download URLs of the plugins open.
+			// For the header's Copy buttons, which collect the download URLs of the plugins open; null when there's none.
 			$( document ).trigger( 'wporgpluginreview:plugin', [ plugin ] );
 
-			if ( plugin.submitter && plugin.submitter.username ) {
+			if ( plugin && plugin.submitter && plugin.submitter.username ) {
 				authors.add(
 					String( plugin.submitter.username ).toLowerCase()
 				);

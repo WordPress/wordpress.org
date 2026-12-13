@@ -65,7 +65,8 @@
 					@endphp
 					{{--
 						Opens the active ones in new tabs, a group at a time: each button's own, or with its +1 and +2, the next groups in the same order,
-						whose URLs the header copies on their own. Hovering or focusing a button marks which, in order.
+						whose URLs the header copies on their own. Hovering or focusing a button marks which, in order. Clicking one also copies the download
+						URLs of the ones it opened, once their tabs have loaded them.
 					--}}
 					<div class="wporg-worklist-open" data-strings="{{ json_encode( array( 'blocked' => __( 'Your browser blocked :count of the tabs. Allow pop-ups for this site, then try again.' ) ) ) }}">
 						{{-- Only the orders the section is opened in, as Worklist::OPENABLE_SECTIONS says. --}}

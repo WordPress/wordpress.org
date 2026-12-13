@@ -16,6 +16,9 @@
  * Each has a button for each group: the pages the worklists' +1 and +2 opened, the next groups of conversations, go
  * apart, so they can be reviewed in parallel; the other pages go with the Open buttons' own.
  *
+ * Clicking an Open button also copies the URLs of the conversations it opens, once all their pages know theirs. Pages
+ * it opened keep an empty URL when they find they have none, so it doesn't wait for them; the header leaves those out.
+ *
  * The sidebar's Plugins & Themes panel gets a button next to each plugin's download link, which adds its URL, or
  * removes it when it's there: a release's ZIP to Cases, and an upload to Reviews, after the others of the page's group.
  * Added URLs stay until they're removed: no page holds them.
@@ -85,6 +88,22 @@
 	 * @type {string[]}
 	 */
 	const IGNORED_STATUSES = [ 'approved', 'rejected' ];
+
+	/**
+	 * How long a click on an Open button waits for the pages it opened to know their URLs before it copies the ones
+	 * that do, in milliseconds: a little longer than the Plugin Review panel takes to ask WordPress.org three more times
+	 * when it was refused, as review.js's RETRY.
+	 *
+	 * @type {number}
+	 */
+	const WAIT_FOR = 160000;
+
+	/**
+	 * How often that click checks for them, besides when other pages change them, in milliseconds.
+	 *
+	 * @type {number}
+	 */
+	const WAIT_EVERY = 1000;
 
 	/**
 	 * How long "Copied" shows, in milliseconds.
@@ -300,7 +319,7 @@
 	}
 
 	/**
-	 * The pages' URLs and places, as kept.
+	 * The pages' URLs and places, as kept; empty for the pages an Open button opened that have none.
 	 *
 	 * @return {Object[]} Each with its key.
 	 */
@@ -319,7 +338,7 @@
 
 			try {
 				const item = JSON.parse( local.getItem( key ) || 'null' );
-				if ( item && 'string' === typeof item.url && item.url ) {
+				if ( item && 'string' === typeof item.url ) {
 					found.push( { ...item, key } );
 				}
 			} catch {
@@ -395,11 +414,14 @@
 					Number( a.at ) - Number( b.at )
 			);
 
+			// Without the empty ones of the pages that have none.
 			const sorted = {};
-			found.forEach( ( item ) => {
-				const name = bucket( kindOf( item ), item.group );
-				( sorted[ name ] = sorted[ name ] || [] ).push( item.url );
-			} );
+			found
+				.filter( ( item ) => item.url )
+				.forEach( ( item ) => {
+					const name = bucket( kindOf( item ), item.group );
+					( sorted[ name ] = sorted[ name ] || [] ).push( item.url );
+				} );
 			shown = {};
 			Object.keys( sorted ).forEach( ( name ) => {
 				shown[ name ] = [ ...new Set( sorted[ name ] ) ];
@@ -441,6 +463,16 @@
 				);
 			updateToggles();
 		} );
+	}
+
+	/**
+	 * URLs as the local tool reads them: in quotes, separated by pipes.
+	 *
+	 * @param {string[]} urls URLs.
+	 * @return {string} Text.
+	 */
+	function quoted( urls ) {
+		return '"' + urls.join( '|' ) + '"';
 	}
 
 	/**
@@ -591,6 +623,76 @@
 	}
 
 	/**
+	 * Keeps this page's plugin's URL, with its place; an empty one for a page an Open button opened whose plugin has
+	 * none, or that has no plugin, so the page that opened it knows not to wait for it.
+	 *
+	 * @param {string}      url  URL; empty if there's none.
+	 * @param {string|null} kind Kind; null without a URL.
+	 */
+	function settle( url, kind ) {
+		const where = place();
+		if ( ! url && ! where.order ) {
+			return;
+		}
+
+		entry = { url, kind, ...where, at: Date.now() };
+		keep();
+	}
+
+	/**
+	 * The URLs of the pages an Open button opened, once each has kept its own, or an empty one, or once WAIT_FOR passed.
+	 * Kept as they come, so a page closed before the others counts.
+	 *
+	 * @param {number}   batch  When the button was clicked, as the pages' place says.
+	 * @param {number[]} orders The positions of the pages that opened; the browser may have blocked the others.
+	 * @return {Promise<string[]>} URLs, in the order they were opened, each once.
+	 */
+	function batchUrls( batch, orders ) {
+		return new Promise( ( resolve ) => {
+			const answered = new Map();
+			const started = Date.now();
+			let timer = 0;
+
+			const finish = () => {
+				clearInterval( timer );
+				window.removeEventListener( 'storage', check );
+
+				const urls = orders
+					.map( ( order ) => answered.get( order ) )
+					.filter( Boolean );
+
+				resolve( [ ...new Set( urls ) ] );
+			};
+
+			function check() {
+				entries()
+					.filter(
+						( item ) =>
+							Number( item.batch ) === batch &&
+							orders.includes( Number( item.order ) )
+					)
+					.forEach( ( item ) =>
+						answered.set( Number( item.order ), item.url )
+					);
+
+				if ( answered.size >= orders.length ) {
+					finish();
+				}
+			}
+
+			timer = setInterval( () => {
+				if ( Date.now() - started >= WAIT_FOR ) {
+					finish();
+				} else {
+					check();
+				}
+			}, WAIT_EVERY );
+			window.addEventListener( 'storage', check );
+			check();
+		} );
+	}
+
+	/**
 	 * Removes this page's URL, as it closes.
 	 */
 	function forget() {
@@ -600,20 +702,50 @@
 		}
 	}
 
-	// The Plugin Review panel tells the plugin once WordPress.org did, which may take a while.
+	// The Plugin Review panel tells the plugin once WordPress.org did, which may take a while; null if there's none.
 	$( document ).on( 'wporgpluginreview:plugin', ( event, plugin ) => {
 		const kind = plugin ? kindOfStatus( String( plugin.status ) ) : null;
-		if ( ! kind || ! plugin.download_url ) {
+
+		if ( kind && plugin.download_url ) {
+			settle( String( plugin.download_url ), kind );
+		} else {
+			settle( '', null );
+		}
+	} );
+
+	/*
+	 * A click on a worklist's Open button, which review.js tells before it opens the conversations, while the page
+	 * still has the focus the clipboard needs: copies their URLs once their pages know them. The browser holds the
+	 * copy until then.
+	 */
+	$( document ).on( 'wporgpluginreview:opening', ( event, opening ) => {
+		const clipboard = window.navigator.clipboard;
+		if (
+			! opening ||
+			! clipboard ||
+			! clipboard.write ||
+			! window.ClipboardItem
+		) {
 			return;
 		}
 
-		entry = {
-			url: String( plugin.download_url ),
-			kind,
-			...place(),
-			at: Date.now(),
-		};
-		keep();
+		// With no URLs, the copy fails, and the clipboard stays as it was.
+		const text = Promise.resolve( opening.opened )
+			.then( ( orders ) =>
+				batchUrls(
+					Number( opening.batch ),
+					( orders || [] ).map( Number )
+				)
+			)
+			.then( ( urls ) =>
+				urls.length
+					? new Blob( [ quoted( urls ) ], { type: 'text/plain' } )
+					: Promise.reject( new Error( 'No URLs' ) )
+			);
+
+		clipboard
+			.write( [ new window.ClipboardItem( { 'text/plain': text } ) ] )
+			.catch( () => {} );
 	} );
 
 	// Closing the page, or leaving it, removes its URL; coming back to it, as with the Back button, puts it back.
@@ -648,7 +780,7 @@
 		}
 
 		clipboard
-			.writeText( '"' + urls.join( '|' ) + '"' )
+			.writeText( quoted( urls ) )
 			.then( () => {
 				copiedUntil[ name ] = Date.now() + COPIED_FOR;
 				refresh();
@@ -711,6 +843,15 @@
 	$( () => {
 		if ( ! $( '.wporg-downloads' ).length ) {
 			return;
+		}
+
+		// A conversation an Open button opened that has no Plugin Review panel has no plugin to tell.
+		const params = new URLSearchParams( window.location.search );
+		if (
+			params.has( OPEN_PARAMS.batch ) &&
+			! $( '.wporg-review' ).length
+		) {
+			settle( '', null );
 		}
 
 		refresh();
