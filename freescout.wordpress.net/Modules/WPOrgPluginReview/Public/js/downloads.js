@@ -1,20 +1,24 @@
 /**
- * Collects the download URLs of the plugins in review that the agent has open, in the order they opened them, for the
- * header's button that copies them all, to review the plugins in bulk with a local tool.
+ * Collects the download URLs of the plugins that the agent has open, in the order they opened them, for the header's
+ * buttons that copy them, to review the plugins in bulk with a local tool.
  *
  * Each page keeps its plugin's URL in the browser's storage, under a key of its own, so that pages opening at once
  * don't write over each other's, and removes it as it closes. It also holds a lock of the same name for as long as it's
  * open, which the browser lets go of however the page ends, even when it crashes, or closes without saying so: URLs
  * whose page doesn't hold its lock anymore are left out, and removed. Pages the worklists' Open buttons opened go in
- * the order they were opened, which their URL tells; the others in the order they loaded.
+ * the order they were opened, which their URL tells; the others, like the ones opened by hand, in the order they
+ * loaded.
  *
- * The pages the buttons' +1 and +2 opened, the next groups of conversations, go in groups of their own, which the
- * header copies apart, each with a button of its own, so they can be reviewed in parallel. The other pages go with the
- * buttons' own.
+ * The plugin's status tells whose buttons its URL goes to: Reviews', for plugins in review, new or pending, and Cases',
+ * for the others, like published, closed, or disabled ones. Approved plugins wait for their author to release them,
+ * and rejected ones have no ZIP, so theirs go to neither.
+ *
+ * Each has a button for each group: the pages the worklists' +1 and +2 opened, the next groups of conversations, go
+ * apart, so they can be reviewed in parallel; the other pages go with the Open buttons' own.
  *
  * The sidebar's Plugins & Themes panel gets a button next to each plugin's download link, which adds its URL, or
- * removes it when it's there. Added URLs stay, after the others of the page's group, until they're removed: no page
- * holds them.
+ * removes it when it's there: a release's ZIP to Cases, and an upload to Reviews, after the others of the page's group.
+ * Added URLs stay until they're removed: no page holds them.
  *
  * @param {jQuery} $ jQuery.
  */
@@ -59,6 +63,28 @@
 	 * @type {number}
 	 */
 	const GROUPS = 3;
+
+	/**
+	 * The kinds of plugins whose URLs are copied apart, as Worklist's keys: the ones in review first, which URLs kept
+	 * before there were kinds all are, and the others.
+	 *
+	 * @type {string[]}
+	 */
+	const KINDS = [ 'reviews', 'cases' ];
+
+	/**
+	 * The statuses of the plugins in review.
+	 *
+	 * @type {string[]}
+	 */
+	const REVIEW_STATUSES = [ 'new', 'pending' ];
+
+	/**
+	 * The statuses of the plugins whose URLs are left out: approved, not released yet, and rejected.
+	 *
+	 * @type {string[]}
+	 */
+	const IGNORED_STATUSES = [ 'approved', 'rejected' ];
 
 	/**
 	 * How long "Copied" shows, in milliseconds.
@@ -107,18 +133,18 @@
 	let locked = false;
 
 	/**
-	 * The URLs the header shows, by group, which are the ones it copies.
+	 * The URLs the header shows, by kind and group, as bucket() names them, which are the ones it copies.
 	 *
-	 * @type {string[][]}
+	 * @type {Object<string, string[]>}
 	 */
-	let shown = [];
+	let shown = {};
 
 	/**
-	 * Until when the header says a group's were copied, as a time in milliseconds, by group.
+	 * Until when the header says a kind and group's were copied, as a time in milliseconds, as bucket() names them.
 	 *
-	 * @type {number[]}
+	 * @type {Object<string, number>}
 	 */
-	const copiedUntil = [];
+	const copiedUntil = {};
 
 	/**
 	 * The refresh waiting for other pages' changes to settle.
@@ -164,6 +190,58 @@
 		return Number.isInteger( group ) && group > 0 && group < GROUPS
 			? group
 			: 0;
+	}
+
+	/**
+	 * A kind, as the storage or the header gives it: one of KINDS, or else the first, the plugins in review.
+	 *
+	 * @param {string|null|undefined} value Value.
+	 * @return {string} Kind.
+	 */
+	function toKind( value ) {
+		return KINDS.includes( value ) ? value : KINDS[ 0 ];
+	}
+
+	/**
+	 * The kind of a plugin, by its status.
+	 *
+	 * @param {string} status The plugin's status on WordPress.org.
+	 * @return {string|null} Kind; null if its URL is left out.
+	 */
+	function kindOfStatus( status ) {
+		if ( IGNORED_STATUSES.includes( status ) ) {
+			return null;
+		}
+
+		return REVIEW_STATUSES.includes( status ) ? 'reviews' : 'cases';
+	}
+
+	/**
+	 * The kind of a plugin, by its download URL, for the sidebar's, which don't come with a status: a release's ZIP is
+	 * a case's, and an upload a review's.
+	 *
+	 * @param {string} url URL.
+	 * @return {string} Kind.
+	 */
+	function kindOfUrl( url ) {
+		try {
+			const host = new URL( String( url ) ).hostname;
+
+			return 'downloads.wordpress.org' === host ? 'cases' : 'reviews';
+		} catch {
+			return 'reviews';
+		}
+	}
+
+	/**
+	 * What the URLs of a kind and group are kept under, in shown and copiedUntil.
+	 *
+	 * @param {string|null|undefined}        kind  Kind.
+	 * @param {string|number|null|undefined} group Group.
+	 * @return {string} Name.
+	 */
+	function bucket( kind, group ) {
+		return toKind( kind ) + ':' + toGroup( group );
 	}
 
 	/**
@@ -271,25 +349,22 @@
 	}
 
 	/**
-	 * What a group's Copy button says: how many URLs it copies, and which group, for the next ones.
+	 * What a group's Copy button says in full, for its title and screen readers: how many URLs it copies, of which
+	 * kind, and which group, for the next ones.
 	 *
-	 * @param {Object} strings Strings.
+	 * @param {jQuery} $button Button.
 	 * @param {number} count   How many.
-	 * @param {number} group   Group.
 	 * @return {string} Label.
 	 */
-	function copyLabel( strings, count, group ) {
-		const one = group ? strings.one_group : strings.one;
-		const many = group ? strings.many_group : strings.many;
-
-		return String( ( 1 === count ? one : many ) || '' )
-			.replace( ':count', String( count ) )
-			.replace( ':group', String( group ) );
+	function copyLabel( $button, count ) {
+		return String(
+			$button.attr( 1 === count ? 'data-one' : 'data-many' ) || ''
+		).replace( ':count', String( count ) );
 	}
 
 	/**
-	 * Updates the header's buttons: each group's shown once it has URLs, with how many, and the one that forgets them
-	 * once any has.
+	 * Updates the header's buttons: each kind's shown once it has URLs, with a button for each of its groups that has,
+	 * which says how many, and the one that forgets them once any has.
 	 */
 	function refresh() {
 		const $items = $( '.wporg-downloads' );
@@ -304,34 +379,50 @@
 					Number( a.order ) - Number( b.order ) ||
 					Number( a.at ) - Number( b.at )
 			);
-			shown = Array.from( { length: GROUPS }, ( unused, group ) => [
-				...new Set(
-					found
-						.filter( ( item ) => toGroup( item.group ) === group )
-						.map( ( item ) => item.url )
-				),
-			] );
+
+			const sorted = {};
+			found.forEach( ( item ) => {
+				const name = bucket( item.kind, item.group );
+				( sorted[ name ] = sorted[ name ] || [] ).push( item.url );
+			} );
+			shown = {};
+			Object.keys( sorted ).forEach( ( name ) => {
+				shown[ name ] = [ ...new Set( sorted[ name ] ) ];
+			} );
 
 			const strings = $items.first().data( 'strings' ) || {};
-			$items.filter( '[data-group]' ).each( function () {
+			$items.filter( '[data-kind]' ).each( function () {
 				const $item = $( this );
-				const group = toGroup( $item.attr( 'data-group' ) );
-				const urls = shown[ group ];
+				let any = false;
 
-				$item
-					.toggleClass( 'hidden', ! urls.length )
-					.find( '.wporg-downloads-label' )
-					.text(
-						Date.now() < ( copiedUntil[ group ] || 0 )
-							? String( strings.copied || '' )
-							: copyLabel( strings, urls.length, group )
+				$item.find( '.wporg-downloads-copy' ).each( function () {
+					const $button = $( this );
+					const name = bucket(
+						$item.attr( 'data-kind' ),
+						$button.attr( 'data-group' )
 					);
+					const count = ( shown[ name ] || [] ).length;
+					const label = copyLabel( $button, count );
+					const text = String( $button.attr( 'data-text' ) || '' );
+					any = any || count > 0;
+
+					$button
+						.toggleClass( 'hidden', ! count )
+						.attr( { title: label, 'aria-label': label } )
+						.text(
+							Date.now() < ( copiedUntil[ name ] || 0 )
+								? String( strings.copied || '' )
+								: text.replace( ':count', String( count ) )
+						);
+				} );
+
+				$item.toggleClass( 'hidden', ! any );
 			} );
 			$items
-				.not( '[data-group]' )
+				.not( '[data-kind]' )
 				.toggleClass(
 					'hidden',
-					! shown.some( ( urls ) => urls.length )
+					! Object.values( shown ).some( ( urls ) => urls.length )
 				);
 			updateToggles();
 		} );
@@ -377,7 +468,9 @@
 	 */
 	function updateToggles() {
 		const strings = $( '.wporg-downloads' ).first().data( 'strings' ) || {};
-		const listed = new Set( shown.flat().map( normalize ) );
+		const listed = new Set(
+			Object.values( shown ).flat().map( normalize )
+		);
 
 		$( '.wporg-downloads-toggle' ).each( function () {
 			const $toggle = $( this );
@@ -399,7 +492,7 @@
 	}
 
 	/**
-	 * Adds a URL from the sidebar, after the others of this page's group.
+	 * Adds a URL from the sidebar, after the others of its kind in this page's group.
 	 *
 	 * @param {string} url URL.
 	 */
@@ -414,6 +507,7 @@
 				ADDED + url,
 				JSON.stringify( {
 					url,
+					kind: kindOfUrl( url ),
 					batch: Date.now(),
 					order: 0,
 					group: place().group,
@@ -493,16 +587,14 @@
 
 	// The Plugin Review panel tells the plugin once WordPress.org did, which may take a while.
 	$( document ).on( 'wporgpluginreview:plugin', ( event, plugin ) => {
-		if (
-			! plugin ||
-			! plugin.download_url ||
-			! [ 'new', 'pending' ].includes( plugin.status )
-		) {
+		const kind = plugin ? kindOfStatus( String( plugin.status ) ) : null;
+		if ( ! kind || ! plugin.download_url ) {
 			return;
 		}
 
 		entry = {
 			url: String( plugin.download_url ),
+			kind,
 			...place(),
 			at: Date.now(),
 		};
@@ -525,16 +617,16 @@
 		}
 	} );
 
-	// Copies a group's in quotes, separated by pipes, as the local tool reads them.
+	// Copies a kind and group's in quotes, separated by pipes, as the local tool reads them.
 	$( document ).on( 'click', '.wporg-downloads-copy', ( event ) => {
 		event.preventDefault();
 
-		const group = toGroup(
-			$( event.currentTarget )
-				.closest( '.wporg-downloads' )
-				.attr( 'data-group' )
+		const $button = $( event.currentTarget );
+		const name = bucket(
+			$button.closest( '.wporg-downloads' ).attr( 'data-kind' ),
+			$button.attr( 'data-group' )
 		);
-		const urls = shown[ group ] || [];
+		const urls = shown[ name ] || [];
 		const clipboard = window.navigator.clipboard;
 		if ( ! clipboard || ! urls.length ) {
 			return;
@@ -543,7 +635,7 @@
 		clipboard
 			.writeText( '"' + urls.join( '|' ) + '"' )
 			.then( () => {
-				copiedUntil[ group ] = Date.now() + COPIED_FOR;
+				copiedUntil[ name ] = Date.now() + COPIED_FOR;
 				refresh();
 				setTimeout( refresh, COPIED_FOR );
 			} )

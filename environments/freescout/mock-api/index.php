@@ -94,11 +94,35 @@ if ( 'replace-copies.php' === $endpoint ) {
 	respond( 200, array( 'replaced' => count( $copies ) ) );
 }
 
-// Like plugin-review.php: any plugin ID is a plugin in review, in the plugins team's mailbox.
+/*
+ * Like plugin-review.php: any plugin ID is a plugin in review, in the plugins team's mailbox, but for the sample cases'
+ * plugins, which are released, closed, disabled, approved, or rejected, as cases' are.
+ */
 if ( 'plugin-review.php' === $endpoint ) {
 	$plugin_id = (int) ( $request->plugin_id ?? 0 );
 	if ( ! $plugin_id || ! str_starts_with( (string) ( $request->mailbox->email ?? '' ), 'plugins' ) ) {
 		respond( 200, array( 'plugin' => null ) );
+	}
+
+	// By ID: slug, status, and how plugin-review.php labels it.
+	$cases = array(
+		310011 => array( 'countdown-timer-lite', 'publish', 'Published' ),
+		310012 => array( 'custom-login-pro', 'closed', 'Closed: Guideline Violation' ),
+		310013 => array( 'easy-popups', 'disabled', 'Disabled: Security Issue' ),
+		310014 => array( 'quick-forms-builder', 'approved', 'Approved' ),
+		310015 => array( 'wp-quick-forms', 'rejected', 'Rejected' ),
+	);
+	list( $slug, $status, $status_label ) = $cases[ $plugin_id ] ?? array( 'mock-plugin-renamed', 'pending', 'In review' );
+
+	// As common.php's is_plugin_released() and get_plugin_download_url(): releases' ZIP once released, and the latest upload before.
+	$released    = ! in_array( $status, array( 'new', 'pending', 'approved', 'rejected' ), true );
+	$review_info = '#wporgapi:https://wordpress.org/plugins/wp-json/plugins/v1/plugin-review/' . $plugin_id . '-0123456789abcdef0123456789abcdef/';
+	if ( 'rejected' === $status ) {
+		$download_url = '';
+	} elseif ( $released ) {
+		$download_url = 'https://downloads.wordpress.org/plugin/' . $slug . '.latest-stable.zip' . $review_info;
+	} else {
+		$download_url = 'https://wordpress.org/plugins/wp-content/uploads/' . ( isset( $cases[ $plugin_id ] ) ? $slug : 'mock-plugin' ) . '.zip' . $review_info;
 	}
 
 	respond(
@@ -106,20 +130,20 @@ if ( 'plugin-review.php' === $endpoint ) {
 		array(
 			'plugin' => array(
 				'id'           => $plugin_id,
-				'name'         => 'Mock Plugin Renamed',
-				'slug'         => 'mock-plugin-renamed',
-				'status'       => 'pending',
-				'status_label' => 'In review',
-				'released'     => false,
-				'scans_url'    => '',
+				'name'         => isset( $cases[ $plugin_id ] ) ? ucwords( str_replace( '-', ' ', $slug ) ) : 'Mock Plugin Renamed',
+				'slug'         => $slug,
+				'status'       => $status,
+				'status_label' => $status_label,
+				'released'     => $released,
+				'scans_url'    => $released ? 'https://gandalf.wordpress.org/admin/subjects/plugin/' . $slug . '?tab=runs' : '',
 				'edit_url'     => 'https://wordpress.org/plugins/wp-admin/post.php?action=edit&post=' . $plugin_id,
-				'page_url'     => 'https://wordpress.org/plugins/mock-plugin-renamed/',
-				'download_url' => 'https://wordpress.org/plugins/wp-content/uploads/mock-plugin.zip#wporgapi:https://wordpress.org/plugins/wp-json/plugins/v1/plugin-review/' . $plugin_id . '-0123456789abcdef0123456789abcdef/',
+				'page_url'     => 'https://wordpress.org/plugins/' . $slug . '/',
+				'download_url' => $download_url,
 				'submitter'    => array(
 					'username' => 'mockauthor',
 					'email'    => 'author@example.org',
 				),
-				'reviewer'     => 'Mock Reviewer',
+				'reviewer'     => in_array( $status, array( 'new', 'pending' ), true ) ? 'Mock Reviewer' : '',
 			),
 		)
 	);

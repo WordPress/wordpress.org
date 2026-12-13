@@ -568,6 +568,38 @@ html[data-fs-mode] .wporg-worklist-table thead .conv-cb label {
 	}
 }
 
+/*
+ * In the header: what each kind of download URLs is, and then a small button for each of its groups that has any, so
+ * that several fit. As high as the navbar's links, and in their color, which is light in both modes.
+ */
+.navbar-nav > .wporg-downloads-kind {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	padding: 15px 8px;
+	color: #fff;
+	line-height: 20px;
+	white-space: nowrap;
+}
+
+.navbar-nav > .wporg-downloads-kind > .wporg-downloads-copy {
+	padding: 0 7px;
+	border: 1px solid color-mix( in srgb, currentColor 55%, transparent );
+	border-radius: 10px;
+	background: none;
+	color: inherit;
+	font-weight: 600;
+	line-height: 18px;
+	text-decoration: none;
+}
+
+.navbar-nav > .wporg-downloads-kind > .wporg-downloads-copy:hover,
+.navbar-nav > .wporg-downloads-kind > .wporg-downloads-copy:focus {
+	border-color: currentColor;
+	background: color-mix( in srgb, currentColor 18%, transparent );
+	color: inherit;
+}
+
 /* In the sidebar's Plugins & Themes panel, after a plugin's download link: adds its URL to the ones the header copies, or removes it. */
 .wporg-downloads-toggle {
 	padding: 0;

@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for the header's button that copies the download URLs of the plugins open.
+ * Tests for the header's buttons that copy the download URLs of the plugins open.
  *
  * @package WordPressdotorg\FreeScout\WPOrgPluginReview
  */
@@ -43,7 +43,8 @@ final class DownloadsTest extends TestCase {
 	}
 
 	/**
-	 * Members of the plugins team's teams get the button, hidden until there are URLs, and its script.
+	 * Members of the plugins team's teams get the buttons, hidden until there are URLs, and their script: reviews' and
+	 * cases' apart, each with its folder's icon and a button for each group.
 	 *
 	 * @return void
 	 */
@@ -51,19 +52,27 @@ final class DownloadsTest extends TestCase {
 		$this->create_mailbox( 'Plugins', 'plugins@wordpress.test' );
 		$this->actingAs( $this->create_user() );
 
-		$html = $this->header();
+		$html    = $this->header();
+		$decoded = html_entity_decode( $html );
 
 		$this->assertStringContainsString( '<li class="wporg-downloads hidden"', $html );
-		$this->assertStringContainsString( 'class="wporg-downloads-copy"', $html );
 		$this->assertStringContainsString( 'class="wporg-downloads-clear"', $html );
-		$this->assertStringContainsString( 'Copy :count URLs', html_entity_decode( $html ) );
+		$this->assertStringNotContainsString( 'glyphicon-download-alt', $html );
 
-		// One for each group the Open buttons open, those their +1 and +2 opened apart.
-		for ( $group = 0; $group < OpenOrder::GROUPS; $group++ ) {
-			$this->assertStringContainsString( '<li class="wporg-downloads hidden" data-group="' . $group . '"', $html );
+		foreach ( array(
+			'reviews' => array( 'tasks', 'Review' ),
+			'cases'   => array( 'briefcase', 'Case' ),
+		) as $kind => list( $icon, $name ) ) {
+			$this->assertStringContainsString( '<li class="wporg-downloads wporg-downloads-kind hidden" data-kind="' . $kind . '"', $html );
+			$this->assertStringContainsString( '<i class="glyphicon glyphicon-' . $icon . '" aria-hidden="true"></i> Copy ' . $name . ' URLs</span>', $html );
+			$this->assertStringContainsString( 'data-many="Copy :count ' . $name . ' URLs"', $decoded );
+
+			// Those the Open buttons' +1 and +2 opened apart.
+			for ( $group = 1; $group < OpenOrder::GROUPS; $group++ ) {
+				$this->assertStringContainsString( 'data-group="' . $group . '" data-text=":count (+' . $group . ')" data-one="Copy 1 ' . $name . ' URL (+' . $group . ')" data-many="Copy :count ' . $name . ' URLs (+' . $group . ')"', $decoded );
+			}
 		}
-		$this->assertStringContainsString( 'Copy :count URLs (+:group)', html_entity_decode( $html ) );
-		$this->assertSame( OpenOrder::GROUPS, substr_count( $html, 'class="wporg-downloads-copy"' ) );
+		$this->assertSame( 2 * OpenOrder::GROUPS, substr_count( $html, 'class="wporg-downloads-copy hidden"' ) );
 
 		$scripts = implode( ' ', (array) \Eventy::filter( 'javascripts', array() ) );
 		$this->assertStringContainsString( '/js/downloads.js', $scripts );

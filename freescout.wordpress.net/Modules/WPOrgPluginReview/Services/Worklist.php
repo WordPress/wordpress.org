@@ -252,6 +252,34 @@ final class Worklist {
 	}
 
 	/**
+	 * What the header's buttons that copy the download URLs of its kind of plugins say: reviews', of the plugins in
+	 * review, and cases', of the others, apart from approved and rejected ones, which downloads.js leaves out.
+	 *
+	 * @return array{name: string, title: string, one: string, many: string, one_group: string, many_group: string}
+	 */
+	public function copy_strings(): array {
+		if ( 'cases' === $this->key ) {
+			return array(
+				'name'       => __( 'Copy Case URLs' ),
+				'title'      => __( 'The download URLs of the published, closed, disabled, and other released plugins you have open, in the order you opened them' ),
+				'one'        => __( 'Copy 1 Case URL' ),
+				'many'       => __( 'Copy :count Case URLs' ),
+				'one_group'  => __( 'Copy 1 Case URL (+:group)' ),
+				'many_group' => __( 'Copy :count Case URLs (+:group)' ),
+			);
+		}
+
+		return array(
+			'name'       => __( 'Copy Review URLs' ),
+			'title'      => __( 'The download URLs of the plugins in review, new or pending, you have open, in the order you opened them' ),
+			'one'        => __( 'Copy 1 Review URL' ),
+			'many'       => __( 'Copy :count Review URLs' ),
+			'one_group'  => __( 'Copy 1 Review URL (+:group)' ),
+			'many_group' => __( 'Copy :count Review URLs (+:group)' ),
+		);
+	}
+
+	/**
 	 * The page of the folder.
 	 *
 	 * @param int $mailbox_id Mailbox ID.

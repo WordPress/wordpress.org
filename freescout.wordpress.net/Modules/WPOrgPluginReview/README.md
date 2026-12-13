@@ -67,11 +67,17 @@ The waits are `OpenOrder::WAIT_DAYS` and `OpenOrder::TAG_WAIT_DAYS`, and how man
 
 ## Copying download URLs
 
-For reviewing plugins in bulk with a local tool, the header has a **Copy X URLs** button, for the same agents as the panel, once they have open conversations whose panel knows the plugin's download URL. It copies them as `"<URL1>|<URL2>|…"`: in quotes, separated by pipes, each once, in the order the agent opened them. The ones the Open buttons opened go by their batch and position, whichever tab loaded first; the others by when they loaded. The trash bin next to it forgets them all.
+For reviewing plugins in bulk with a local tool, the header has buttons that copy the download URLs of the plugins the agent has open, for the same agents as the panel, once they have open conversations whose panel knows the plugin's download URL, however they opened them. They copy them as `"<URL1>|<URL2>|…"`: in quotes, separated by pipes, each once, in the order the agent opened them. The ones the Open buttons opened go by their batch and position, whichever tab loaded first; the others by when they loaded. The trash bin after them forgets them all.
 
-The ones the Open buttons' +1 and +2 opened get buttons of their own, **Copy X URLs (+1)** and **Copy X URLs (+2)**, which copy only theirs, the same way, so each group goes to the local tool on its own. Every other open conversation goes with the first button's, whichever Open button opened it, or none. A reload keeps the page's group too, even once the URL lost its parameters.
+The plugin's status, as WordPress.org tells the panel, says where its URL goes:
 
-In the sidebar's **Plugins & Themes** panel, each plugin's download link has a button after it: **+** adds its URL to them, after the others of the page's group, and **−**, once it's there, removes it, however it got there. URLs added this way stay until they're removed, as no page holds them. WPOrgSidebar triggers `wporgsidebar:panel` on a panel once it's loaded, which is when the buttons are added.
+- **Copy Review URLs**, with My Reviews' icon: plugins in review, `new` or `pending`. Their URL is the latest ZIP uploaded for review.
+- **Copy Case URLs**, with My Cases' icon: every other status, like `publish`, `closed`, or `disabled`. Their URL is the latest release's ZIP. Both carry the review info the review tools read.
+- Neither: `approved` plugins, which wait for their author to release them, and `rejected` ones, which have no ZIP.
+
+Each shows once it has URLs, followed by a small button for each group that has any, which says how many it copies: the first for the conversations the Open buttons opened, and for all the others; **(+1)** and **(+2)** for the ones the Open buttons' +1 and +2 opened, so each group goes to the local tool on its own. A reload keeps the page's group, even once the URL lost its parameters.
+
+In the sidebar's **Plugins & Themes** panel, each plugin's download link has a button after it: **+** adds its URL to them, after the others of the page's group, and **−**, once it's there, removes it, however it got there. The sidebar doesn't say the plugin's status, so a release's ZIP (from `downloads.wordpress.org`) goes to Cases, and an upload to Reviews. URLs added this way stay until they're removed, as no page holds them. WPOrgSidebar triggers `wporgsidebar:panel` on a panel once it's loaded, which is when the buttons are added.
 
 The URLs are only in the agent's browser: each conversation's page keeps its own, in `localStorage`, as soon as WordPress.org tells the panel the plugin, and removes it as it closes. It also holds a [Web Lock](https://developer.mozilla.org/docs/Web/API/Web_Locks_API) of the same name while it's open, which the browser lets go of however the page ends, even when it crashes or closes without saying so; the URLs of pages that don't hold theirs anymore are left out, and removed. A reload keeps the page's place.
 
