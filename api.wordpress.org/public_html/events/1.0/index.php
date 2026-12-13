@@ -471,9 +471,10 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
 		/*
 		 * If the query ends with a country, e.g. "Banda, Uganda", prefer cities in that country. Otherwise the
 		 * country is dropped along with the other words, and the locale's country or the timezone can pick a
-		 * city with the same name elsewhere.
+		 * city with the same name elsewhere. guess_location_from_country() splits on whitespace only, so add a
+		 * space after commas to also catch "Banda,Uganda".
 		 */
-		$named_country = guess_location_from_country( $location_name );
+		$named_country = guess_location_from_country( preg_replace( '/\s*,\s*/u', ', ', $location_name ) );
 		if ( $named_country ) {
 			$country_code = $named_country['country_short'];
 		}
