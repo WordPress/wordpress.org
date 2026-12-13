@@ -62,6 +62,8 @@ function render( $attributes ) {
 			'data-assets-url'  => esc_url( $assets_url ),
 			'data-preview-url' => esc_url( $preview_url ),
 			'data-home-url'    => esc_url( $home_url ),
+			// The demo's WordPress runs in this site's language.
+			'data-locale'      => esc_attr( get_locale() ),
 		)
 	);
 

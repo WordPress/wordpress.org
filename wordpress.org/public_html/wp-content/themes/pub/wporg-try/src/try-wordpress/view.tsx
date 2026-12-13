@@ -16,8 +16,8 @@ function start() {
 	if ( ! element ) {
 		return;
 	}
-	const { view, assetsUrl, previewUrl, homeUrl } = element.dataset;
-	setTryConfig( { assetsUrl, previewUrl, homeUrl } );
+	const { view, assetsUrl, previewUrl, homeUrl, locale } = element.dataset;
+	setTryConfig( { assetsUrl, previewUrl, homeUrl, locale } );
 	createRoot( element ).render(
 		view === 'preview' ? <TryPreview /> : <TryWordPress />
 	);

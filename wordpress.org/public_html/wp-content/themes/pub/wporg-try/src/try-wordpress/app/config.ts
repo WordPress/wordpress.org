@@ -12,6 +12,8 @@ export type TryConfig = {
 	previewUrl: string;
 	/** The page that runs the demo. */
 	homeUrl: string;
+	/** The language of the page ("de_DE"), which the demo's WordPress runs in too. */
+	locale: string;
 };
 
 let config: TryConfig | null = null;
@@ -28,6 +30,9 @@ export function setTryConfig(
 		assetsUrl: absolute( given.assetsUrl || '/' ).replace( /\/+$/, '' ),
 		previewUrl: absolute( given.previewUrl || '/preview/' ),
 		homeUrl: absolute( given.homeUrl || '/' ),
+		locale: /^[a-z]{2,3}(_[A-Za-z0-9_]+)?$/.test( given.locale ?? '' )
+			? given.locale!
+			: 'en_US',
 	};
 }
 

@@ -70,11 +70,13 @@ export function PlaygroundFrame( {
 		watch();
 
 		( async () => {
-			const [ { startPlaygroundWeb }, { ProgressTracker } ] =
-				await Promise.all( [
-					import( '@wp-playground/client' ),
-					import( '@php-wasm/progress' ),
-				] );
+			const [
+				{ startPlaygroundWeb, setSiteLanguage },
+				{ ProgressTracker },
+			] = await Promise.all( [
+				import( '@wp-playground/client' ),
+				import( '@php-wasm/progress' ),
+			] );
 			const tracker = new ProgressTracker();
 			tracker.addEventListener( 'progress', ( e: Event ) => {
 				const { progress, caption } = ( e as CustomEvent< BootStatus > )
@@ -108,6 +110,37 @@ export function PlaygroundFrame( {
 			await client.onNavigation(
 				( url ) => ! cancelled && callbacks.current.onNavigate( url )
 			);
+
+			// The site in the page's language. It stays in English when WordPress has no
+			// translation for this release, or the download fails.
+			const { locale } = getTryConfig();
+			if ( locale !== 'en_US' ) {
+				watch();
+				callbacks.current.onProgress( {
+					progress: 100,
+					caption: __( 'Translating WordPress', 'wporg' ),
+				} );
+				try {
+					await setSiteLanguage( client, { language: locale } );
+					// The page it opened on was made before the language changed.
+					await client.goTo( await client.getCurrentURL() );
+				} catch ( error ) {
+					// eslint-disable-next-line no-console
+					console.warn( error );
+					// The language is set before its translation is fetched, so set it back.
+					// WordPress only takes an empty value for English.
+					try {
+						await setSiteLanguage( client, { language: 'en_US' } );
+						await client.run( {
+							code: `<?php require '${ await client.documentRoot }/wp-load.php'; update_option( 'WPLANG', '' );`,
+						} );
+					} catch {}
+				}
+				if ( cancelled ) {
+					return;
+				}
+			}
+
 			const url = await client.getCurrentURL();
 			window.clearTimeout( stall );
 			if ( cancelled ) {
