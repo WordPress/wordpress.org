@@ -13,7 +13,7 @@
 	<wp:wxr_version>1.2</wp:wxr_version>
 	<wp:base_site_url>https://metisdemo.mystagingwebsite.com</wp:base_site_url>
 	<wp:base_blog_url>https://metisdemo.mystagingwebsite.com</wp:base_blog_url>
-	<wp:author><wp:author_id>2</wp:author_id><wp:author_login><![CDATA[iris-calder]]></wp:author_login><wp:author_email><![CDATA[iris-calder@example.com]]></wp:author_email><wp:author_display_name><![CDATA[Iris Calder]]></wp:author_display_name></wp:author>
+	<wp:author><wp:author_id>2</wp:author_id><wp:author_login><![CDATA[iris-calder]]></wp:author_login><wp:author_email><![CDATA[]]></wp:author_email><wp:author_display_name><![CDATA[Iris Calder]]></wp:author_display_name></wp:author>
 	<wp:category><wp:term_id>2</wp:term_id><wp:category_nicename><![CDATA[attention]]></wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[Attention]]></wp:cat_name></wp:category>
 	<wp:category><wp:term_id>3</wp:term_id><wp:category_nicename><![CDATA[craft]]></wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[Craft]]></wp:cat_name></wp:category>
 	<wp:category><wp:term_id>4</wp:term_id><wp:category_nicename><![CDATA[essays]]></wp:category_nicename><wp:category_parent></wp:category_parent><wp:cat_name><![CDATA[Essays]]></wp:cat_name></wp:category>

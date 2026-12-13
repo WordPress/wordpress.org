@@ -5,7 +5,7 @@ import type {
 } from '@wp-playground/client';
 import { __, sprintf } from '@wordpress/i18n';
 import type { TryConfig } from './config';
-import { importDemoContentSteps, type DemoExport } from './demo-media';
+import { demoUrl, importDemoContentSteps, type DemoExport } from './demo-media';
 import { previewTabsStep } from './preview-tabs';
 
 /**
@@ -108,7 +108,7 @@ function metisSite(
 				step: 'installTheme',
 				themeData: {
 					resource: 'url',
-					url: `${ origin }/demo/metis/metis.zip`,
+					url: demoUrl( origin, 'metis/metis.zip' ),
 				},
 				options: { activate: true },
 			},
@@ -215,7 +215,7 @@ function metis(
 				step: 'installTheme',
 				themeData: {
 					resource: 'url',
-					url: `${ origin }/demo/metis/metis.zip`,
+					url: demoUrl( origin, 'metis/metis.zip' ),
 				},
 				options: { activate: true },
 			},
@@ -522,11 +522,8 @@ foreach ($trashed as $id) wp_delete_post($id, true);`,
 /** The WordPress and PHP versions a site runs. */
 export type TryVersions = { wp: string; php: SupportedPHPVersion };
 
-/**
- * WordPress is the 7.2 beta for now, since Ipsum needs 7.2 and won't install on 7.1.
- * Once 7.2 is released, set this back to "latest".
- */
-export const DEFAULT_VERSIONS: TryVersions = { wp: 'beta', php: '8.3' };
+/** The latest WordPress release, which has had Ipsum since 7.2. */
+export const DEFAULT_VERSIONS: TryVersions = { wp: 'latest', php: '8.3' };
 
 /** Playground's PHP versions (checked against its SupportedPHPVersion type). */
 const PHP_VERSIONS: readonly SupportedPHPVersion[] = [

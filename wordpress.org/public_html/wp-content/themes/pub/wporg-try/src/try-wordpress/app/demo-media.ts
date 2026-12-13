@@ -1,5 +1,6 @@
 import type { StepDefinition } from '@wp-playground/client';
 import manifest from './demo-media.json';
+import demoVersion from './demo-version.json';
 
 /**
  * The demo content's images, which live in assets/demo/media/.
@@ -9,11 +10,21 @@ import manifest from './demo-media.json';
  * the site runs at Playground's, and a browser only lets it fetch from hosts that
  * allow other sites to. So this page downloads the images instead and puts them
  * in the site's files, and the exports use a made-up address that the site answers
- * from those files. `bin/localize-demo-media.py` prepares the exports that way and
- * writes the list of each one's images (demo-media.json).
+ * from those files. `bin/localize-demo-media.py` prepares the exports that way, and
+ * writes the list of each one's images (demo-media.json) and the mark that goes on
+ * the files' addresses (demo-version.json).
  */
 /** An export in assets/demo/, by its path there. */
 export type DemoExport = keyof typeof manifest;
+
+/**
+ * The address of a file in assets/demo/, given its path there ("metis/metis.zip").
+ * It carries a mark that changes whenever any of the demo's files do, so that a new
+ * version of this script is never handed an older copy of one that a browser kept.
+ */
+export function demoUrl( origin: string, path: string ) {
+	return `${ origin }/demo/${ path }?ver=${ demoVersion.version }`;
+}
 
 const MEDIA_ADDRESS = 'https://media.try-wordpress.invalid/';
 const MEDIA_FOLDER = '/tmp/try-media';
@@ -35,7 +46,7 @@ export function importDemoContentSteps(
 			path: `${ MEDIA_FOLDER }/${ file }`,
 			data: {
 				resource: 'url',
-				url: `${ origin }/demo/media/${ file }`,
+				url: demoUrl( origin, `media/${ file }` ),
 			},
 		} ) ),
 		{
@@ -45,7 +56,7 @@ export function importDemoContentSteps(
 // Added by Try WordPress: answers requests for the demo content's images from the copies in ${ MEDIA_FOLDER }.
 add_filter('pre_http_request', function ($response, $args, $url) {
   if (strpos($url, '${ MEDIA_ADDRESS }') !== 0) return $response;
-  $file = '${ MEDIA_FOLDER }/' . basename((string) parse_url($url, PHP_URL_PATH));
+  $file = '${ MEDIA_FOLDER }/' . basename(rawurldecode((string) parse_url($url, PHP_URL_PATH)));
   if (!is_readable($file)) return new WP_Error('http_404', 'Not Found');
   $streamed = !empty($args['stream']) && !empty($args['filename']);
   if ($streamed) copy($file, $args['filename']);
@@ -63,7 +74,7 @@ add_filter('pre_http_request', function ($response, $args, $url) {
 			step: 'importWxr',
 			file: {
 				resource: 'url',
-				url: `${ origin }/demo/${ path }`,
+				url: demoUrl( origin, path ),
 			},
 			...options,
 		},

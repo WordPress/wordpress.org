@@ -6,7 +6,9 @@ Each assets/demo/**/content.xml is a WordPress export whose attachments point at
 site it was exported from. This downloads those files into assets/demo/media/ (one
 copy of each, however many exports use it), points the exports at a made-up address
 the demo site answers itself (see demo-media.ts), and lists each export's files in
-src/try-wordpress/app/demo-media.json. Photos wider than a page shows them are scaled
+src/try-wordpress/app/demo-media.json. It also writes demo-version.json, a mark that
+changes whenever any file in assets/demo/ does, which goes on their addresses so
+browsers don't keep an old copy. Photos wider than a page shows them are scaled
 down on the way (with sips, so this needs macOS), and files no export uses any more
 are removed.
 
@@ -28,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 DEMO = ROOT / "assets/demo"
 MANIFEST = ROOT / "src/try-wordpress/app/demo-media.json"
+VERSION = ROOT / "src/try-wordpress/app/demo-version.json"
 
 MEDIA = DEMO / "media"
 PLACEHOLDER = "https://media.try-wordpress.invalid/"
@@ -120,6 +123,12 @@ def main():
             print(f"Removed {file.name}, which no export uses")
 
     MANIFEST.write_text(json.dumps(manifest, indent="\t", ensure_ascii=False) + "\n", encoding="utf-8")
+    # Every file a visitor's browser fetches: the exports, the themes, the images and the switcher's pictures.
+    mark = hashlib.sha256()
+    for file in sorted(path for path in DEMO.rglob("*") if path.is_file() and path.name != ".DS_Store"):
+        mark.update(str(file.relative_to(DEMO)).encode())
+        mark.update(file.read_bytes())
+    VERSION.write_text(json.dumps({"version": mark.hexdigest()[:10]}, indent="\t") + "\n", encoding="utf-8")
     size = sum(file.stat().st_size for file in MEDIA.iterdir())
     print(f"{len(used)} files in {MEDIA.relative_to(ROOT)} ({size / 1e6:.1f} MB)")
 

@@ -104,6 +104,8 @@ export function TryWordPress() {
 			.finally( () => {
 				// The client is a callable Comlink proxy; wrap it so React doesn't treat it as an updater.
 				setClient( () => c );
+				// A boot that was given up on and then finished after all.
+				setError( null );
 				setWelcome( ( w ) => ( w === 'pending' ? 'open' : w ) );
 			} );
 	}, [] );

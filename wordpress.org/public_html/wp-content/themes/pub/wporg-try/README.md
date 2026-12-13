@@ -46,10 +46,6 @@ To refresh them (the scripts need macOS, for `sips`):
 The second takes an export of `https://metis-<site>.mystagingwebsite.com/` (Tools → Export →
 All content). Both finish by running `bin/localize-demo-media.py`, which downloads the exports'
 images into `assets/demo/media/` and points the exports at them, so that nothing is fetched
-from another site when a visitor's site is built. Then `npm run build`, since the list of
-images is part of the script.
-
-## When WordPress 7.2 is released
-
-Set `DEFAULT_VERSIONS.wp` in `blueprint.ts` back to `latest`. It's `beta` until then, because
-Ipsum arrives with 7.2.
+from another site when a visitor's site is built. It also writes a mark that goes on the
+demo files' addresses (`?ver=`), so browsers don't keep an old copy after an update. Then
+`npm run build`, since the list of images and the mark are part of the script.

@@ -18,6 +18,13 @@ const releaseArt: Record<
 		height: 1256,
 		source: 'https://wordpress.org/download/releases/7-1/',
 	},
+	// A still from the page's animated artwork.
+	'7.2': {
+		src: '/release-art/7.2.jpg',
+		width: 1920,
+		height: 1080,
+		source: 'https://wordpress.org/download/releases/7-2/',
+	},
 };
 
 /**

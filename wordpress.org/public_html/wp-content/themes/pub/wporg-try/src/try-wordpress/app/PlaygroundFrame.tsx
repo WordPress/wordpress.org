@@ -13,6 +13,12 @@ import { getTryConfig } from './config';
 
 export type BootStatus = { progress: number; caption: string };
 
+/**
+ * How long the boot may go without getting any further before the page says it
+ * couldn't start. Playground never answers at all where its address is blocked.
+ */
+const STALL_MS = 60_000;
+
 type Props = {
 	/** Which of `tryBlueprints` to boot. */
 	blueprintId: string;
@@ -48,6 +54,21 @@ export function PlaygroundFrame( {
 		container.appendChild( iframe );
 		let cancelled = false;
 
+		// Restarted each time the boot gets further. A boot that finishes late still counts.
+		let stall = 0;
+		let furthest = -1;
+		const watch = () => {
+			window.clearTimeout( stall );
+			stall = window.setTimeout( () => {
+				if ( ! cancelled ) {
+					callbacks.current.onError(
+						new Error( 'Playground stopped responding.' )
+					);
+				}
+			}, STALL_MS );
+		};
+		watch();
+
 		( async () => {
 			const [ { startPlaygroundWeb }, { ProgressTracker } ] =
 				await Promise.all( [
@@ -58,9 +79,14 @@ export function PlaygroundFrame( {
 			tracker.addEventListener( 'progress', ( e: Event ) => {
 				const { progress, caption } = ( e as CustomEvent< BootStatus > )
 					.detail;
-				if ( ! cancelled ) {
-					callbacks.current.onProgress( { progress, caption } );
+				if ( cancelled ) {
+					return;
 				}
+				if ( progress > furthest ) {
+					furthest = progress;
+					watch();
+				}
+				callbacks.current.onProgress( { progress, caption } );
 			} );
 
 			const client = await startPlaygroundWeb( {
@@ -82,14 +108,23 @@ export function PlaygroundFrame( {
 			await client.onNavigation(
 				( url ) => ! cancelled && callbacks.current.onNavigate( url )
 			);
-			callbacks.current.onNavigate( await client.getCurrentURL() );
+			const url = await client.getCurrentURL();
+			window.clearTimeout( stall );
+			if ( cancelled ) {
+				return;
+			}
+			callbacks.current.onNavigate( url );
 			callbacks.current.onReady( client );
-		} )().catch(
-			( error ) => ! cancelled && callbacks.current.onError( error )
-		);
+		} )().catch( ( error ) => {
+			window.clearTimeout( stall );
+			if ( ! cancelled ) {
+				callbacks.current.onError( error );
+			}
+		} );
 
 		return () => {
 			cancelled = true;
+			window.clearTimeout( stall );
 			iframe.remove();
 		};
 	}, [ blueprintId ] );

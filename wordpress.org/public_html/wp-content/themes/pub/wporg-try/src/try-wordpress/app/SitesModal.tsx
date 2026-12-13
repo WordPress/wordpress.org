@@ -69,10 +69,15 @@ function SitePicker( {
 
 	// A radio group is one stop for Tab, and the arrow keys move through it, choosing as they go.
 	const onKeyDown = ( event: KeyboardEvent< HTMLDivElement > ) => {
+		// The cards run right to left on a right-to-left page, and so do the arrows.
+		const forward =
+			getComputedStyle( event.currentTarget ).direction === 'rtl'
+				? -1
+				: 1;
 		const steps: Record< string, number > = {
-			ArrowRight: 1,
+			ArrowRight: forward,
 			ArrowDown: 1,
-			ArrowLeft: -1,
+			ArrowLeft: -forward,
 			ArrowUp: -1,
 		};
 		const count = tryBlueprints.length;
