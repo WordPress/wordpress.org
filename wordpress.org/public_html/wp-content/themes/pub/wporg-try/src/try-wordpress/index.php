@@ -6,7 +6,7 @@
  * @package wporg
  */
 
-namespace WordPressdotorg\Try_WordPress\Block;
+namespace WordPressdotorg\Theme\Try_WordPress\Block;
 
 add_action( 'init', __NAMESPACE__ . '\init' );
 
@@ -46,8 +46,8 @@ function render( $attributes ) {
 
 	/**
 	 * Filters where the demo's files are served from: the themes, their demo content
-	 * and the avatar (the theme's assets/ folder). By default
-	 * that's the theme's `assets` folder, where its build puts them.
+	 * and the avatar (the theme's assets/ folder). By default that's the
+	 * theme's `assets` folder, where its build puts them.
 	 *
 	 * The page downloads these itself, so another host has to allow cross-origin requests
 	 * (as s.w.org does).
