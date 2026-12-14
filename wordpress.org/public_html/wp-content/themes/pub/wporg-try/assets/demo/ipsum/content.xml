@@ -16,7 +16,7 @@
 <!-- 7. WordPress will then import each of the posts, pages, comments, categories, etc. -->
 <!--    contained in this file into your site. -->
 
-	
+
 <rss version="2.0"
 	xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
 	xmlns:content="http://purl.org/rss/1.0/modules/content/"
@@ -186,8 +186,8 @@
 		<wp:term_parent><![CDATA[]]></wp:term_parent>
 		<wp:term_name><![CDATA[writing]]></wp:term_name>
 	</wp:term>
-		
-	
+
+
 
 <image>
 	<url>https://media.try-wordpress.invalid/ipsum-sitelogo-150x150.png</url>
@@ -195,7 +195,7 @@
 	<link>https://ipsum.mystagingwebsite.com</link>
 	<width>32</width>
 	<height>32</height>
-</image> 
+</image>
 
 					<item>
 		<title><![CDATA[The weather, for the record]]></title>
@@ -2216,4 +2216,3 @@ Draft three   fine, actually</pre>
 							</item>
 				</channel>
 </rss>
-	

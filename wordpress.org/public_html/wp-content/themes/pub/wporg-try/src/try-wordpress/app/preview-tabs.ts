@@ -1,3 +1,4 @@
+import previewTabs from './playground/preview-tabs.php';
 import type { StepDefinition } from '@wp-playground/client';
 
 /**
@@ -11,57 +12,6 @@ import type { StepDefinition } from '@wp-playground/client';
  * embeds the URL in an iframe. Embedded under our site, it shares the service worker of the visitor's
  * original tab and reaches the WordPress running there.
  */
-/**
- * The hosts Playground serves sites from, over https. A `host` starting with "."
- * matches any subdomain of it. `scoped` hosts hold many sites, one per /scope:…/ path.
- */
-const PLAYGROUND_SITE_HOSTS: { host: string; scoped: boolean }[] = [
-	// Where sites are served today.
-	{ host: 'wpsandbox.wordpress.net', scoped: true },
-	// Where they were served before the sandbox, in case Playground falls back to it.
-	{ host: 'playground.wordpress.net', scoped: true },
-	// If Playground moves to an origin per site, add its suffix here:
-	// { host: ".sites.example.net", scoped: false },
-];
-
-/**
- * Only URLs inside a Playground site may be shown on the preview page, and only in
- * a tab one of the demo's sites opened (see `openedByDemo` in TryPreview.tsx).
- * Playground's hosts serve nothing at these addresses themselves: a page comes from
- * a site running in the visitor's own browser.
- */
-export function getPreviewSrc( search: string ): string | null {
-	const url = new URLSearchParams( search ).get( 'url' );
-	if ( ! url ) {
-		return null;
-	}
-	try {
-		const parsed = new URL( url );
-		if (
-			parsed.protocol !== 'https:' ||
-			parsed.port ||
-			parsed.username ||
-			parsed.password
-		) {
-			return null;
-		}
-		const site = PLAYGROUND_SITE_HOSTS.find( ( { host } ) =>
-			host.startsWith( '.' )
-				? parsed.hostname.endsWith( host )
-				: parsed.hostname === host
-		);
-		if (
-			! site ||
-			( site.scoped && ! parsed.pathname.startsWith( '/scope:' ) )
-		) {
-			return null;
-		}
-		return parsed.href;
-	} catch {
-		return null;
-	}
-}
-
 /**
  * Runs in every WordPress page, on Playground's sandbox origin. Reroutes new-tab opens
  * that stay inside this Playground site to the preview page: `window.open()` calls,
@@ -145,20 +95,8 @@ export function previewTabsStep( previewUrl: string ): StepDefinition {
 	return {
 		step: 'writeFile',
 		path: '/wordpress/wp-content/mu-plugins/trywp-preview-tabs.php',
-		data: `<?php
-// Added by Try WordPress: opens WordPress's new tabs on its preview page.
-function trywp_preview_tabs_script() {
-  echo '<script>' . ${ phpString( previewTabsScript( previewUrl ) ) } . '</script>';
-}
-add_action('wp_head', 'trywp_preview_tabs_script', 0);
-add_action('admin_head', 'trywp_preview_tabs_script', 0);
-`,
+		data: previewTabs.replace( '__TRY_SCRIPT__', () =>
+			previewTabsScript( previewUrl )
+		),
 	};
-}
-
-/**
- * A PHP nowdoc string literal, so the script needs no escaping.
- */
-function phpString( value: string ) {
-	return `<<<'JS'\n${ value }\nJS\n`;
 }

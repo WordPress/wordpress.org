@@ -80,6 +80,13 @@ class FixedModuleUrlPlugin {
 
 module.exports = {
 	...defaultConfig,
+	module: {
+		...defaultConfig.module,
+		rules: [
+			...defaultConfig.module.rules,
+			{ test: /\.php$/, type: 'asset/source' },
+		],
+	},
 	plugins: [
 		// The same stylesheet serves both text directions.
 		...defaultConfig.plugins.filter(

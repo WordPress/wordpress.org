@@ -36,11 +36,16 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	justify-content: center;
+	justify-content: safe center;
+	overflow-y: auto;
 	gap: 16px;
 	padding: 24px;
 	background: var(--wp--preset--color--white);
 	text-align: center;
+}
+
+.try-loader > * {
+	flex-shrink: 0;
 }
 
 .try-loader .wp-block-buttons {

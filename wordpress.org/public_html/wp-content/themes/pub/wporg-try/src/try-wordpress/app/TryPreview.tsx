@@ -3,7 +3,7 @@ import { __ } from '@wordpress/i18n';
 import { getTryConfig } from './config';
 import { emphasize } from './emphasize';
 import { WordPressIcon } from './WordPressIcon';
-import { getPreviewSrc } from './preview-tabs';
+import { getPreviewSrc } from './preview-url';
 
 /** How long an empty tab waits for WordPress to send its preview before giving up. */
 const PREVIEW_WAIT_MS = 15_000;

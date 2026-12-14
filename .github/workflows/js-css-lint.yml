@@ -47,6 +47,7 @@ jobs:
         - name: Support Theme
           dir: wordpress.org/public_html/wp-content/themes/pub/wporg-support-2024
         - name: Try WordPress Theme
+          unit-tests: true
           dir: wordpress.org/public_html/wp-content/themes/pub/wporg-try
 
     defaults:
@@ -73,6 +74,10 @@ jobs:
 
     - name: Lint CSS
       run: npm run lint:css --if-present
+
+    - name: Run unit tests
+      if: matrix.unit-tests
+      run: npm test
 
     - name: Check formatting
       if: matrix.prettier

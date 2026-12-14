@@ -1,11 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { __ } from '@wordpress/i18n';
 import type { StartPlaygroundWebOptions } from '@wp-playground/client';
-import {
-	PLAYGROUND_REMOTE_URL,
-	getRequestedVersions,
-	getTryBlueprint,
-} from './blueprint';
+import { PLAYGROUND_REMOTE_URL, getTryBlueprint } from './blueprint';
+import { getRequestedVersions } from './versions';
 import { getTryConfig } from './config';
 
 export type BootStatus = { progress: number; caption: string };
@@ -128,9 +125,6 @@ export function PlaygroundFrame( {
 							code: `<?php require '${ await client.documentRoot }/wp-load.php'; update_option( 'WPLANG', '' );`,
 						} );
 					} catch {}
-				}
-				if ( cancelled ) {
-					return;
 				}
 			}
 

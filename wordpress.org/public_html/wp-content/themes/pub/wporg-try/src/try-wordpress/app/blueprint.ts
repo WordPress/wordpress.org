@@ -1,8 +1,10 @@
-import type {
-	Blueprint,
-	StepDefinition,
-	SupportedPHPVersion,
-} from '@wp-playground/client';
+import { runInWordPress } from './run-in-wordpress';
+import emptyTrash from './playground/empty-trash.php';
+import avatar from './playground/avatar.php';
+import administrator from './playground/administrator.php';
+import removeDefaults from './playground/remove-default-content.php';
+import { DEFAULT_VERSIONS, isOlderThan } from './versions';
+import type { Blueprint, StepDefinition } from '@wp-playground/client';
 import type { TryConfig } from './config';
 import { importDemoContentSteps } from './demo-media';
 import { adminBarStep } from './admin-bar';
@@ -37,13 +39,7 @@ function ipsumSteps( origin: string ): StepDefinition[] {
  */
 const removeDefaultContentStep: StepDefinition = {
 	step: 'runPHP',
-	code: `<?php
-require '/wordpress/wp-load.php';
-foreach ([['hello-world', 'post'], ['sample-page', 'page'], ['privacy-policy', 'page']] as [$slug, $type]) {
-  $post = get_page_by_path($slug, OBJECT, $type);
-  if ($post) wp_delete_post($post->ID, true);
-}
-update_option('wp_page_for_privacy_policy', 0);`,
+	code: runInWordPress( removeDefaults ),
 };
 
 /**
@@ -52,10 +48,7 @@ update_option('wp_page_for_privacy_policy', 0);`,
  */
 const nameAccountStep: StepDefinition = {
 	step: 'runPHP',
-	code: `<?php
-require '/wordpress/wp-load.php';
-$user = get_user_by('login', 'admin');
-if ($user) wp_update_user(['ID' => $user->ID, 'display_name' => 'Administrator', 'nickname' => 'Administrator']);`,
+	code: runInWordPress( administrator ),
 };
 
 /**
@@ -76,22 +69,7 @@ function wapuuAvatarSteps( origin: string ): StepDefinition[] {
 		{
 			step: 'writeFile',
 			path: '/wordpress/wp-content/mu-plugins/trywp-wapuu-avatar.php',
-			data: `<?php
-// Added by Try WordPress: a Wapuu as the Administrator account's picture.
-add_filter('pre_get_avatar_data', function ($args, $id_or_email) {
-  $user = false;
-  if (is_numeric($id_or_email)) $user = get_user_by('id', (int) $id_or_email);
-  elseif ($id_or_email instanceof WP_User) $user = $id_or_email;
-  elseif ($id_or_email instanceof WP_Post) $user = get_user_by('id', (int) $id_or_email->post_author);
-  elseif ($id_or_email instanceof WP_Comment) $user = $id_or_email->user_id ? get_user_by('id', (int) $id_or_email->user_id) : get_user_by('email', $id_or_email->comment_author_email);
-  elseif (is_string($id_or_email)) $user = get_user_by('email', $id_or_email);
-  if ($user && $user->user_login === 'admin') {
-    $args['url'] = WPMU_PLUGIN_URL . '/trywp-wapuu-avatar.png';
-    $args['found_avatar'] = true;
-  }
-  return $args;
-}, 10, 2);
-`,
+			data: avatar,
 		},
 	];
 }
@@ -99,58 +77,8 @@ add_filter('pre_get_avatar_data', function ($args, $id_or_email) {
 /** Empty the trash after the blueprint's steps, since demo content can import trashed posts. */
 const emptyTrashStep: StepDefinition = {
 	step: 'runPHP',
-	code: `<?php
-require '/wordpress/wp-load.php';
-$trashed = get_posts(['post_type' => get_post_types(), 'post_status' => 'trash', 'numberposts' => -1, 'fields' => 'ids']);
-foreach ($trashed as $id) wp_delete_post($id, true);`,
+	code: runInWordPress( emptyTrash ),
 };
-
-/** The WordPress and PHP versions a site runs. */
-export type TryVersions = { wp: string; php: SupportedPHPVersion };
-
-/** The latest WordPress release, which has had Ipsum since 7.2. */
-export const DEFAULT_VERSIONS: TryVersions = { wp: 'latest', php: '8.3' };
-
-/** Playground's PHP versions (checked against its SupportedPHPVersion type). */
-const PHP_VERSIONS: readonly SupportedPHPVersion[] = [
-	'8.5',
-	'8.4',
-	'8.3',
-	'8.2',
-	'8.1',
-	'8.0',
-	'7.4',
-];
-
-/**
- * The versions to run, from the page's query, as on playground.wordpress.net:
- * `?wp=` takes a release ("6.8"), "beta", or "nightly"; `?php=` a PHP version ("8.2").
- * Anything else falls back to the defaults.
- */
-export function getRequestedVersions( search: string ): TryVersions {
-	const params = new URLSearchParams( search );
-	const wp = params.get( 'wp' )?.trim().toLowerCase();
-	const php = PHP_VERSIONS.find( ( v ) => v === params.get( 'php' )?.trim() );
-	return {
-		wp:
-			wp && /^(latest|beta|trunk|nightly|\d+\.\d+)$/.test( wp )
-				? wp
-				: DEFAULT_VERSIONS.wp,
-		php: php ?? DEFAULT_VERSIONS.php,
-	};
-}
-
-/**
- * Whether a requested WordPress version is a release older than `min`; latest, beta, and nightly never are.
- */
-function isOlderThan( wp: string, min: string ) {
-	if ( ! /^\d+\.\d+$/.test( wp ) ) {
-		return false;
-	}
-	const [ major, minor ] = wp.split( '.' ).map( Number );
-	const [ minMajor, minMinor ] = min.split( '.' ).map( Number );
-	return major < minMajor || ( major === minMajor && minor < minMinor );
-}
 
 /** Versions before 7.2 keep their bundled theme and sample content. */
 export function getTryBlueprint(

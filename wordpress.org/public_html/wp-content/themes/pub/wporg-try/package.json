@@ -16,8 +16,10 @@
 		"build": "wp-scripts build",
 		"start": "wp-scripts start",
 		"format": "wp-scripts format src eslint.config.js webpack.config.js",
-		"lint:js": "wp-scripts lint-js src eslint.config.js webpack.config.js && tsc --noEmit",
-		"lint:css": "wp-scripts lint-style \"*.css\" \"src/**/*.css\""
+		"lint:js": "wp-scripts lint-js src tests eslint.config.js webpack.config.js && tsc --noEmit",
+		"lint:css": "wp-scripts lint-style \"*.css\" \"src/**/*.css\"",
+		"test": "node --test tests/unit/*.mjs",
+		"test:browser": "node --test tests/browser.mjs"
 	},
 	"devDependencies": {
 		"@php-wasm/progress": "3.1.68",
@@ -27,6 +29,7 @@
 		"@wordpress/i18n": "7.3.0",
 		"@wordpress/scripts": "36.0.0",
 		"@wp-playground/client": "3.1.68",
+		"playwright": "1.65.2",
 		"typescript": "5.9.3"
 	}
 }

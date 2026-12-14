@@ -23,6 +23,14 @@ It's a child of `wporg-parent-2021` with one block, `wporg/try-wordpress`
     npm run build      # or `npm run start` to rebuild on changes
     npm run lint:js
     npm run lint:css
+    npm test
+
+The optional browser test runs against a local English demo with access to WordPress Playground.
+It blocks the first content download, checks the recovery controls on a short screen,
+and retries the import. Set `TRY_URL` if the local site uses a different URL.
+
+    npx playwright install chromium
+    npm run test:browser
 
 `build/` is committed. To run the site locally, see "Try WordPress" in `environments/README.md`.
 

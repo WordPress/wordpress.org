@@ -57,6 +57,7 @@ def main():
                 xml = xml.replace(url.rsplit(".", 1)[0], PLACEHOLDER + source.stem)
             files.add(name)
 
+    xml = re.sub(r"[ \t]+$", "", xml, flags=re.MULTILINE).rstrip() + "\n"
     export.write_text(xml, encoding="utf-8")
     for address in sorted(set(MEDIA_ADDRESS.findall(xml))):
         if not address.startswith(PLACEHOLDER):

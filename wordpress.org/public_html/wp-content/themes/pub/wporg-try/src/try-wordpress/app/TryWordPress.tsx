@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
-import { __, sprintf } from '@wordpress/i18n';
-import { DEFAULT_VERSIONS, getRequestedVersions } from './blueprint';
+import { __ } from '@wordpress/i18n';
+import { DEFAULT_VERSIONS, getRequestedVersions } from './versions';
 import { getBrowserSupport } from './browser-support';
 import { PlaygroundFrame, type BootStatus } from './PlaygroundFrame';
 import { UnsupportedNotice } from './UnsupportedNotice';
@@ -14,14 +14,14 @@ export function TryWordPress() {
 		progress: 0,
 		caption: __( 'Starting WordPress', 'wporg' ),
 	} );
-	// Why the boot failed, and the WordPress version asked for with ?wp= (null for the default).
-	const [ error, setError ] = useState< {
-		message: string;
-		wp: string | null;
-	} | null >( null );
+	const [ failed, setFailed ] = useState( false );
+	const canUseLatest =
+		failed &&
+		getRequestedVersions( window.location.search ).wp !==
+			DEFAULT_VERSIONS.wp;
 	const boot = useCallback( () => {
 		setReady( false );
-		setError( null );
+		setFailed( false );
 		setStatus( {
 			progress: 0,
 			caption: __( 'Starting a fresh site', 'wporg' ),
@@ -39,35 +39,13 @@ export function TryWordPress() {
 	const onReady = useCallback( () => {
 		setReady( true );
 		// A boot that was given up on and then finished after all.
-		setError( null );
+		setFailed( false );
 	}, [] );
 
 	const onError = useCallback( ( e: unknown ) => {
 		// eslint-disable-next-line no-console -- The page shows a short message; this is the detail.
 		console.error( e );
-		// ?wp= accepts any release number, so a version that doesn't exist fails here.
-		const { wp } = getRequestedVersions( window.location.search );
-		setError(
-			wp === DEFAULT_VERSIONS.wp
-				? {
-						message: __(
-							"WordPress couldn't start in this browser.",
-							'wporg'
-						),
-						wp: null,
-					}
-				: {
-						message: sprintf(
-							/* translators: %s: WordPress version number, like 6.8. */
-							__(
-								"WordPress %s couldn't start. It may not be a version that can run here.",
-								'wporg'
-							),
-							wp
-						),
-						wp,
-					}
-		);
+		setFailed( true );
 	}, [] );
 
 	// An in-app browser would sit on the loader forever; say so, and offer a way out.
@@ -76,7 +54,7 @@ export function TryWordPress() {
 	}
 
 	let announcement = '';
-	if ( ! error ) {
+	if ( ! failed ) {
 		announcement = ready
 			? __( 'Your WordPress playground is ready.', 'wporg' )
 			: __( 'Setting up your WordPress playground.', 'wporg' );
@@ -103,13 +81,16 @@ export function TryWordPress() {
 				/>
 				{ ! ready && (
 					<div className="try-loader">
-						{ error ? (
+						{ failed ? (
 							<>
 								<p className="try-loader__title" role="alert">
-									{ error.message }
+									{ __(
+										'WordPress couldn’t start.',
+										'wporg'
+									) }
 								</p>
 								<div className="wp-block-buttons">
-									{ error.wp && (
+									{ canUseLatest && (
 										<div className="wp-block-button">
 											<button
 												type="button"
@@ -124,7 +105,7 @@ export function TryWordPress() {
 										</div>
 									) }
 									<div
-										className={ `wp-block-button${ error.wp ? ' is-style-outline' : '' }` }
+										className={ `wp-block-button${ canUseLatest ? ' is-style-outline' : '' }` }
 									>
 										<button
 											type="button"
@@ -166,6 +147,12 @@ export function TryWordPress() {
 								</div>
 								<p className="try-loader__caption">
 									{ status.caption }
+								</p>
+								<p className="try-loader__caption">
+									{ __(
+										'This site is temporary. Changes are lost when you reload or close this tab.',
+										'wporg'
+									) }
 								</p>
 							</>
 						) }
