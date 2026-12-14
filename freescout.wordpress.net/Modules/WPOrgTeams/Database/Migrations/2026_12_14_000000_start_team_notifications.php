@@ -1,6 +1,6 @@
 <?php
 /**
- * Starts everyone's notifications about their teams' conversations as their "assigned to me" ones.
+ * Starts everyone's notifications about their teams' conversations as they are now.
  *
  * @package WordPressdotorg\FreeScout\WPOrgTeams
  */
@@ -13,10 +13,10 @@ use Illuminate\Database\Migrations\Migration;
 use Modules\WPOrgTeams\Services\TeamNotifications;
 
 /**
- * Checks the team row wherever "A conversation is assigned to me" is checked, for each user and in the defaults for
- * new users, so nobody's notifications change when the row comes. After that, the two rows are independent.
+ * Checks the team row in each medium where any of the notifications it gates is checked, for each user and in the
+ * defaults for new users, so nobody's notifications change when the row comes.
  */
-class StartTeamNotificationsAsAssignedToMe extends Migration {
+class StartTeamNotifications extends Migration {
 
 	/**
 	 * Runs the migration.
@@ -24,17 +24,20 @@ class StartTeamNotificationsAsAssignedToMe extends Migration {
 	 * @return void
 	 */
 	public function up(): void {
+		$key = static fn ( Subscription $subscription ): string => $subscription->user_id . ':' . $subscription->medium;
+
 		$subscriptions = Subscription::query()
-			->whereIn( 'event', array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, TeamNotifications::EVENT ) )
+			->whereIn( 'event', array_merge( TeamNotifications::ASSIGNED_EVENTS, array( TeamNotifications::EVENT ) ) )
 			->get( array( 'user_id', 'medium', 'event' ) );
 
 		// Rows that are there already would break the table's unique key.
-		$chosen = $subscriptions->where( 'event', TeamNotifications::EVENT )
-			->map( static fn ( Subscription $subscription ): string => $subscription->user_id . ':' . $subscription->medium )
-			->all();
+		$chosen = $subscriptions->where( 'event', TeamNotifications::EVENT )->map( $key )->all();
 
-		$rows = $subscriptions->where( 'event', Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME )
-			->reject( static fn ( Subscription $subscription ): bool => in_array( $subscription->user_id . ':' . $subscription->medium, $chosen, true ) )
+		// A plain collection: Eloquent's except() takes model IDs.
+		$rows = $subscriptions->toBase()
+			->whereIn( 'event', TeamNotifications::ASSIGNED_EVENTS )
+			->keyBy( $key )
+			->except( $chosen )
 			->map(
 				static fn ( Subscription $subscription ): array => array(
 					'user_id' => $subscription->user_id,
@@ -52,7 +55,7 @@ class StartTeamNotificationsAsAssignedToMe extends Migration {
 		$defaults = Subscription::getDefaultSubscriptions();
 		foreach ( $defaults as $medium => $events ) {
 			$events = array_map( 'intval', $events );
-			if ( in_array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, $events, true ) && ! in_array( TeamNotifications::EVENT, $events, true ) ) {
+			if ( array_intersect( TeamNotifications::ASSIGNED_EVENTS, $events ) && ! in_array( TeamNotifications::EVENT, $events, true ) ) {
 				$defaults[ $medium ][] = TeamNotifications::EVENT;
 			}
 		}

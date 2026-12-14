@@ -23,10 +23,6 @@ A hidden field tells the save that the permissions were on the form, so a form w
 
 The Teams module treats team conversations as each member’s own, for notifications too. **A conversation is assigned to one of my teams**, on the Notifications page and in Manage » Settings » Alerts, turns that off by medium. Agents still hear about team conversations they replied to, which they follow.
 
-## Switching over
-
-Only the members of a team that changes are updated. Before switching the module on, set up the teams' members and mailboxes so that each user's teams grant what they have now. Then switch it on, and save each team once with its permissions: that writes its members' access. Users who were never in a team keep what they have, until they join one.
-
 ## Without the Teams module
 
 Everything stays as core has it. The module requires Teams in `module.json`, but checks that it's on before doing anything.

@@ -37,7 +37,7 @@ final class TeamNotifications {
 	 *
 	 * @var int[]
 	 */
-	private const ASSIGNED_EVENTS = array(
+	public const ASSIGNED_EVENTS = array(
 		Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME,
 		Subscription::EVENT_CUSTOMER_REPLIED_TO_MY,
 		Subscription::EVENT_USER_REPLIED_TO_MY,

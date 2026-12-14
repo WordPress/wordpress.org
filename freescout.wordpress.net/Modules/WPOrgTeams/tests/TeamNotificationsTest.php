@@ -18,7 +18,7 @@ use Modules\WPOrgTeams\Services\TeamNotifications;
 use Modules\WPOrgTeams\Services\Teams;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
-require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_14_000000_start_team_notifications_as_assigned_to_me.php';
+require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_14_000000_start_team_notifications.php';
 
 /**
  * Covers the team row's filter and the migration that starts it.
@@ -91,18 +91,19 @@ final class TeamNotificationsTest extends TestCase {
 	}
 
 	/**
-	 * The migration checks the team row wherever "assigned to me" is checked, for users and the defaults for new users.
+	 * The migration checks the team row in each medium where a notification it gates is checked, for users and the
+	 * defaults for new users.
 	 *
 	 * @return void
 	 */
-	public function test_migration_starts_team_row_as_assigned_to_me(): void {
+	public function test_migration_keeps_team_notifications_as_they_are(): void {
 		$both    = $this->create_user( User::ROLE_USER );
 		$already = $this->create_user( User::ROLE_USER );
 		$neither = $this->create_user( User::ROLE_USER );
 		Subscription::saveFromArray(
 			array(
-				Subscription::MEDIUM_EMAIL   => array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME ),
-				Subscription::MEDIUM_BROWSER => array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME ),
+				Subscription::MEDIUM_EMAIL   => array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_USER_REPLIED_TO_MY ),
+				Subscription::MEDIUM_BROWSER => array( Subscription::EVENT_CUSTOMER_REPLIED_TO_MY ),
 			),
 			$both->id
 		);
@@ -113,13 +114,14 @@ final class TeamNotificationsTest extends TestCase {
 			'subscription_defaults',
 			array(
 				'1' => array( '2', '13' ),
-				'2' => array( '13' ),
+				'2' => array( '3' ),
+				'3' => array( '13' ),
 			)
 		);
 		// Saving leaves core's cache of earlier reads as it was; a deploy runs the migration in a process of its own.
 		Option::$cache = array();
 
-		( new \StartTeamNotificationsAsAssignedToMe() )->up();
+		( new \StartTeamNotifications() )->up();
 
 		$team_rows = Subscription::where( 'event', TeamNotifications::EVENT )
 			->whereIn( 'user_id', array( $both->id, $already->id, $neither->id ) )
@@ -132,7 +134,8 @@ final class TeamNotificationsTest extends TestCase {
 		$this->assertEquals(
 			array(
 				1 => array( '2', '13', TeamNotifications::EVENT ),
-				2 => array( '13' ),
+				2 => array( '3', TeamNotifications::EVENT ),
+				3 => array( '13' ),
 			),
 			Option::get( 'subscription_defaults', false, true, false )
 		);
