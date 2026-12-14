@@ -82,5 +82,3 @@ Behind a proxy, set core's `APP_TRUSTED_PROXIES`, so `WPOrgSSO` rate-limits its 
 3. On Fetching Emails, click Connect next to Google Workspace, and sign in to Google as the new user, not as yourself: FreeScout logs in as the mailbox’s address, so access allowed by any other account fails.
 
 Changing the user’s password later ends the connection, as Google revokes Gmail access with it: click Disconnect, then Connect again, as in step 3.
-
-Gmail limits what these mailboxes send; see [WPOrgSite](Modules/WPOrgSite/README.md) for what FreeScout does about it.
