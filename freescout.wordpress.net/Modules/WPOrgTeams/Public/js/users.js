@@ -5,8 +5,9 @@
  * - "Create a New User" asks for teams instead of mailboxes.
  * - A mailbox's Permissions page shows who has access, without letting anyone change it there.
  * - A user's menu leaves out core's Permissions page, which redirects to their Teams page.
+ * - The notifications table's row for team conversations sits under "A conversation is assigned to me".
  *
- * The server enforces all of this; these only keep the pages from offering what they can’t do.
+ * The server enforces the access; these only keep the pages from offering what they can’t do.
  *
  * @param {jQuery} $ jQuery.
  */
@@ -73,5 +74,18 @@
 		$fieldset.prev( 'p' ).has( '.sel-all' ).remove();
 		$fieldset.before( $note.children() );
 		$note.remove();
+	} );
+
+	$( function () {
+		const $row = $( '#wporgteams-notifications' );
+		const $assigned = $row
+			.closest( 'table' )
+			.find( `input[value="${ $row.data( 'after-event' ) }"]` )
+			.first()
+			.closest( 'tr' );
+
+		if ( $assigned.length ) {
+			$assigned.after( $row );
+		}
 	} );
 } )( jQuery );
