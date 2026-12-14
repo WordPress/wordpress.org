@@ -19,9 +19,10 @@ use Modules\WPOrgTeams\Services\Teams;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
 require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_14_000000_start_team_notifications.php';
+require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_15_000000_leave_team_notifications_off_for_new_users.php';
 
 /**
- * Covers the team row's filter and the migration that starts it.
+ * Covers the team row's filter and the migrations that start it.
  */
 final class TeamNotificationsTest extends TestCase {
 
@@ -37,19 +38,27 @@ final class TeamNotificationsTest extends TestCase {
 	}
 
 	/**
-	 * A "my" notification about a team's conversation goes out only in the media of the subscriber's team row.
+	 * A team's conversation notifies its members through their team row, and their own conversations through their
+	 * "my" rows, each regardless of the other.
 	 *
 	 * @dataProvider data_notifications
 	 *
-	 * @param string $assignee   Who the conversation is assigned to: 'team' or 'user'.
-	 * @param int    $event      The subscription's event.
-	 * @param int    $medium     The subscription's medium.
-	 * @param bool   $filter_out Whether the notification is left out.
+	 * @param string $assignee Who the conversation is assigned to: 'team' or 'user'.
+	 * @param int[]  $events   The events that happened.
+	 * @param string $expected The subscriptions notified, as "medium:event".
 	 * @return void
 	 */
-	public function test_team_row_gates_team_conversations( string $assignee, int $event, int $medium, bool $filter_out ): void {
-		$user = $this->create_user( User::ROLE_USER );
-		Subscription::saveFromArray( array( Subscription::MEDIUM_EMAIL => array( TeamNotifications::EVENT ) ), $user->id );
+	public function test_team_row_decides_team_conversations( string $assignee, array $events, string $expected ): void {
+		$mailbox = $this->create_mailbox();
+		$user    = $this->create_user( User::ROLE_USER );
+		$user->mailboxes()->sync( array( $mailbox->id ) );
+		Subscription::saveFromArray(
+			array(
+				Subscription::MEDIUM_EMAIL   => array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_CUSTOMER_REPLIED_TO_MY, Subscription::EVENT_FOLLOWED_CONVERSATION_UPDATED ),
+				Subscription::MEDIUM_BROWSER => array( TeamNotifications::EVENT ),
+			),
+			$user->id
+		);
 
 		$team = factory( User::class )->create(
 			array(
@@ -59,35 +68,65 @@ final class TeamNotificationsTest extends TestCase {
 				'type'      => User::TYPE_ROBOT,
 			)
 		);
+		Teams::set_member_ids( $team, array( $user->id ) );
+		$team->save();
 
-		$conversation          = $this->create_conversation( $this->create_mailbox(), $this->create_sender() );
+		$conversation          = $this->create_conversation( $mailbox, $this->create_sender() );
 		$conversation->user_id = 'team' === $assignee ? $team->id : $user->id;
 		$conversation->save();
-		$thread = $this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Hello', null, '2026-12-14 10:00:00' );
+		$thread = $this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Hello', null, '2026-12-15 10:00:00' );
 
-		$subscription = new Subscription(
-			array(
-				'user_id' => $user->id,
-				'medium'  => $medium,
-				'event'   => $event,
-			)
-		);
+		// As core finds them, before the module's filters.
+		$subscriptions = Subscription::where( 'user_id', $user->id )->whereIn( 'event', $events )->get();
 
-		$this->assertSame( $filter_out, \Eventy::filter( 'subscription.filter_out', false, $subscription, $thread ) );
+		$notified = \Eventy::filter( 'subscription.subscriptions', $subscriptions, $conversation, $events, $thread )
+			->map( static fn ( Subscription $subscription ): string => $subscription->medium . ':' . $subscription->event )
+			->sort()
+			->implode( ' ' );
+		$this->assertSame( $expected, $notified );
 	}
 
 	/**
-	 * Notifications, with whether they're left out, for a user whose team row has email only.
+	 * Conversations and events, with the subscriptions notified for a user whose "my" rows have email only and whose
+	 * team row has browser only.
 	 *
 	 * @return array
 	 */
 	public function data_notifications(): array {
 		return array(
-			'team conversation, in the team row'      => array( 'team', Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::MEDIUM_EMAIL, false ),
-			'reply to a team conversation, not in it' => array( 'team', Subscription::EVENT_CUSTOMER_REPLIED_TO_MY, Subscription::MEDIUM_BROWSER, true ),
-			'the user’s own conversation'             => array( 'user', Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::MEDIUM_BROWSER, false ),
-			'followed team conversation'              => array( 'team', Subscription::EVENT_FOLLOWED_CONVERSATION_UPDATED, Subscription::MEDIUM_BROWSER, false ),
+			'team conversation assigned'           => array( 'team', array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_CONVERSATION_ASSIGNED ), '2:2' ),
+			'customer reply, followed by the user' => array( 'team', array( Subscription::EVENT_FOLLOWED_CONVERSATION_UPDATED, Subscription::EVENT_CUSTOMER_REPLIED_TO_MY, Subscription::EVENT_CUSTOMER_REPLIED_TO_ASSIGNED ), '1:13 2:3' ),
+			'the user’s own conversation'          => array( 'user', array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_CONVERSATION_ASSIGNED ), '1:2' ),
 		);
+	}
+
+	/**
+	 * New users start with the team row unchecked; existing users keep theirs.
+	 *
+	 * @return void
+	 */
+	public function test_new_users_start_without_team_notifications(): void {
+		$user = $this->create_user( User::ROLE_USER );
+		Subscription::saveFromArray( array( Subscription::MEDIUM_EMAIL => array( TeamNotifications::EVENT ) ), $user->id );
+		Option::set(
+			'subscription_defaults',
+			array(
+				'1' => array( '2', '13', TeamNotifications::EVENT ),
+				'2' => array( '3', TeamNotifications::EVENT ),
+			)
+		);
+		Option::$cache = array();
+
+		( new \LeaveTeamNotificationsOffForNewUsers() )->up();
+
+		$this->assertEquals(
+			array(
+				1 => array( '2', '13' ),
+				2 => array( '3' ),
+			),
+			Option::get( 'subscription_defaults', false, true, false )
+		);
+		$this->assertTrue( Subscription::where( 'user_id', $user->id )->where( 'event', TeamNotifications::EVENT )->exists() );
 	}
 
 	/**
