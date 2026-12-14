@@ -23,6 +23,7 @@ use Modules\WPOrgSite\Http\Middleware\LockModules;
 use Modules\WPOrgSite\Http\Middleware\RedirectHelpScoutLinks;
 use Modules\WPOrgSite\Services\AltConversation;
 use Modules\WPOrgSite\Services\Assets;
+use Modules\WPOrgSite\Services\DiskSpace;
 use Modules\WPOrgSite\Services\EnvSettings;
 use Modules\WPOrgSite\Services\HelpScoutLinks;
 use Modules\WPOrgSite\Services\HelpScoutReplies;
@@ -185,6 +186,24 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 			'layout.head',
 			static function (): void {
 				echo self::head_script( self::uses_alt_design() );
+			}
+		);
+
+		\Eventy::addAction(
+			'system.status.after_info_table',
+			static function (): void {
+				try {
+					$path = storage_path( 'app' );
+					echo view(
+						self::ALIAS . '::disk_space',
+						array(
+							'path'  => $path,
+							'space' => DiskSpace::of( $path ),
+						)
+					)->render();
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not show the disk space on System Status: ' . $e->getMessage() );
+				}
 			}
 		);
 
