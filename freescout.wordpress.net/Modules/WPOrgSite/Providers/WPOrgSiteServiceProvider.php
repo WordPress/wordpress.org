@@ -192,14 +192,18 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 		\Eventy::addAction(
 			'system.status.after_info_table',
 			static function (): void {
-				$path = storage_path( 'app' );
-				echo view(
-					self::ALIAS . '::disk_space',
-					array(
-						'path'  => $path,
-						'space' => DiskSpace::of( $path ),
-					)
-				)->render();
+				try {
+					$path = storage_path( 'app' );
+					echo view(
+						self::ALIAS . '::disk_space',
+						array(
+							'path'  => $path,
+							'space' => DiskSpace::of( $path ),
+						)
+					)->render();
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not show the disk space on System Status: ' . $e->getMessage() );
+				}
 			}
 		);
 
