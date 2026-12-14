@@ -63,3 +63,17 @@ FreeScout's queue worker must be running (FreeScout's standard cron entry starts
 The mail server deletes email that FreeScout has read after 30 days. After that, Show Original falls back to FreeScout's own, truncated copy (headers are kept), and skipped emails, listed under Manage » Logs » Fetch Errors, are gone. A module that needs more from the original email must save it when the email is fetched.
 
 Behind a proxy, set core's `APP_TRUSTED_PROXIES`, so `WPOrgSSO` rate-limits its login endpoints per visitor rather than for everyone at once. Leave `SESSION_SAME_SITE` unset or `lax`: with `strict`, the browser drops the session cookie on the way back from login.wordpress.org, and every login fails. `WPOrgSSO` also hands logins over and forgets connections through FreeScout's cache, so every web server and `artisan` need the same cache store, and `artisan` runs as the web server user.
+
+## Mailboxes on Google Workspace
+
+`wordcamp.org` and `wordpressfoundation.org` email is on Google Workspace. Each of their mailboxes here is a Workspace user that FreeScout reads over IMAP and sends from over SMTP, both through Google OAuth. They all use one OAuth client, from the `freescout` project in Google Cloud (APIs & Services » Credentials); its ID and secret are also in Automattic’s Secret Store, as `#15422`. Its consent screen is Internal, so only that Workspace’s users can connect. To add one:
+
+1. In the [Google Admin console](https://admin.google.com/ac/users), add a user for the address, with a password you’ll need once, in step 4. If the address is already an entry in Gmail’s recipient address map (Apps » Google Workspace » Gmail » Routing), that entry decides where its email goes: point it at the new user or delete it.
+2. In FreeScout, add the mailbox under Manage » Mailboxes » New Mailbox, with that address.
+3. Under the mailbox’s Connection Settings » Fetching Emails, set IMAP, server `imap.gmail.com`, port `993`, SSL, and folder `INBOX`. Enter the OAuth client’s ID as the username and its secret as the password, and save.
+4. Click Connect next to Google Workspace, and sign in to Google as the new user, not as yourself: FreeScout logs in as the mailbox’s address, so access allowed by any other account fails.
+5. Under Sending Emails, set SMTP, server `smtp.gmail.com`, port `465`, and SSL, and save. The username and password come from the connection. Send a test.
+
+Changing the user’s password later ends the connection, as Google revokes Gmail access with it: click Disconnect, then Connect again, as in step 4.
+
+Gmail limits what these mailboxes send; see [WPOrgSite](Modules/WPOrgSite/README.md) for what FreeScout does about it.
