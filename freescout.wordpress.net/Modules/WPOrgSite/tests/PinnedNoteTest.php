@@ -32,6 +32,11 @@ final class PinnedNoteTest extends TestCase {
 		parent::setUp();
 
 		$this->app->register( WPOrgSiteServiceProvider::class );
+
+		// Creating the automated users first moves the next user ID past theirs, so no agent gets one.
+		foreach ( PinnedNote::AUTOMATED_USERS as $id ) {
+			factory( User::class )->create( array( 'id' => $id ) );
+		}
 	}
 
 	/**
@@ -126,8 +131,7 @@ final class PinnedNoteTest extends TestCase {
 		$this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Question', null, '2026-10-01 10:00:00' );
 
 		foreach ( PinnedNote::AUTOMATED_USERS as $i => $id ) {
-			$bot = User::find( $id ) ?? factory( User::class )->create( array( 'id' => $id ) );
-			$this->create_thread( $conversation, Thread::TYPE_NOTE, 'Automated note', $bot, '2026-10-01 11:0' . $i . ':00' );
+			$this->create_thread( $conversation, Thread::TYPE_NOTE, 'Automated note', User::find( $id ), '2026-10-01 11:0' . $i . ':00' );
 		}
 		$this->create_thread( $conversation, Thread::TYPE_CUSTOMER, 'Follow-up', null, '2026-10-02 10:00:00' );
 
