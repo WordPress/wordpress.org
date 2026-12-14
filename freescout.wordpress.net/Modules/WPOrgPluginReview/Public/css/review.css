@@ -570,19 +570,20 @@ html[data-fs-mode] .wporg-worklist-table thead .conv-cb label {
 
 /*
  * In the header: what each kind of download URLs is, and then a small button for each of its groups that has any, so
- * that several fit. As high as the navbar's links, and in their color, which is light in both modes.
+ * that several fit. As high as the navbar's links, and in their color.
  */
 .navbar-nav > .wporg-downloads-kind {
 	display: flex;
 	align-items: center;
 	gap: 5px;
 	padding: 15px 8px;
-	color: #fff;
+	color: var( --fs-nav-text-soft, #fff );
 	line-height: 20px;
 	white-space: nowrap;
 }
 
 .navbar-nav > .wporg-downloads-kind > .wporg-downloads-copy {
+	margin: 0;
 	padding: 0 7px;
 	border: 1px solid color-mix( in srgb, currentColor 55%, transparent );
 	border-radius: 10px;

@@ -647,11 +647,7 @@
 	 * @return {boolean} Whether it was.
 	 */
 	function isClosed( tab ) {
-		try {
-			return ! tab || true === tab.closed;
-		} catch {
-			return false;
-		}
+		return ! tab || true === tab.closed;
 	}
 
 	/**

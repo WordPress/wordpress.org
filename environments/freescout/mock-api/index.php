@@ -104,17 +104,17 @@ if ( 'plugin-review.php' === $endpoint ) {
 		respond( 200, array( 'plugin' => null ) );
 	}
 
-	// By ID: slug, status, and how plugin-review.php labels it.
+	// By ID: slug, name, status, and how plugin-review.php labels it.
 	$cases = array(
-		310011 => array( 'countdown-timer-lite', 'publish', 'Published' ),
-		310012 => array( 'custom-login-pro', 'closed', 'Closed: Guideline Violation' ),
-		310013 => array( 'easy-popups', 'disabled', 'Disabled: Security Issue' ),
-		310014 => array( 'quick-forms-builder', 'approved', 'Approved' ),
-		310015 => array( 'wp-quick-forms', 'rejected', 'Rejected' ),
+		310011 => array( 'countdown-timer-lite', 'Countdown Timer Lite', 'publish', 'Published' ),
+		310012 => array( 'custom-login-pro', 'Custom Login Pro', 'closed', 'Closed: Guideline Violation' ),
+		310013 => array( 'easy-popups', 'Easy Popups', 'disabled', 'Disabled: Security Issue' ),
+		310014 => array( 'quick-forms-builder', 'Quick Forms Builder', 'approved', 'Approved' ),
+		310015 => array( 'wp-quick-forms', 'WP Quick Forms', 'rejected', 'Rejected' ),
 	);
 
 	// Any other is in review.
-	list( $slug, $plugin_status, $status_label ) = $cases[ $plugin_id ] ?? array( 'mock-plugin-renamed', 'pending', 'In review' );
+	list( $slug, $name, $plugin_status, $status_label ) = $cases[ $plugin_id ] ?? array( 'mock-plugin-renamed', 'Mock Plugin Renamed', 'pending', 'In review' );
 
 	// As common.php's is_plugin_released() and get_plugin_download_url(): releases' ZIP once released, and the latest upload before.
 	$released    = ! in_array( $plugin_status, array( 'new', 'pending', 'approved', 'rejected' ), true );
@@ -132,7 +132,7 @@ if ( 'plugin-review.php' === $endpoint ) {
 		array(
 			'plugin' => array(
 				'id'           => $plugin_id,
-				'name'         => isset( $cases[ $plugin_id ] ) ? ucwords( str_replace( '-', ' ', $slug ) ) : 'Mock Plugin Renamed',
+				'name'         => $name,
 				'slug'         => $slug,
 				'status'       => $plugin_status,
 				'status_label' => $status_label,

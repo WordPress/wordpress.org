@@ -260,7 +260,7 @@ final class Worklist {
 	public function copy_strings(): array {
 		if ( 'cases' === $this->key ) {
 			return array(
-				'name'       => __( 'Copy Case URLs' ),
+				'name'       => __( 'Case URLs' ),
 				'title'      => __( 'The download URLs of the published, closed, disabled, and other released plugins you have open, in the order you opened them' ),
 				'one'        => __( 'Copy 1 Case URL' ),
 				'many'       => __( 'Copy :count Case URLs' ),
@@ -270,7 +270,7 @@ final class Worklist {
 		}
 
 		return array(
-			'name'       => __( 'Copy Review URLs' ),
+			'name'       => __( 'Review URLs' ),
 			'title'      => __( 'The download URLs of the plugins in review, new or pending, you have open, in the order you opened them' ),
 			'one'        => __( 'Copy 1 Review URL' ),
 			'many'       => __( 'Copy :count Review URLs' ),
@@ -641,7 +641,7 @@ final class Worklist {
 	public static function page_sections( array $sections ): array {
 		$shown = array();
 		foreach ( self::PAGE_SECTIONS as $section => $always ) {
-			if ( isset( $sections[ $section ] ) && ( $always || $sections[ $section ] ) ) {
+			if ( $always || $sections[ $section ] ) {
 				$shown[ $section ] = $sections[ $section ];
 			}
 		}

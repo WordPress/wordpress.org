@@ -150,7 +150,6 @@ final class OpenOrder {
 	 * @return int[][] GROUPS groups of conversation IDs, in order; empty when there aren't enough.
 	 */
 	public static function groups( array $ids, int $limit ): array {
-		$limit  = max( 1, $limit );
 		$groups = array();
 		for ( $group = 0; $group < self::GROUPS; $group++ ) {
 			$groups[] = array_slice( array_values( $ids ), $group * $limit, $limit );

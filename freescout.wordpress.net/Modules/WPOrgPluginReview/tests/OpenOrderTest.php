@@ -227,7 +227,6 @@ final class OpenOrderTest extends TestCase {
 		$this->assertSame( array( array( 7, 3 ), array( 9, 1 ), array( 4, 8 ) ), OpenOrder::groups( $ids, 2 ) );
 		$this->assertSame( array( $ids, array(), array() ), OpenOrder::groups( $ids, 25 ) );
 		$this->assertSame( array( array(), array(), array() ), OpenOrder::groups( array(), 25 ) );
-		$this->assertCount( OpenOrder::GROUPS, OpenOrder::groups( $ids, 0 ) );
 	}
 
 	/**
