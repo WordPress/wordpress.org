@@ -156,28 +156,42 @@ class Plugin_I18n_Test extends TestCase {
 	}
 
 	/**
-	 * Content that does contain an original too long to compile keeps its text, rather than becoming null.
+	 * Content that contains an original too long to embed in a pattern still has it marked.
 	 */
-	public function test_mark_gp_original_oversized_original_in_content_is_left_unmarked() {
+	public function test_mark_gp_original_oversized_original_in_content() {
 		$original = $this->oversized_original();
-		$content  = "<p>{$original}</p>";
+		$result   = $this->i18n->mark_gp_original( 1, $original, "<p>{$original}</p><p>Next</p>" );
 
-		// The failed compile warns; it must not blank the content.
-		$result = @$this->i18n->mark_gp_original( 1, $original, $content ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
-
-		$this->assertSame( $content, $result );
+		$this->assertSame( '<p>___TRANSLATION_1___</p><p>Next</p>', $result );
 	}
 
 	/**
 	 * Same, for plain-text content.
 	 */
-	public function test_mark_gp_original_oversized_original_in_plain_content_is_left_unmarked() {
-		$original = $this->oversized_original();
-		$content  = "Intro. {$original} Outro.";
+	public function test_mark_gp_original_oversized_original_in_plain_content() {
+		$original = rtrim( $this->oversized_original(), '.' );
+		$result   = $this->i18n->mark_gp_original( 1, $original, "Intro. {$original} outro." );
 
-		$result = @$this->i18n->mark_gp_original( 1, $original, $content ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
+		$this->assertSame( 'Intro. ___TRANSLATION_1___ outro.', $result );
+	}
 
-		$this->assertSame( $content, $result );
+	/**
+	 * An occurrence the patterns do not take keeps the original's text.
+	 */
+	public function test_mark_gp_original_unmatched_occurrence_is_restored() {
+		$content = '<p>Hello World and more</p>';
+
+		$this->assertSame( $content, $this->i18n->mark_gp_original( 1, 'Hello World', $content ) );
+	}
+
+	/**
+	 * Word boundaries are judged on the original's own ends, as before.
+	 */
+	public function test_mark_gp_original_plain_text_word_boundaries() {
+		$this->assertSame( 'HelloWorld', $this->i18n->mark_gp_original( 1, 'Hello', 'HelloWorld' ) );
+		$this->assertSame( 'Say (___TRANSLATION_1___) now', $this->i18n->mark_gp_original( 1, 'Hi', 'Say (Hi) now' ) );
+		$this->assertSame( 'a $5 b', $this->i18n->mark_gp_original( 1, '$5 ', 'a $5 b' ) );
+		$this->assertSame( 'x ___TRANSLATION_1___ y', $this->i18n->mark_gp_original( 1, '5.0', 'x 5.0 y' ) );
 	}
 
 	/**

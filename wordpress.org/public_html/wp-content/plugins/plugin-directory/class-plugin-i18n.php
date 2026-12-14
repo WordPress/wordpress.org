@@ -467,21 +467,36 @@ class Plugin_I18n {
 			return $content;
 		}
 
-		$original = preg_quote( $original, '/' );
+		/*
+		 * The patterns are built around a short stand-in for the original, so an original of any
+		 * length compiles. Its ends match the original's as \b sees them: a word byte or not.
+		 */
+		$stand_in = ( preg_match( '/^\w/', $original ) ? 'x' : "\x1A" ) . "\x1A{$original_id}\x1A" . ( preg_match( '/\w$/', $original ) ? 'x' : "\x1A" );
+
+		if ( str_contains( $content, "\x1A" ) ) {
+			return $content;
+		}
+
+		$work   = str_replace( $original, $stand_in, $content );
+		$quoted = preg_quote( $stand_in, '/' );
 
 		if ( ! str_contains( $content, '<' ) ) {
-			$marked = preg_replace( "/\b{$original}\b/", $marker, $content );
+			$marked = preg_replace( "/\b{$quoted}\b/", $marker, $work );
 		} else {
-			$marked = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$original}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content );
+			$marked = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$quoted}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $work );
 
 			// Nested lists: match <li>STRING<ul> or <li>STRING<ol>.
 			if ( null !== $marked && ! str_contains( $marked, $marker ) ) {
-				$marked = preg_replace( "/(<li\b[^>]*>)\s*{$original}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $marked );
+				$marked = preg_replace( "/(<li\b[^>]*>)\s*{$quoted}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $marked );
 			}
 		}
 
-		// An original too long for PCRE to compile stays unmarked, rather than blanking the field.
-		return $marked ?? $content;
+		if ( null === $marked ) {
+			return $content;
+		}
+
+		// Occurrences the patterns did not take go back to the original's text.
+		return str_replace( $stand_in, $original, $marked );
 	}
 
 	/**
