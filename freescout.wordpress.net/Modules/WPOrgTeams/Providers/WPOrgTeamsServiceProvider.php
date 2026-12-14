@@ -157,17 +157,6 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 			2
 		);
 
-		// The script moves it above the users, which it disables; the Teams module lists the teams and their members.
-		\Eventy::addAction(
-			'mailbox.permissions.before_access_settings',
-			static function (): void {
-				if ( Teams::active() ) {
-					self::render( 'mailbox_permissions', array() );
-				}
-			},
-			5
-		);
-
 		\Eventy::addAction(
 			'user.profile.menu.after_profile',
 			static function ( mixed $user ): void {

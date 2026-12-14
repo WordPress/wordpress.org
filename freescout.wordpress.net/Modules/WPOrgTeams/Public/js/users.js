@@ -3,7 +3,6 @@
  *
  * - A team's permissions can all be checked, or none, like its mailboxes.
  * - "Create a New User" asks for teams instead of mailboxes.
- * - A mailbox's Permissions page shows who has access, without letting anyone change it there.
  * - A user's menu leaves out core's Permissions page, which redirects to their Teams page.
  * - The notifications table's row for team conversations sits under "A conversation is assigned to me".
  *
@@ -57,23 +56,6 @@
 				.closest( 'li' )
 				.remove();
 		}
-	} );
-
-	$( function () {
-		const $note = $( '#wporgteams-mailbox-permissions' );
-		const $users = $( 'input[name="users[]"]' );
-
-		if ( ! $note.length || ! $users.length ) {
-			return;
-		}
-
-		// Disabled checkboxes aren't sent; the server takes the teams' members instead.
-		$users.prop( 'disabled', true );
-
-		const $fieldset = $users.closest( 'fieldset' );
-		$fieldset.prev( 'p' ).has( '.sel-all' ).remove();
-		$fieldset.before( $note.children() );
-		$note.remove();
 	} );
 
 	$( function () {
