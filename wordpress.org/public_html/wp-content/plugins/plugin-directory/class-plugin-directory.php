@@ -832,7 +832,7 @@ class Plugin_Directory {
 		}
 
 		// For /browse/ requests, we conditionally need to avoid querying the taxonomy for most views (as it's handled in code above)
-		if ( isset( $wp_query->query['browse'] ) && ! in_array( $wp_query->query['browse'], array( 'beta', 'blocks', 'block', 'featured', 'adopt-me', 'connectors' ), true ) ) {
+		if ( isset( $wp_query->query['browse'] ) && ! in_array( $wp_query->query['browse'], array( 'beta', 'blocks', 'block', 'featured', 'adopt-me', 'dashboard-widgets', 'connectors' ), true ) ) {
 			unset( $wp_query->query_vars['browse'] );
 
 			add_filter( 'the_posts', function( $posts, $wp_query ) {
