@@ -93,6 +93,7 @@ function team_to_github_repos( string $slug ): array {
 	$map = array(
 		'core'    => array( 'WordPress/gutenberg', 'WordPress/wordpress-develop' ),
 		'core-ai' => array( // Core AI team, at make.wordpress.org/ai/.
+			'WordPress/abilities',
 			'WordPress/abilities-api',
 			'WordPress/agent-skills',
 			'WordPress/ai',

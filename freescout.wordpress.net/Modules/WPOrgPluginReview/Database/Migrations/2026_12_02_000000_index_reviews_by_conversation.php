@@ -1,6 +1,6 @@
 <?php
 /**
- * Indexes the review emails HelpScout imports wrote before they told the module.
+ * Indexes the review emails again, a conversation at a time.
  *
  * @package WordPressdotorg\FreeScout\WPOrgPluginReview
  */
@@ -12,10 +12,12 @@ use Modules\WPOrgPluginReview\Jobs\IndexReviews;
 
 /**
  * Queues indexing the review emails once, as the imports before the `wporghelpscoutimport.conversation_imported` action
- * wrote them without their events. Deploys run it, so it needs nobody to run `wporgpluginreview:index`. On a new install
- * the index's own migration queues the same just before; indexing twice changes nothing.
+ * wrote them without their events, and the indexing an earlier version queued for them stopped for good when a deploy
+ * restarted the queue worker in the middle of one of its long batches. Deploys run it, so it needs nobody to run
+ * `wporgpluginreview:index`. On a new install the index's own migration queues the same just before; indexing twice
+ * changes nothing.
  */
-class IndexImportedReviews extends Migration {
+class IndexReviewsByConversation extends Migration {
 
 	/**
 	 * Runs the migration. If the queue doesn't take the job, it fails, so it isn't recorded and the next deploy tries again.

@@ -101,6 +101,12 @@ final class ReportToAkismet implements ShouldQueue {
 			$fields['comment_author'] = (string) $result['author'];
 		}
 
+		// Ties the report to the check: the SDKs send the verdict, WordPress.com's post checks the guid.
+		$fields['comment_check_response'] = Akismet::SPAM === $result['verdict'] ? 'true' : 'false';
+		if ( ! empty( $result['guid'] ) ) {
+			$fields['guid'] = (string) $result['guid'];
+		}
+
 		try {
 			app( Akismet::class )->submit( $this->verdict, $fields );
 		} catch ( \Throwable $e ) {

@@ -14,8 +14,8 @@
 .wporg-review-heading {
 	margin: 12px 0 4px;
 	padding-top: 12px;
-	border-top: 1px solid #d6dde3;
-	color: #2a3b47;
+	border-top: 1px solid var( --fs-border-strong, #d6dde3 );
+	color: var( --fs-text, #2a3b47 );
 	font-size: 12px;
 	font-weight: 700;
 	letter-spacing: 0.04em;
@@ -30,7 +30,7 @@
 }
 
 .wporg-review-details dt {
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-weight: 400;
 }
 
@@ -43,19 +43,23 @@
 	padding: 0 2px;
 	border: 0;
 	background: none;
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-size: 11px;
 }
 
 .wporg-review-copy:hover,
 .wporg-review-copy:focus {
-	color: #0078d7;
+	color: var( --fs-link, #0078d7 );
 }
 
 .wporg-review-copied {
 	margin-left: 4px;
 	color: #175a28;
 	font-size: 11px;
+}
+
+.dm .wporg-review-copied {
+	color: var( --fs-success );
 }
 
 .wporg-review-flags {
@@ -130,6 +134,11 @@
 	font-weight: 600;
 }
 
+.dm .wporg-review-badge {
+	background-color: var( --fs-success-soft );
+	color: var( --fs-success );
+}
+
 .wporg-review-issues {
 	margin: 0;
 	padding-left: 18px;
@@ -139,7 +148,7 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-weight: 400;
 	text-align: left;
 }
@@ -163,16 +172,20 @@
 	transition: background-color 0.6s ease;
 }
 
+.dm .wporg-review-highlight {
+	background-color: color-mix( in srgb, #f7b126 22%, var( --fs-surface ) );
+}
+
 .wporg-review-action {
 	margin-left: 4px;
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 }
 
 /* Names and Owner: a section of their own, colored by whether the author followed the review. */
 .wporg-review-check {
 	margin-top: 12px;
 	padding-top: 12px;
-	border-top: 1px solid #d6dde3;
+	border-top: 1px solid var( --fs-border-strong, #d6dde3 );
 }
 
 .wporg-review-check .wporg-review-heading {
@@ -195,9 +208,17 @@
 	background-color: #edfaef;
 }
 
+.dm .wporg-review-check.is-followed {
+	background-color: color-mix( in srgb, #00a32a 15%, transparent );
+}
+
 .wporg-review-check.is-ignored {
 	border-color: #d63638;
 	background-color: #fcf0f1;
+}
+
+.dm .wporg-review-check.is-ignored {
+	background-color: color-mix( in srgb, #d63638 15%, transparent );
 }
 
 .wporg-review-check.is-to-review {
@@ -205,12 +226,24 @@
 	background-color: #fcf9e8;
 }
 
+.dm .wporg-review-check.is-to-review {
+	background-color: color-mix( in srgb, #dba617 15%, transparent );
+}
+
 .wporg-review-email {
 	color: #8a3a00;
 }
 
+.dm .wporg-review-email {
+	color: #fdba74;
+}
+
 .wporg-review-error {
 	color: #8c1616;
+}
+
+.dm .wporg-review-error {
+	color: #fca5a5;
 }
 
 /* The warning above the reply editor, for a Review ID of another author. */
@@ -222,6 +255,10 @@
 	color: #175a28;
 }
 
+.dm .wporg-review-email.is-match {
+	color: var( --fs-success );
+}
+
 /*
  * The My Reviews and My Cases folders: their own table, like the conversation lists, rather than theirs, which core's
  * scripts reload with a folder's conversations.
@@ -230,9 +267,19 @@
 /* In the folder list, they're with Unassigned and Mine, apart from the rest: Mine comes right after them. */
 #folders > li[data-folder_id="-229"] + li:not([data-folder_id="-230"]),
 #folders > li[data-folder_id="-230"] + li {
-	margin-bottom: 6px;
-	padding-bottom: 6px;
-	border-bottom: 1px solid #e3e8eb;
+	position: relative;
+	margin-bottom: 13px;
+}
+
+/* A line of its own, as a border would follow the item's rounded corners. */
+#folders > li[data-folder_id="-229"] + li:not([data-folder_id="-230"])::after,
+#folders > li[data-folder_id="-230"] + li::after {
+	content: "";
+	position: absolute;
+	right: 0;
+	bottom: -7px;
+	left: 0;
+	border-bottom: 1px solid var( --fs-border, #e3e8eb );
 }
 
 .wporg-worklist-toolbar {
@@ -241,7 +288,7 @@
 	align-items: center;
 	gap: 8px;
 	padding: 12px 14px;
-	border-bottom: 1px solid #e3e8eb;
+	border-bottom: 1px solid var( --fs-border, #e3e8eb );
 }
 
 .wporg-worklist-toolbar label {
@@ -258,7 +305,7 @@
 }
 
 .wporg-worklist-section + .wporg-worklist-section {
-	border-top: 1px solid #d6dde3;
+	border-top: 1px solid var( --fs-border-strong, #d6dde3 );
 }
 
 .wporg-worklist-section-header {
@@ -272,7 +319,7 @@
 
 .wporg-worklist-heading {
 	margin: 0;
-	color: #2a3b47;
+	color: var( --fs-text, #2a3b47 );
 	font-size: 16px;
 	font-weight: 700;
 }
@@ -281,8 +328,8 @@
 	margin-left: 4px;
 	padding: 1px 7px;
 	border-radius: 9999px;
-	background-color: #eef1f4;
-	color: #3e4a55;
+	background-color: var( --fs-hover, #eef1f4 );
+	color: var( --fs-text-soft, #3e4a55 );
 	font-size: 12px;
 	vertical-align: 2px;
 }
@@ -296,7 +343,7 @@
 .wporg-worklist-empty {
 	margin: 0;
 	padding: 0 14px 18px;
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 }
 
 .table.wporg-worklist-table {
@@ -305,27 +352,28 @@
 }
 
 .wporg-worklist-table thead {
-	background-color: #deecf9;
+	background-color: var( --fs-surface-alt, #deecf9 );
 }
 
-.table.wporg-worklist-table th {
+/* Above core's dark header border, which is twice as thick. */
+.table.wporg-worklist-table > thead > tr > th {
 	padding: 4px 14px 1px;
-	border-bottom: 1px solid #e3e8eb;
-	color: #2a3b47;
+	border-bottom: 1px solid var( --fs-border, #e3e8eb );
+	color: var( --fs-text, #2a3b47 );
 	white-space: nowrap;
 }
 
 .table.wporg-worklist-table td {
 	padding: 0;
 	border-top: 0;
-	border-bottom: 1px solid #e3e8eb;
+	border-bottom: 1px solid var( --fs-border, #e3e8eb );
 	vertical-align: middle;
 }
 
 .wporg-worklist-table td a {
 	display: block;
 	padding: 12px 14px;
-	color: #2a3b47;
+	color: var( --fs-text, #2a3b47 );
 	font-size: 14px;
 }
 
@@ -335,7 +383,7 @@
 }
 
 .wporg-worklist-table tr:hover td {
-	background-color: #fbfcfd;
+	background-color: var( --fs-hover, #fbfcfd );
 }
 
 /* conv-subject is for the Tags module's scripts; core's lists move it around on phones. */
@@ -347,7 +395,7 @@
 
 /* Active conversations stand out, like in core's lists. */
 .wporg-worklist-table tr.is-active td {
-	background-color: #f4f8fd;
+	background-color: var( --fs-row-active, #f4f8fd );
 	font-weight: 700;
 }
 
@@ -363,8 +411,8 @@
 .wporg-worklist-status {
 	padding: 0 6px;
 	border-radius: 9px;
-	background-color: #eef1f4;
-	color: #3e4a55;
+	background-color: var( --fs-border, #eef1f4 );
+	color: var( --fs-text-soft, #3e4a55 );
 	font-size: 11px;
 	font-weight: 600;
 }
@@ -374,7 +422,7 @@
 }
 
 .wporg-worklist-open-limit {
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-size: 12px;
 }
 
@@ -384,6 +432,14 @@
 
 .wporg-worklist-table tr.is-to-open td:first-child {
 	box-shadow: inset 4px 0 0 #b38a00;
+}
+
+.dm .wporg-worklist-table tr.is-to-open td {
+	background-color: color-mix( in srgb, #f7b126 16%, var( --fs-surface ) );
+}
+
+.dm .wporg-worklist-table tr.is-to-open td:first-child {
+	box-shadow: inset 4px 0 0 #f0c33c;
 }
 
 .wporg-worklist-open-order {
@@ -418,6 +474,23 @@
 	left: 10px;
 }
 
+/* FreeScout's design with color modes has larger checkboxes: a taller header, centering them. */
+html[data-fs-mode] .table.wporg-worklist-table > thead > tr > th {
+	padding: 7px 14px 6px;
+	vertical-align: middle;
+}
+
+html[data-fs-mode] .table.wporg-worklist-table > thead > tr > .wporg-worklist-cb {
+	padding-right: 0;
+	padding-left: 0;
+}
+
+html[data-fs-mode] .wporg-worklist-table thead .conv-cb label {
+	display: block;
+	top: 0;
+	height: 20px;
+}
+
 .wporg-worklist-threads {
 	width: 84px;
 	text-align: center;
@@ -425,10 +498,10 @@
 
 .wporg-worklist-threads-count {
 	padding: 0.1em 0.5em;
-	border: 1px solid #d6dde3;
+	border: 1px solid var( --fs-border-strong, #d6dde3 );
 	border-radius: 4px;
-	background: #f8f9f9;
-	color: #4a5561;
+	background: var( --fs-surface-alt, #f8f9f9 );
+	color: var( --fs-text-soft, #4a5561 );
 	font-size: 12px;
 	font-weight: 400;
 }
@@ -450,7 +523,7 @@
 
 .wporg-worklist-email,
 .wporg-worklist-preview {
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-size: 12px;
 	font-weight: 400;
 }
@@ -489,7 +562,7 @@
 	padding: 0;
 	border: 0;
 	background: none;
-	color: #4a5561;
+	color: var( --fs-text-soft, #4a5561 );
 	font-size: inherit;
 	line-height: 1;
 }
@@ -497,7 +570,7 @@
 .wporg-downloads-toggle[aria-pressed="true"],
 .wporg-downloads-toggle:hover,
 .wporg-downloads-toggle:focus {
-	color: #0078d7;
+	color: var( --fs-link, #0078d7 );
 }
 
 /* In the profile: how many conversations the Open buttons open at a time. */

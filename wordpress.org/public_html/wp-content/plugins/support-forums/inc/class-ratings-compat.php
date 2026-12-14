@@ -299,6 +299,12 @@ class Ratings_Compat {
 	 */
 	public function topic_post_extras( $topic_id ) {
 
+		// The rating goes to the plugin or theme the review is filed under, which the request need not match.
+		$terms = get_the_terms( $topic_id, $this->taxonomy );
+		if ( empty( $terms ) || is_wp_error( $terms ) || ! in_array( (string) $this->slug, wp_list_pluck( $terms, 'slug' ), true ) ) {
+			return;
+		}
+
 		// if this is in the reviews forum, and the user is editing their own post
 		if ( Plugin::REVIEWS_FORUM_ID == bbp_get_topic_forum_id( $topic_id )
 			&& bbp_get_topic_author_id( $topic_id ) == get_current_user_id() ) {

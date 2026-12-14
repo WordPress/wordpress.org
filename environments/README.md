@@ -219,11 +219,13 @@ npm run translate:refresh
 npm run translate:env -- run cli -- wp <command>
 ```
 
-**Run tests** (the Translation Events plugin's PHPUnit suite, in a dedicated test environment):
+**Run tests** (the PHPUnit suites of the Translation Events and Profiles Activity Notifier plugins, in a dedicated test environment):
 
 ```bash
 npm run translate:test
 ```
+
+To run one plugin's suite against the started test environment, use `npm run translate:test:events` or `npm run translate:test:profiles`.
 
 **Local overrides:** create `translate/.wp-env.override.json` (git-ignored) to override config values like `WP_HOME` / `WP_SITEURL` for testing behind a custom hostname.
 

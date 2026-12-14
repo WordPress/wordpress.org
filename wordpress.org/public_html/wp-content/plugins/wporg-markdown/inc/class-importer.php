@@ -31,6 +31,13 @@ abstract class Importer {
 	protected $manifest_entry_meta_key = 'wporg_markdown_manifest_entry';
 
 	/**
+	 * Hosts a Markdown source may be fetched from.
+	 *
+	 * @var string[]
+	 */
+	protected $allowed_hosts = array( 'github.com', 'raw.githubusercontent.com' );
+
+	/**
 	 * Posts per page to query for.
 	 *
 	 * Unbounded due to the expectation that the number of pages being imported
@@ -74,6 +81,21 @@ abstract class Importer {
 	 * @return string Post type slug to import as.
 	 */
 	abstract public function get_post_type();
+
+	/**
+	 * Register the Markdown source meta, so that every write is checked.
+	 */
+	public function register_meta() {
+		register_post_meta(
+			$this->get_post_type(),
+			$this->meta_key,
+			array(
+				'type'              => 'string',
+				'single'            => true,
+				'sanitize_callback' => array( $this, 'validate_markdown_source' ),
+			)
+		);
+	}
 
 	/**
 	 * Get existing data for a given post.
@@ -243,6 +265,12 @@ abstract class Importer {
 			return false;
 		}
 
+		// Checked before the insert, so a bad entry doesn't leave behind a page that only ever fails to import.
+		$markdown_source = $this->validate_markdown_source( $this->generate_markdown_source_url( $doc['markdown_source'] ) );
+		if ( ! $markdown_source ) {
+			return false;
+		}
+
 		$post_data = array(
 			'post_type'   => $this->get_post_type(),
 			'post_status' => 'publish',
@@ -271,7 +299,7 @@ abstract class Importer {
 		if ( class_exists( 'WP_CLI' ) ) {
 			WP_CLI::log( "Created post {$post_id} for {$doc['slug']}." );
 		}
-		update_post_meta( $post_id, $this->meta_key, esc_url_raw( $this->generate_markdown_source_url( $doc['markdown_source'] ) ) );
+		update_post_meta( $post_id, $this->meta_key, $markdown_source );
 		update_post_meta( $post_id, $this->manifest_entry_meta_key, $doc );
 		return get_post( $post_id );
 	}
@@ -284,9 +312,15 @@ abstract class Importer {
 	 * @return boolean True if updated, false otherwise.
 	 */
 	protected function update_post_from_manifest_doc( $post_id, $doc ) {
+		// A refused source would be blanked by the meta check, so the page keeps its working one and its entry.
+		$markdown_source = $this->validate_markdown_source( $this->generate_markdown_source_url( $doc['markdown_source'] ) );
+		if ( ! $markdown_source ) {
+			return false;
+		}
+
 		update_post_meta( $post_id, $this->manifest_entry_meta_key, $doc );
 
-		$did_update = update_post_meta( $post_id, $this->meta_key, esc_url_raw( $this->generate_markdown_source_url( $doc['markdown_source'] ) ) );
+		$did_update = update_post_meta( $post_id, $this->meta_key, $markdown_source );
 		if ( ! $did_update ) {
 			return false;
 		}
@@ -455,6 +489,12 @@ abstract class Importer {
 			return $markdown_source;
 		}
 
+		// Sources are also checked on save, but the import reuses values stored before that check existed.
+		$markdown_source = $this->validate_markdown_source( $markdown_source );
+		if ( ! $markdown_source ) {
+			return new WP_Error( 'invalid-markdown-source', 'Markdown source is not an allowed URL.' );
+		}
+
 		if ( ! class_exists( 'WPCom_GHF_Markdown_Parser' ) && defined( 'JETPACK__PLUGIN_DIR' ) ) {
 			include JETPACK__PLUGIN_DIR . '/_inc/lib/markdown.php';
 		}
@@ -462,8 +502,8 @@ abstract class Importer {
 			return new WP_Error( 'missing-jetpack-markdown', 'Jetpack Markdown is missing on system.' );
 		}
 
-		// Transform GitHub repo HTML pages into their raw equivalents
-		$markdown_source = preg_replace( '#https?://github\.com/([^/]+/[^/]+)/blob/(.+)#', 'https://raw.githubusercontent.com/$1/$2', $markdown_source );
+		// Transform GitHub repo HTML pages into their raw equivalents, matching the host as case insensitively as it was validated.
+		$markdown_source = preg_replace( '#https?://github\.com/([^/]+/[^/]+)/blob/(.+)#i', 'https://raw.githubusercontent.com/$1/$2', $markdown_source );
 		$markdown_source = add_query_arg( 'v', time(), $markdown_source );
 
 		// Grab the stored ETag, and use it to deduplicate.
@@ -481,7 +521,7 @@ abstract class Importer {
 			$args['headers']['If-None-Match'] = $last_etag;
 		}
 
-		$response = wp_remote_get( $markdown_source, $args );
+		$response = wp_safe_remote_get( $markdown_source, $args );
 		if ( is_wp_error( $response ) ) {
 			return $response;
 		} elseif ( 304 === wp_remote_retrieve_response_code( $response ) ) {
@@ -595,7 +635,7 @@ abstract class Importer {
 	 */
 	public function generate_markdown_source_url( $markdown_source ) {
 		// If source is not explicit URL, then it is relative.
-		if ( false === strpos( $markdown_source, 'https://' ) ) {
+		if ( ! preg_match( '#https?://#i', $markdown_source ) ) {
 			// Base URL is the location of the manifest.
 			$base = $this->get_manifest_url();
 			$base = rtrim( dirname( $base ), '/' );
@@ -608,6 +648,30 @@ abstract class Importer {
 			}
 
 			$markdown_source = $base . '/' . ltrim( $markdown_source, '/' );
+		}
+
+		return $markdown_source;
+	}
+
+	/**
+	 * Check a Markdown source URL against the list of allowed hosts.
+	 *
+	 * @param string $markdown_source URL to check.
+	 * @return string The URL, or an empty string if it isn't allowed.
+	 */
+	public function validate_markdown_source( $markdown_source ) {
+		if ( ! is_string( $markdown_source ) ) {
+			return '';
+		}
+
+		$markdown_source = esc_url_raw( $markdown_source, array( 'http', 'https' ) );
+
+		// A protocol relative URL parses to an allowed host, but the HTTP API refuses to request it.
+		$scheme = strtolower( (string) wp_parse_url( $markdown_source, PHP_URL_SCHEME ) );
+		$host   = strtolower( (string) wp_parse_url( $markdown_source, PHP_URL_HOST ) );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true )
+			|| ! in_array( $host, $this->allowed_hosts, true ) ) {
+			return '';
 		}
 
 		return $markdown_source;

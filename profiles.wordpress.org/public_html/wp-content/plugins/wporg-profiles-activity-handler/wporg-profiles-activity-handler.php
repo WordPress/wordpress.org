@@ -77,7 +77,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 
 			$user = false;
 
-			if ( is_numeric( $username ) && ( absint( $username ) == $username ) ) {
+			// Only positive whole numbers that fit an integer are IDs; "123e0" is numeric too, but is a login.
+			if ( ( is_int( $username ) && $username > 0 ) || ( is_string( $username ) && ctype_digit( $username ) && ltrim( $username, '0' ) === (string) (int) $username ) ) {
 				$user = get_user_by( 'id', $username );
 			}
 		   
@@ -317,7 +318,7 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 				return new WP_Error( 'activity_failed', 'Unable to save activity', [ 'status' => 500 ] );
 			}
 
-			// Organizers add event speakers, so a groups activity says nothing about when the speaker was last active.
+			// Organizers add event speakers and hosts, so a groups activity says nothing about when the user was last active.
 			if ( 'groups' !== $source ) {
 				$this->maybe_update_last_activity( $data );
 			}
@@ -827,19 +828,31 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 		 * One activity is kept per user, role, event and group. `add` creates it, or refreshes
 		 * and restores an existing one. `remove` marks it as spam, so a later `add` can restore it.
 		 *
+		 * Speakers and hosts are sent once the event has ended, so the activity is dated after it.
+		 * A restored activity is dated when it's restored, the same as a new one. A recurring
+		 * series sends its speakers and hosts once, after its first date.
+		 *
 		 * Recognized roles:
 		 *  - speaker
+		 *  - host
 		 *
 		 * @param array $data The request data.
 		 * @return int|bool|WP_Error The activity ID or true on success.
 		 */
 		private function handle_groups_activity( array $data ) {
-			// Hosts and volunteers are reserved for later.
+			// Volunteers are reserved for later.
 			$types = array(
 				'speaker' => 'group_speaker_add',
+				'host'    => 'group_host_add',
 			);
 
-			foreach ( array( 'user', 'command', 'role', 'event_id', 'group_id', 'event_title', 'group_name', 'url', 'group_url' ) as $key ) {
+			// Names the role, not an action, so it doesn't claim the event happened.
+			$labels = array(
+				'speaker' => array( 'Speaker at', 'Speaker at the recurring event' ),
+				'host'    => array( 'Host of', 'Host of the recurring event' ),
+			);
+
+			foreach ( array( 'user', 'command', 'role', 'event_id', 'group_id', 'event_title', 'group_name', 'url', 'group_url', 'recurring' ) as $key ) {
 				if ( isset( $data[ $key ] ) && ! is_scalar( $data[ $key ] ) ) {
 					return new WP_Error( 'invalid_arg', 'Invalid argument: ' . $key, array( 'status' => 400 ) );
 				}
@@ -912,7 +925,8 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			}
 
 			$action = sprintf(
-				'Confirmed as a speaker for <a href="%s">%s</a> with <a href="%s">%s</a>',
+				'%s <a href="%s">%s</a> with <a href="%s">%s</a>',
+				$labels[ $role ][ empty( $data['recurring'] ) ? 0 : 1 ],
 				esc_url( $url ),
 				esc_html( $data['event_title'] ),
 				esc_url( $group_url ),
@@ -920,7 +934,13 @@ if ( ! class_exists( 'WPOrg_Profiles_Activity_Handler' ) ) {
 			);
 
 			if ( $activity_obj ) {
+				$was_removed = (bool) $activity_obj->is_spam;
+
 				bp_activity_mark_as_ham( $activity_obj, 'by_source' );
+
+				if ( $was_removed ) {
+					$activity_obj->date_recorded = bp_core_current_time();
+				}
 
 				// The event or group may have been renamed or moved since the activity was recorded.
 				$activity_obj->action       = $action;

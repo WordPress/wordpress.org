@@ -1211,14 +1211,31 @@ class WPOrg_SSO_Remote_Tokens_Test extends WPOrg_SSO_TestCase {
 	/**
 	 * A target outside the network never receives a token.
 	 *
+	 * @param string $target The redirect target.
 	 * @return void
 	 */
-	public function test_post_login_redirect_off_the_network_gets_no_token(): void {
+	#[DataProvider( 'get_targets_off_the_network' )]
+	public function test_post_login_redirect_off_the_network_gets_no_token( string $target ): void {
 		$sso = $this->make_sso( 'login.wordpress.org' );
 
-		$redirect = $sso->maybe_add_remote_login_bounce( 'https://evil.com/', $this->user );
+		$redirect = $sso->maybe_add_remote_login_bounce( $target, $this->user );
 
-		$this->assertSame( 'https://evil.com/', $redirect );
+		$this->assertSame( $target, $redirect );
+	}
+
+	/**
+	 * Targets that lead off the network.
+	 *
+	 * @return array[]
+	 */
+	public static function get_targets_off_the_network(): array {
+		return array(
+			'foreign host'            => array( 'https://evil.com/' ),
+			// PHP reads this host as bbpress.org, browsers as evil.com.
+			'backslash ends the host' => array( 'https://evil.com\@bbpress.org/' ),
+			// Browsers read this as a path on the login host, so there is no host to sign for.
+			'bare hostname'           => array( 'bbpress.org' ),
+		);
 	}
 
 	/**

@@ -9,7 +9,9 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgSite\Providers;
 
+use App\Console\Commands\FetchEmails;
 use App\Conversation;
+use App\Mailbox;
 use App\Thread;
 use App\User;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +25,7 @@ use Modules\WPOrgSite\Services\AltConversation;
 use Modules\WPOrgSite\Services\Assets;
 use Modules\WPOrgSite\Services\EnvSettings;
 use Modules\WPOrgSite\Services\HelpScoutLinks;
+use Modules\WPOrgSite\Services\HelpScoutReplies;
 use Modules\WPOrgSite\Services\PartialSends;
 use Modules\WPOrgSite\Services\PinnedNote;
 use Modules\WPOrgSite\Services\UserChoice;
@@ -189,6 +192,7 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 		self::register_settings_hooks();
 		self::register_pinned_note_hooks();
 		self::register_helpscout_link_hooks();
+		self::register_helpscout_reply_hooks();
 		self::register_partial_sends_hooks();
 
 		// For alt-conversation.js, which lays the conversation out.
@@ -426,6 +430,33 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				} catch ( \Throwable $e ) {
 					\Log::error( '[WPOrgSite] Could not record the HelpScout ID of an imported conversation: ' . $e->getMessage() );
 				}
+			}
+		);
+	}
+
+	/**
+	 * Files senders' replies to HelpScout's emails in the conversations they were imported as.
+	 *
+	 * @return void
+	 */
+	private static function register_helpscout_reply_hooks(): void {
+		\Eventy::addFilter(
+			'fetch_emails.data_to_save',
+			static function ( mixed $data = array() ): mixed {
+				try {
+					if ( is_array( $data ) && empty( $data['prev_thread'] ) && ! empty( $data['message_from_customer'] ) && $data['mailbox'] instanceof Mailbox ) {
+						$data['prev_thread'] = HelpScoutReplies::prev_thread( $data['mailbox'], (string) $data['from'], $data['message']->getInReplyTo(), $data['message']->getReferences() );
+
+						// Core only cuts off the quoted emails of replies it found the conversation of itself.
+						if ( $data['prev_thread'] && method_exists( FetchEmails::class, 'separateReply' ) ) {
+							$data['body'] = ( new FetchEmails() )->separateReply( $data['body'], true, true );
+						}
+					}
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not look for the conversation of a reply to HelpScout: ' . $e->getMessage() );
+				}
+
+				return $data;
 			}
 		);
 	}
