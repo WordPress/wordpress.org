@@ -9,9 +9,12 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgTeams\Http\Middleware;
 
+use App\Mailbox;
 use App\User;
 use Closure;
 use Illuminate\Http\Request;
+use Modules\WPOrgTeams\Providers\WPOrgTeamsServiceProvider;
+use Modules\WPOrgTeams\Services\MailboxPage;
 use Modules\WPOrgTeams\Services\Pending;
 use Modules\WPOrgTeams\Services\Teams;
 use Symfony\Component\HttpFoundation\Response;
@@ -24,6 +27,7 @@ use Symfony\Component\HttpFoundation\Response;
  * - The create user form: the new user's teams, instead of mailboxes.
  * - The new mailbox form: no users, since teams give access.
  * - A user's Permissions page: it's their Teams page now, except for robots.
+ * - A mailbox's Permissions page: it lists its teams, whose access settings its members get, instead of every user.
  */
 final class TeamAccess {
 
@@ -66,6 +70,20 @@ final class TeamAccess {
 	);
 
 	/**
+	 * Core's action of a mailbox's Permissions page.
+	 *
+	 * @var string
+	 */
+	public const MAILBOX_PERMISSIONS_ACTION = 'App\Http\Controllers\MailboxesController@permissions';
+
+	/**
+	 * Core's action that saves a mailbox's Permissions page.
+	 *
+	 * @var string
+	 */
+	public const MAILBOX_PERMISSIONS_SAVE_ACTION = 'App\Http\Controllers\MailboxesController@permissionsSave';
+
+	/**
 	 * Field the team form sends when it showed the permissions, so a form without them can't clear them.
 	 *
 	 * @var string
@@ -96,9 +114,13 @@ final class TeamAccess {
 	public function handle( Request $request, Closure $next ): Response {
 		$action = $request->route() ? (string) $request->route()->getActionName() : '';
 
-		$watched = array_merge( array( self::TEAM_SAVE_ACTION, self::TEAM_AJAX_ACTION, self::CREATE_USER_ACTION, self::CREATE_MAILBOX_ACTION ), self::PERMISSIONS_ACTIONS );
+		$watched = array_merge( array( self::TEAM_SAVE_ACTION, self::TEAM_AJAX_ACTION, self::CREATE_USER_ACTION, self::CREATE_MAILBOX_ACTION, self::MAILBOX_PERMISSIONS_ACTION, self::MAILBOX_PERMISSIONS_SAVE_ACTION ), self::PERMISSIONS_ACTIONS );
 		if ( ! in_array( $action, $watched, true ) || ! Teams::active() ) {
 			return $next( $request );
+		}
+
+		if ( self::MAILBOX_PERMISSIONS_ACTION === $action ) {
+			return self::mailbox_permissions( $request ) ?? $next( $request );
 		}
 
 		if ( in_array( $action, self::PERMISSIONS_ACTIONS, true ) ) {
@@ -135,13 +157,46 @@ final class TeamAccess {
 			}
 		}
 
+		$mailbox = self::MAILBOX_PERMISSIONS_SAVE_ACTION === $action ? Mailbox::find( (int) $request->route( 'id' ) ) : null;
+		$user    = $request->user();
+		if ( $mailbox && $user instanceof User ) {
+			// Core saves the teams' settings on their own rows, and clears their members', which they get back below.
+			$request->merge( array( 'managers' => MailboxPage::keep_own_teams( $mailbox, $user, (array) $request->input( 'managers', array() ) ) ) );
+		}
+
 		$response = $next( $request );
+
+		if ( $mailbox ) {
+			$pending->add( MailboxPage::teams( $mailbox )->flatMap( static fn ( User $team ): array => Teams::member_ids( $team ) )->all() );
+		}
 
 		$pending->team_permissions  = null;
 		$pending->new_user_team_ids = null;
 		$pending->flush();
 
 		return $response;
+	}
+
+	/**
+	 * A mailbox's Permissions page by team, for those core lets see it.
+	 *
+	 * @param Request $request Request.
+	 * @return Response|null The page; null to leave it to core, which refuses those it doesn't let see it.
+	 */
+	private static function mailbox_permissions( Request $request ): ?Response {
+		$mailbox = Mailbox::find( (int) $request->route( 'id' ) );
+		$user    = $request->user();
+		if ( ! $mailbox || ! $user instanceof User || ! $user->can( 'updatePermissions', $mailbox ) ) {
+			return null;
+		}
+
+		try {
+			return response()->view( WPOrgTeamsServiceProvider::ALIAS . '::mailbox_permissions', MailboxPage::data( $mailbox, $user ) );
+		} catch ( \Throwable $e ) {
+			\Log::error( '[WPOrgTeams] Could not show the permissions of mailbox ' . $mailbox->id . ' by team: ' . $e->getMessage() );
+
+			return null;
+		}
 	}
 
 	/**
