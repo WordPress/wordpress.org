@@ -123,7 +123,7 @@ class Uploads {
 		add_action( 'fu_upload_result',                 [ __CLASS__, 'delete_post_if_invalid_photo' ], 10, 2 );
 		// Trigger action denoting successful upload.
 		add_action( 'fu_upload_result',                 [ __CLASS__, 'trigger_photo_upload_complete' ], 10, 2 );
-		// Override redirect if photo doesn't validate.
+		// Override redirect if photo fails validation.
 		add_filter( 'fu_upload_result_query_args',      [ __CLASS__, 'override_redirect_if_photo_validation_fails'], 10, 2 );
 
 		/* After upload, after photo validates. */
@@ -1037,7 +1037,7 @@ class Uploads {
 		if ( is_page( self::SUBMIT_PAGE_SLUG ) && ! self::user_can_upload() ) {
 			$content .= '<div class="photo-upload-disabled">' . __( 'Photo uploading is currently disabled.', 'wporg-photos' ) . '</div>';
 
-			// Prevent outupt of upload form.
+			// Prevent output of upload form.
 			remove_filter( 'the_content', [ __CLASS__, 'insert_upload_form' ] );
 		}
 
