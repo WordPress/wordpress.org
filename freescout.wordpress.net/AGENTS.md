@@ -53,7 +53,7 @@ A module that breaks after a core update can take down the **entire helpdesk**, 
 5. **Never hard-depend on a paid module.** Most contributors don't have paid modules locally. Check that a paid module is active (`\Module::isActive( 'alias' )`) before using it and degrade gracefully otherwise. Declare `requiredModules` only when the module is meaningless without the paid module.
 6. **Migrations must be additive and idempotent.** Core runs `migrate --force` on every update; guard with `Schema::hasTable()` / `Schema::hasColumn()`, and never alter core tables. Register them with `$this->loadMigrationsFrom()`, so the `migrate` that deploys run (through `freescout:after-app-update`) picks them up.
 7. **Switch a module off before its code is removed, and remove the code in a later deploy.** FreeScout caches its module list. If a module's code disappears while it's still on, every request fails, including every `artisan` command, until someone deletes the cache on the server.
-8. **Recover from a broken update by reverting it.** A module that breaks FreeScout's boot also breaks `artisan`, so it can't be switched off. Revert the commit, redeploy, and run `php artisan freescout:after-app-update`.
+8. **Recover from a broken update by reverting it.** A module that breaks FreeScout’s boot also breaks `artisan`, so it can’t be switched off. Revert the commit; production’s next sync, within 5 minutes, deploys the revert and runs `php artisan freescout:after-app-update`.
 
 ### Testing against core
 
