@@ -23,6 +23,7 @@ use Modules\WPOrgSite\Http\Middleware\LockModules;
 use Modules\WPOrgSite\Http\Middleware\RedirectHelpScoutLinks;
 use Modules\WPOrgSite\Services\AltConversation;
 use Modules\WPOrgSite\Services\Assets;
+use Modules\WPOrgSite\Services\AutomatedNotes;
 use Modules\WPOrgSite\Services\DiskSpace;
 use Modules\WPOrgSite\Services\EnvSettings;
 use Modules\WPOrgSite\Services\HelpScoutLinks;
@@ -158,6 +159,25 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 					return \Eventy::filter( 'user.can_view_mailbox_menu', false, $user ) || $user->hasManageMailboxAccess() ? null : false;
 				} catch ( \Throwable $e ) {
 					\Log::error( '[WPOrgSite] Could not tell whether user ' . $user->id . ' manages a mailbox: ' . $e->getMessage() );
+
+					return null;
+				}
+			}
+		);
+
+		// Core lets agents delete only their own notes: the thread's menu and its delete_thread action both ask the policy.
+		\Gate::before(
+			static function ( mixed $user, mixed $ability, mixed $arguments = array() ): ?bool {
+				$thread = is_array( $arguments ) ? ( $arguments[0] ?? null ) : null;
+				if ( 'delete' !== $ability || ! $user instanceof User || ! $thread instanceof Thread ) {
+					return null;
+				}
+
+				try {
+					// Anything else, like the agent's own notes, is core's to decide.
+					return AutomatedNotes::can_delete( $user, $thread ) ? true : null;
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not tell whether user ' . $user->id . ' may delete thread ' . $thread->id . ': ' . $e->getMessage() );
 
 					return null;
 				}
