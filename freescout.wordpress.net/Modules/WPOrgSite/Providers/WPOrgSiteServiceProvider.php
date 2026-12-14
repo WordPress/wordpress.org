@@ -134,6 +134,7 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/editor.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/settings.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/users.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/teams.js';
 
 				return $javascripts;
 			}
