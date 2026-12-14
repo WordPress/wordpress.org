@@ -457,16 +457,25 @@ class Plugin_I18n {
 		if ( $original === $content ) {
 			$content = $marker;
 		} else {
-			$original = preg_quote( trim( $original ), '/' );
+			$original = trim( $original );
 
+			// Every pattern below needs the original verbatim, so one that is absent cannot match.
+			// Checking first keeps long originals out of PCRE, which refuses patterns past its size limit.
+			if ( ! str_contains( $content, $original ) ) {
+				return $content;
+			}
+
+			$original = preg_quote( $original, '/' );
+
+			// preg_replace() returns null when a pattern fails; keep the content rather than lose it.
 			if ( ! str_contains( $content, '<' ) ) {
-				$content = preg_replace( "/\b{$original}\b/", $marker, $content );
+				$content = preg_replace( "/\b{$original}\b/", $marker, $content ) ?? $content;
 			} else {
-				$content = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$original}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content );
+				$content = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$original}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content ) ?? $content;
 
 				// Nested lists: match <li>STRING<ul> or <li>STRING<ol>.
 				if ( ! str_contains( $content, $marker ) ) {
-					$content = preg_replace( "/(<li\b[^>]*>)\s*{$original}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $content );
+					$content = preg_replace( "/(<li\b[^>]*>)\s*{$original}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $content ) ?? $content;
 				}
 			}
 		}
