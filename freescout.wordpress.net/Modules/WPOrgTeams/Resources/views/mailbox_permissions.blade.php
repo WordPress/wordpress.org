@@ -30,14 +30,21 @@
 							<tr class="table-header-nb">
 								<th>{{ __('Team') }}</th>
 								@foreach ( \App\Mailbox::$access_permissions as $perm )
-									<th class="text-center">{{ \App\Mailbox::getAccessPermissionName( $perm ) }}</th>
+									<th class="text-center" style="width: 1%; white-space: nowrap;">{{ \App\Mailbox::getAccessPermissionName( $perm ) }}</th>
 								@endforeach
 							</tr>
 							@foreach ( $teams as $team )
 								<tr>
 									<td>
 										<strong><i class="glyphicon glyphicon-{{ $team['icon'] }}" aria-hidden="true"></i> {{ $team['name'] }}</strong>
-										<div class="text-help">{{ count( $team['members'] ) ? implode( ', ', $team['members'] ) : __('No members') }}</div>
+										@if ( count( $team['members'] ) )
+											<details class="text-help">
+												<summary style="display: list-item; cursor: pointer;">{{ trans_choice( ':count member|:count members', count( $team['members'] ), array( 'count' => count( $team['members'] ) ) ) }}</summary>
+												{{ implode( ', ', $team['members'] ) }}
+											</details>
+										@else
+											<div class="text-help">{{ __('No members') }}</div>
+										@endif
 									</td>
 									@foreach ( \App\Mailbox::$access_permissions as $perm )
 										<td class="text-center">
