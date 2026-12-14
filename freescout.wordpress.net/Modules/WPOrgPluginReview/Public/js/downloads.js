@@ -641,16 +641,6 @@
 	}
 
 	/**
-	 * Whether a window was closed.
-	 *
-	 * @param {Window|null} tab Window.
-	 * @return {boolean} Whether it was.
-	 */
-	function isClosed( tab ) {
-		return ! tab || true === tab.closed;
-	}
-
-	/**
 	 * The URLs of the pages an Open button opened, once each has kept its own, or an empty one, or was closed, or once
 	 * WAIT_FOR passed: the ones still kept then, of the pages still open, as the header's.
 	 *
@@ -700,7 +690,7 @@
 				const waiting = opened.filter(
 					( page ) =>
 						! kept.has( Number( page.order ) ) &&
-						! isClosed( page.tab )
+						! page.tab.closed
 				);
 
 				if ( ! waiting.length ) {
@@ -749,7 +739,6 @@
 	$( document ).on( 'wporgpluginreview:opening', ( event, opening ) => {
 		const clipboard = window.navigator.clipboard;
 		if (
-			! opening ||
 			! clipboard ||
 			! clipboard.write ||
 			! window.ClipboardItem
@@ -760,7 +749,7 @@
 		// With no URLs, the copy fails, and the clipboard stays as it was.
 		const text = Promise.resolve( opening.opened )
 			.then( ( opened ) =>
-				batchUrls( Number( opening.batch ), opened || [] )
+				batchUrls( Number( opening.batch ), opened )
 			)
 			.then( ( urls ) =>
 				urls.length
