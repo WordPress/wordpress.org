@@ -689,8 +689,7 @@
 				);
 				const waiting = opened.filter(
 					( page ) =>
-						! kept.has( Number( page.order ) ) &&
-						! page.tab.closed
+						! kept.has( Number( page.order ) ) && ! page.tab.closed
 				);
 
 				if ( ! waiting.length ) {
@@ -738,19 +737,13 @@
 	 */
 	$( document ).on( 'wporgpluginreview:opening', ( event, opening ) => {
 		const clipboard = window.navigator.clipboard;
-		if (
-			! clipboard ||
-			! clipboard.write ||
-			! window.ClipboardItem
-		) {
+		if ( ! clipboard || ! clipboard.write || ! window.ClipboardItem ) {
 			return;
 		}
 
 		// With no URLs, the copy fails, and the clipboard stays as it was.
 		const text = Promise.resolve( opening.opened )
-			.then( ( opened ) =>
-				batchUrls( Number( opening.batch ), opened )
-			)
+			.then( ( opened ) => batchUrls( Number( opening.batch ), opened ) )
 			.then( ( urls ) =>
 				urls.length
 					? new Blob( [ quoted( urls ) ], { type: 'text/plain' } )
