@@ -19,9 +19,9 @@ The Teams module's form has no hook to add fields with. The module serves `teams
 
 A hidden field tells the save that the permissions were on the form, so a form without them never clears a team's permissions.
 
-## Switching over
+## Notifications about team conversations
 
-Only the members of a team that changes are updated. Before switching the module on, set up the teams' members and mailboxes so that each user's teams grant what they have now. Then switch it on, and save each team once with its permissions: that writes its members' access. Users who were never in a team keep what they have, until they join one.
+The Teams module treats team conversations as each member’s own, for notifications too. **A conversation is assigned to one of my teams**, on the Notifications page and in Manage » Settings » Alerts, turns that off by medium. Agents still hear about team conversations they replied to, which they follow.
 
 ## Without the Teams module
 
