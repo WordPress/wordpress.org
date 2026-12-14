@@ -50,10 +50,16 @@ add_filter( 'comment_feed_where', __NAMESPACE__ . '\exclude_from_feeds' );
  *
  * @param \WP_REST_Response|\WP_Error $response The response.
  * @param \WP_Comment                 $comment  The comment.
+ * @param \WP_REST_Request            $request  The request.
  * @return \WP_REST_Response|\WP_Error The response, or an error for feedback the user may not read.
  */
-function restrict_rest_response( \WP_REST_Response|\WP_Error $response, \WP_Comment $comment ): \WP_REST_Response|\WP_Error {
+function restrict_rest_response( \WP_REST_Response|\WP_Error $response, \WP_Comment $comment, \WP_REST_Request $request ): \WP_REST_Response|\WP_Error {
 	if ( 'helphub_article' !== get_post_type( (int) $comment->comment_post_ID ) || current_user_can( 'edit_posts' ) ) {
+		return $response;
+	}
+
+	// Creating a comment fails on an error here, and only echoes what its author just wrote.
+	if ( $request->is_method( 'POST' ) ) {
 		return $response;
 	}
 
@@ -63,7 +69,7 @@ function restrict_rest_response( \WP_REST_Response|\WP_Error $response, \WP_Comm
 		array( 'status' => rest_authorization_required_code() )
 	);
 }
-add_filter( 'rest_prepare_comment', __NAMESPACE__ . '\restrict_rest_response', 10, 2 );
+add_filter( 'rest_prepare_comment', __NAMESPACE__ . '\restrict_rest_response', 10, 3 );
 
 /**
  * Keeps comments out of the WordPress.com API, whose single comment endpoint can't be filtered by post type.
