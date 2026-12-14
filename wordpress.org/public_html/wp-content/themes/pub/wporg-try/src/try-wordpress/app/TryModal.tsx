@@ -83,7 +83,17 @@ export function TryModal( {
 			window.removeEventListener( 'keydown', onKey );
 			// Before handing focus back: nothing inert can take it.
 			outside.forEach( ( el ) => ( el.inert = false ) );
-			opener?.focus();
+			// The control that opened it may be gone: the phone's menu closes as it
+			// opens a dialog, and the dock changes at the phone's width. The first
+			// control on the page is the dock's.
+			const back = opener?.isConnected
+				? opener
+				: outside
+						.map( ( el ) =>
+							el.querySelector< HTMLElement >( 'button' )
+						)
+						.find( Boolean );
+			back?.focus();
 		};
 	}, [ open, onClose ] );
 

@@ -117,7 +117,9 @@ if [ -z "${BUNDLED:-}" ]; then
 	)
 fi
 
+# Before the next step, which marks the demo's files with a version: this is one of them.
+echo "$SOURCE@$SHA" > "$OUT/SOURCE"
+
 python3 "$ROOT/bin/localize-demo-media.py"
 
-echo "$SOURCE@$SHA" > "$OUT/SOURCE"
 echo "Packaged $SOURCE@$SHA into assets/demo/$BLUEPRINT/"

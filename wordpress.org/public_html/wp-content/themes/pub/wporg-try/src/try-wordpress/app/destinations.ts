@@ -62,7 +62,8 @@ export function getActivePath( currentUrl: string ): string | undefined {
 		.map( ( d ) => d.path )
 		.filter( ( p ) =>
 			p === '/'
-				? ! pathname.startsWith( '/wp-admin' )
+				? // Not "/wp-admin-guide/", a page a site could have.
+					! /^\/wp-admin(\/|$)/.test( pathname )
 				: pathname.startsWith( p )
 		)
 		.sort( ( a, b ) => b.length - a.length )[ 0 ];

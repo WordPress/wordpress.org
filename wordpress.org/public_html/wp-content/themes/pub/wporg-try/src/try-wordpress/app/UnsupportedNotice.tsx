@@ -38,14 +38,19 @@ export function UnsupportedNotice( {
 } ) {
 	const notice = notices[ support ];
 	const [ copied, setCopied ] = useState( false );
+	/** The browser wouldn't copy the link, so the page shows it to copy by hand. */
+	const [ manual, setManual ] = useState( false );
 
 	const copy = () => {
-		navigator.clipboard?.writeText( window.location.href ).then(
+		const written =
+			navigator.clipboard?.writeText( window.location.href ) ??
+			Promise.reject();
+		written.then(
 			() => {
 				setCopied( true );
 				setTimeout( () => setCopied( false ), 2000 );
 			},
-			() => {}
+			() => setManual( true )
 		);
 	};
 	// The share sheet offers "Open in Safari" where the app itself won't.
@@ -79,7 +84,7 @@ export function UnsupportedNotice( {
 									{ __( 'Open in Safari', 'wporg' ) }
 								</a>
 							) }
-							{ support === 'x-app' && (
+							{ support === 'x-app' && 'share' in navigator && (
 								<button
 									type="button"
 									className="try-btn"
@@ -99,6 +104,21 @@ export function UnsupportedNotice( {
 										: __( 'Copy link', 'wporg' ) }
 								</span>
 							</button>
+						</div>
+						<div role="status">
+							{ manual && (
+								<>
+									<p className="try-body">
+										{ __(
+											"The link couldn't be copied. Select it here instead:",
+											'wporg'
+										) }
+									</p>
+									<p className="try-notice__url">
+										{ window.location.href }
+									</p>
+								</>
+							) }
 						</div>
 					</div>
 				</main>

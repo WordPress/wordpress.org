@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { __, sprintf } from '@wordpress/i18n';
 import type { PlaygroundClient } from '@wp-playground/client';
 import {
@@ -20,6 +20,9 @@ import { SitesModal } from './SitesModal';
 import { ResetModal } from './ResetModal';
 import { UnsupportedNotice } from './UnsupportedNotice';
 import { WelcomeModal } from './WelcomeModal';
+
+/** How long the welcome waits to learn the version it names. */
+const VERSION_READ_MS = 5000;
 
 /**
  * The running WordPress's version ("7.1.2"), read from wp-includes/version.php.
@@ -60,6 +63,8 @@ export function TryWordPress() {
 	const [ confirmingReset, setConfirmingReset ] = useState( false );
 	const [ choosingSite, setChoosingSite ] = useState( false );
 	const [ wpVersion, setWpVersion ] = useState< string | null >( null );
+	/** Counts the sites started, so one that was replaced can't report in late. */
+	const session = useRef( 0 );
 
 	// Fetch and decode the site switcher's pictures up front, so they're there the moment it opens.
 	useEffect( () => {
@@ -75,6 +80,7 @@ export function TryWordPress() {
 
 	/** Boots a fresh site from `blueprintId`, or from the current blueprint when omitted. */
 	const boot = useCallback( ( blueprintId?: string ) => {
+		session.current += 1;
 		setClient( null );
 		setPath( '' );
 		setError( null );
@@ -99,9 +105,21 @@ export function TryWordPress() {
 	const onReady = useCallback( ( c: PlaygroundClient ) => {
 		// Read the version the welcome shows (a quick file read) before marking the site
 		// ready, so the dock can't open another dialog before the welcome appears.
-		getWordPressVersion( c )
-			.then( setWpVersion, () => setWpVersion( null ) )
-			.finally( () => {
+		// The welcome does without the version if reading it fails or takes too long.
+		const started = session.current;
+		Promise.race( [
+			getWordPressVersion( c ),
+			new Promise< null >( ( resolve ) =>
+				setTimeout( () => resolve( null ), VERSION_READ_MS )
+			),
+		] )
+			.catch( () => null )
+			.then( ( version ) => {
+				// "Try again" started another site while this one was still answering.
+				if ( session.current !== started ) {
+					return;
+				}
+				setWpVersion( version );
 				// The client is a callable Comlink proxy; wrap it so React doesn't treat it as an updater.
 				setClient( () => c );
 				// A boot that was given up on and then finished after all.
@@ -196,7 +214,10 @@ export function TryWordPress() {
 			<h1 className="screen-reader-text">
 				{ __( 'Try WordPress', 'wporg' ) }
 			</h1>
-			<FloatingDock { ...controls } />
+			{ /* One element whichever dock is showing, for a dialog to put out of reach (see TryModal.tsx). */ }
+			<div className="try-controls">
+				<FloatingDock { ...controls } />
+			</div>
 			<p id={ MOVE_HINT_ID } hidden>
 				{ __(
 					'Hold Shift and press an arrow key to move these controls.',
@@ -213,6 +234,7 @@ export function TryWordPress() {
 				<PlaygroundFrame
 					key={ `${ run.blueprintId }:${ run.session }` }
 					blueprintId={ run.blueprintId }
+					covered={ ! client }
 					onProgress={ setStatus }
 					onReady={ onReady }
 					onNavigate={ setPath }

@@ -281,7 +281,7 @@ $menu = wp_insert_post([
 // menu there too, by customizing those template parts. A part whose markup no longer
 // matches is left as the theme has it.
 $patterns = WP_Block_Patterns_Registry::get_instance();
-foreach (['header-c', 'navigation-overlay', 'footer-a', 'footer-b', 'footer-c', 'footer-d', 'footer-e'] as $slug) {
+foreach (['header-minimal', 'navigation-overlay', 'footer', 'footer-tagline', 'footer-contact', 'footer-links', 'footer-newsletter'] as $slug) {
   $part = get_block_template('metis//' . $slug, 'wp_template_part');
   if (!$part || !$patterns->is_registered('metis/' . $slug)) continue;
   $theirs = $patterns->get_registered('metis/' . $slug)['content'];
@@ -314,13 +314,13 @@ foreach (['header-c', 'navigation-overlay', 'footer-a', 'footer-b', 'footer-c', 
 // The theme's other templates all use one header and footer. Give them the starter's,
 // so the site's pages, posts and archives match its front page.
 $design = $patterns->get_registered('metis/' . $starter)['content'];
-$header = preg_match('/"slug":"(header-[a-z])"/', $design, $found) ? $found[1] : 'header-a';
-$footer = preg_match('/"slug":"(footer-[a-z])"/', $design, $found) ? $found[1] : 'footer-c';
+$header = preg_match('/"slug":"(header(?:-[a-z]+)*)"/', $design, $found) ? $found[1] : 'header';
+$footer = preg_match('/"slug":"(footer(?:-[a-z]+)*)"/', $design, $found) ? $found[1] : 'footer';
 foreach (['page', 'page-no-title', 'single', 'single-no-image', 'single-with-sidebar', 'index', 'archive', 'search', '404'] as $slug) {
   $theirs = get_block_template('metis//' . $slug);
   if (!$theirs || !$patterns->is_registered('metis/' . $slug)) continue;
   $content = str_replace(
-    ['"slug":"header-a"', '"slug":"footer-c"'],
+    ['"slug":"header"', '"slug":"footer"'],
     ['"slug":"' . $header . '"', '"slug":"' . $footer . '"'],
     $patterns->get_registered('metis/' . $slug)['content']
   );
@@ -370,10 +370,13 @@ export const tryBlueprints: TryBlueprint[] = [
 		),
 		color: 'theme-11',
 		pages: [
-			{ title: 'Work', patterns: [ 'work-a' ] },
-			{ title: 'About', patterns: [ 'infos-a', 'team-a', 'clients-a' ] },
+			{ title: 'Work', patterns: [ 'work-grid' ] },
+			{
+				title: 'About',
+				patterns: [ 'about-story', 'team-3-col', 'clients-logos' ],
+			},
 			{ title: 'Journal', posts: true },
-			{ title: 'Contact', patterns: [ 'contact-a' ] },
+			{ title: 'Contact', patterns: [ 'contact-details' ] },
 		],
 	} ),
 	metisSite( 'news', {
@@ -403,10 +406,10 @@ export const tryBlueprints: TryBlueprint[] = [
 		),
 		color: 'theme-10',
 		pages: [
-			{ title: 'Work', patterns: [ 'work-a' ] },
-			{ title: 'About', patterns: [ 'about-b', 'career-a' ] },
+			{ title: 'Work', patterns: [ 'work-grid' ] },
+			{ title: 'About', patterns: [ 'about-ledger', 'career-timeline' ] },
 			{ title: 'Notes', posts: true },
-			{ title: 'Contact', patterns: [ 'contact-b' ] },
+			{ title: 'Contact', patterns: [ 'contact-links' ] },
 		],
 	} ),
 	metisSite( 'writer', {

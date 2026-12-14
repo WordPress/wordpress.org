@@ -26,6 +26,8 @@ type Props = {
 	onReady: ( client: PlaygroundClient ) => void;
 	onNavigate: ( url: string ) => void;
 	onError: ( error: unknown ) => void;
+	/** Whether the loader is over the site. */
+	covered: boolean;
 };
 
 /**
@@ -38,8 +40,13 @@ export function PlaygroundFrame( {
 	onReady,
 	onNavigate,
 	onError,
+	covered,
 }: Props ) {
 	const containerRef = useRef< HTMLDivElement >( null );
+	// The loader hides the site while it starts; Tab mustn't reach into it either.
+	useEffect( () => {
+		containerRef.current!.inert = covered;
+	}, [ covered ] );
 	// Keep callbacks current without re-booting Playground when they change.
 	const callbacks = useRef( { onProgress, onReady, onNavigate, onError } );
 	useEffect( () => {

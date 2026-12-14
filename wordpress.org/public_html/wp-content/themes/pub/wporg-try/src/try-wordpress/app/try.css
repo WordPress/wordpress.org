@@ -515,6 +515,11 @@
 	position: relative;
 }
 
+/* Holds whichever dock is showing, and no box of its own. */
+.try-controls {
+	display: contents;
+}
+
 /* Catches taps outside the open menu. */
 .try-menu-backdrop {
 	position: fixed;
@@ -540,16 +545,32 @@
 		0 1px 2px rgb(0 0 0 / 0.24),
 		0 10px 28px rgb(0 0 0 / 0.32);
 	animation: try-menu-in 0.16s ease-out;
+
+	/* Taller than its room on a phone held sideways: scroll inside it. */
+	overflow-y: auto;
+
+	/* What isn't its room: the button (48px), the gap to it and both edges. */
+	--try-menu-rest: calc(56px + 2 * var(--try-edge));
+	overscroll-behavior: contain;
+}
+
+/* Its items keep their height, so a short menu scrolls. */
+.try-menu > * {
+	flex-shrink: 0;
 }
 
 /* The menu opens toward the middle of the screen from the button's spot. */
 [data-dock-y="bottom"] > .try-menu {
 	bottom: calc(100% + 8px);
+	max-height: calc(100vh - var(--try-menu-rest));
+	max-height: calc(100dvh - var(--try-menu-rest));
 	transform-origin: bottom;
 }
 
 [data-dock-y="top"] > .try-menu {
 	top: calc(100% + 8px);
+	max-height: calc(100vh - var(--try-menu-rest) - var(--try-admin-bar));
+	max-height: calc(100dvh - var(--try-menu-rest) - var(--try-admin-bar));
 	transform-origin: top;
 }
 
@@ -727,6 +748,15 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 8px;
+}
+
+/* The page's address, to copy by hand: one tap selects all of it. */
+.try-notice__url {
+	margin: 0;
+	font-size: 14px;
+	overflow-wrap: anywhere;
+	-webkit-user-select: all;
+	user-select: all;
 }
 
 /* ---- Dialogs (see TryModal.tsx) ----
@@ -1196,8 +1226,16 @@
 		flex: none;
 	}
 
+	/*
+	 * Out of the layout, but still there for a screen reader: it announces text
+	 * added to an element it already knows, not an element that appears with it.
+	 */
 	.try-sites__note:empty {
-		display: none;
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
 	}
 
 	/* Phones get PhoneDock instead (see FloatingDock.tsx). */

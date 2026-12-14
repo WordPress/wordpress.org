@@ -102,7 +102,9 @@ def main():
                 if names.get(name, digest(source)) != digest(source):
                     name = f"{export.parent.name}-{name}"
                     if names.get(name, digest(source)) != digest(source):
-                        raise SystemExit(f"Two different files would both be {name}")
+                        # A site that changed a file it was already given this name for.
+                        stem, dot, extension = name.rpartition(".")
+                        name = f"{stem}-{digest(source)[:8]}{dot}{extension}"
                 names[name] = digest(source)
                 shutil.copyfile(source, MEDIA / name)
                 # Resized copies in the content share the file's name up to its extension.

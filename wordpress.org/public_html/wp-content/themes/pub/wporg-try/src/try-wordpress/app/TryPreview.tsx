@@ -60,7 +60,13 @@ const notices = {
  */
 function openedByDemo(): boolean {
 	try {
-		return window.opener?.top?.location.origin === window.location.origin;
+		const { opener } = window;
+		return (
+			!! opener &&
+			// A frame, not a page: a page of this website isn't the demo's site.
+			opener !== opener.top &&
+			opener.top.location.origin === window.location.origin
+		);
 	} catch {
 		return false;
 	}
