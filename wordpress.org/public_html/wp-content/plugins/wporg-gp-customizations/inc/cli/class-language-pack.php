@@ -700,11 +700,21 @@ class Language_Pack extends WP_CLI_Command {
 			}
 
 			// Translations from Translation Publishers count as translated, so they're picked up front.
-			$entries = null;
+			$entries   = null;
+			$pack_date = null;
 			if ( $publisher_ids ) {
 				$entries = Translation_Publishers::pick_for_language_pack(
 					GP::$translation->for_export( $data->gp_project, $set, [ 'status' => 'current_or_waiting' ] ),
 					$publisher_ids
+				);
+
+				// Any change to a publisher's translation counts, so a rejected one leaves the pack in a newer build that sites download.
+				$pack_date = max(
+					$set->last_modified(),
+					GP::$translation->value(
+						'SELECT MAX(date_modified) FROM ' . GP::$translation->table . ' WHERE translation_set_id = %d AND user_id IN (' . implode( ',', $publisher_ids ) . ')',
+						$set->id
+					)
 				);
 			}
 
@@ -728,7 +738,7 @@ class Language_Pack extends WP_CLI_Command {
 			// Check if new translations are available since last build.
 			if ( ! $this->force && isset( $existing_packs[ $wp_locale ] ) ) {
 				$pack_time = strtotime( $existing_packs[ $wp_locale ]->updated );
-				$glotpress_time = strtotime( null === $entries ? $set->last_modified() : max( wp_list_pluck( $entries, 'date_modified' ) ) );
+				$glotpress_time = strtotime( null === $entries ? $set->last_modified() : $pack_date );
 
 				if ( $pack_time >= $glotpress_time ) {
 					WP_CLI::log( "Skip {$wp_locale}, no new translations." );
@@ -776,7 +786,7 @@ class Language_Pack extends WP_CLI_Command {
 			}
 
 			// Create PO file.
-			$last_modified = $this->build_po_file( $data->gp_project, $gp_locale, $set, $po_entries, $po_file, $publisher_ids ? max( wp_list_pluck( $entries, 'date_modified' ) ) : null );
+			$last_modified = $this->build_po_file( $data->gp_project, $gp_locale, $set, $po_entries, $po_file, $pack_date );
 
 			if ( is_wp_error( $last_modified ) ) {
 				WP_CLI::warning( sprintf( "PO generation for {$wp_locale} failed: %s", $last_modified->get_error_message() ) );
