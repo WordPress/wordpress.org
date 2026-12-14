@@ -66,6 +66,7 @@ Because this Git repository is a read-only mirror of the `meta.svn.wordpress.org
 
 ### 2. Meta Trac Ticket
 *   **Link the ticket you're fixing:** If a PR addresses an existing [WordPress.org Meta Trac](https://meta.trac.wordpress.org/) ticket, always reference it in the PR description — link its URL (e.g., `https://meta.trac.wordpress.org/ticket/XXXXX`) or write `Meta Trac #XXXXX`.
+*   **Link GitHub PRs and issues by full URL:** In a PR title or description, write `https://github.com/WordPress/wordpress.org/pull/XXXX` instead of `#XXXX`. The PR-to-Trac syncer reads a bare `#XXXX` (four or five digits) as a Meta Trac ticket and links the PR to that unrelated ticket.
 *   **Commit Rights:** Code changes are not merged on GitHub directly. Instead, a Meta committer will review the PR, commit the patch to the Meta repository, and close the Trac ticket. SVN commits are automatically mirrored to GitHub, closing the PR in the process.
 
 ### 3. Contributor "Props" System
