@@ -586,6 +586,16 @@
 
 	document.addEventListener( 'copy', onCopy );
 
+	// Takes Summernote's Cmd/Ctrl+Enter, which adds a rule before core sends, off the keymap every editor shares.
+	$( () => {
+		const keyMap =
+			$.summernote && $.summernote.options && $.summernote.options.keyMap;
+		if ( keyMap ) {
+			delete ( keyMap.mac || {} )[ 'CMD+ENTER' ];
+			delete ( keyMap.pc || {} )[ 'CTRL+ENTER' ];
+		}
+	} );
+
 	// Core's toolbar for the reply and note editors, which editing a thread, and the Saved Replies module, use too.
 	const toolbar = window.fs_conv_editor_toolbar;
 	const group = Array.isArray( toolbar )
@@ -608,16 +618,6 @@
 	$( () => {
 		if ( $.summernote && $.summernote.plugins ) {
 			$.summernote.plugins[ BUTTON ] = CodeButton;
-		}
-
-		// Cmd/Ctrl+Enter sends, through core; Summernote's own shortcut would first add a horizontal rule to what's
-		// sent. Every editor shares the default keymap, so this takes only that key off, unlike core's attempt, which
-		// replaced the whole keymap (FreeScout issues #4909 and #5572).
-		const keyMap =
-			$.summernote && $.summernote.options && $.summernote.options.keyMap;
-		if ( keyMap ) {
-			delete ( keyMap.mac || {} )[ 'CMD+ENTER' ];
-			delete ( keyMap.pc || {} )[ 'CTRL+ENTER' ];
 		}
 	} );
 } )( jQuery );

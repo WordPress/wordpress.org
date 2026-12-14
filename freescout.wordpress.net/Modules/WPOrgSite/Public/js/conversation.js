@@ -720,7 +720,14 @@
 			node.querySelectorAll( '.thread[id^="thread-"]' ),
 			( thread ) => thread.id
 		);
-		trigger.click();
+		// Core's handler is bound to the link itself: a real click would bubble up and close any open menu.
+		$( trigger ).triggerHandler( 'click' );
+
+		// Core puts the threads before everything, but the pinned note's copy goes first.
+		const pinned = document.getElementById( 'wporgsite-pinned-note' );
+		if ( pinned ) {
+			pinned.parentNode.prepend( pinned );
+		}
 
 		if ( 'function' === typeof window.flashElement ) {
 			ids.forEach( ( id ) => {

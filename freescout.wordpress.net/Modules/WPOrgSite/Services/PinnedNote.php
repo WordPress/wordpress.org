@@ -62,7 +62,7 @@ final class PinnedNote {
 			->where( 'type', Thread::TYPE_NOTE )
 			->where( 'state', Thread::STATE_PUBLISHED )
 			->where(
-				static function ( $query ): void {
+				static function ( \Illuminate\Database\Eloquent\Builder $query ): void {
 					// NOT IN leaves out rows without a user too.
 					$query->whereNull( 'created_by_user_id' )->orWhereNotIn( 'created_by_user_id', self::AUTOMATED_USERS );
 				}

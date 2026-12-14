@@ -346,13 +346,12 @@
 	);
 
 	// Scrolled to the end, the conversation stays there as the bottom grows; scrolled from its top, the navigation hides.
-	// Only if the conversation would still scroll without it: otherwise, the room it leaves makes the conversation fit,
-	// back at its top, which brings it back, and so on.
 	let atEnd = true;
 	const onScroll = () => {
 		const root = document.documentElement;
 		const overflow = scroller.scrollHeight - scroller.clientHeight;
 		atEnd = scroller.scrollTop >= overflow - 2;
+		// Not if the room the navigation leaves would make the conversation fit, which would bring it back, and so on.
 		root.classList.toggle(
 			'wporgsite-alt-scrolled',
 			scroller.scrollTop > 0 &&
@@ -379,8 +378,7 @@
 	} );
 	window.addEventListener( 'load', scrollToEnd );
 
-	// As the form at the bottom grows, and as new threads arrive there, or their images load: when there's more to
-	// scroll, not when the conversation's own height changes, as the navigation slides, which the threads fill.
+	// Keeps the end in view as the form, new threads or their images add to it, not as the navigation slides.
 	const dock = document.querySelector( '.wporgsite-alt-dock' );
 	const main = document.getElementById( 'conv-layout-main' );
 	if ( 'function' === typeof window.ResizeObserver ) {
