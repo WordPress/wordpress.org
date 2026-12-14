@@ -2,25 +2,15 @@
 <h3 id="wporgsite-disk-space">{{ __( 'Disk Space' ) }}</h3>
 <table class="table table-dark-header table-bordered table-responsive">
 	<tbody>
-		@if ( $space )
-			<tr>
-				<th>{{ __( 'Free' ) }}</th>
-				<td class="table-main-col">{{ \Helper::humanFileSize( $space['free'], 'GB' ) }} ({{ round( $space['free'] / $space['total'] * 100 ) }}%)</td>
-			</tr>
-			<tr>
-				<th>{{ __( 'Used' ) }}</th>
-				<td class="table-main-col">{{ \Helper::humanFileSize( $space['used'], 'GB' ) }} ({{ round( $space['used'] / $space['total'] * 100 ) }}%)</td>
-			</tr>
-			<tr>
-				<th>{{ __( 'Total' ) }}</th>
-				<td class="table-main-col">{{ \Helper::humanFileSize( $space['total'], 'GB' ) }}</td>
-			</tr>
-		@else
-			<tr>
-				<th>{{ __( 'Free' ) }}</th>
-				<td class="table-main-col">{{ __( 'Couldn’t be read' ) }}</td>
-			</tr>
-		@endif
+		<tr>
+			<th>{{ __( 'Attachments (:path)', array( 'path' => $path ) ) }}</th>
+			<td class="table-main-col">
+				@if ( $space )
+					{{ __( ':free free, :used used (:percent%), of :total', array( 'free' => \Helper::humanFileSize( $space['free'], 'GB' ), 'used' => \Helper::humanFileSize( $space['used'], 'GB' ), 'percent' => round( $space['used'] / $space['total'] * 100 ), 'total' => \Helper::humanFileSize( $space['total'], 'GB' ) ) ) }}
+				@else
+					{{ __( 'Couldn’t be read' ) }}
+				@endif
+			</td>
+		</tr>
 	</tbody>
 </table>
-<p class="text-help">{{ __( 'Of the disk that holds :path, where attachments are stored.', array( 'path' => $path ) ) }}</p>
