@@ -70,9 +70,20 @@ Behind a proxy, set core's `APP_TRUSTED_PROXIES`, so `WPOrgSSO` rate-limits its 
 
 1. In the [Google Admin console](https://admin.google.com/ac/users), add a user for the address, with a password you’ll need once, in step 4. If the user already exists, reset its password instead, and right before step 4 turn off its login challenge for 10 minutes (the user’s Security » Login challenge), so Google lets you sign in as it without a code from its owner. If the address is already an entry in Gmail’s recipient address map (Apps » Google Workspace » Gmail » Routing), that entry decides where its email goes: point it at the new user or delete it.
 2. In FreeScout, add the mailbox under Manage » Mailboxes » New Mailbox, with that address.
-3. Under the mailbox’s Connection Settings » Fetching Emails, set IMAP, server `imap.gmail.com`, port `993`, SSL, and folder `INBOX`. Enter the OAuth client’s ID as the username and its secret as the password, and save.
-4. Click Connect next to Google Workspace, and sign in to Google as the new user, not as yourself: FreeScout logs in as the mailbox’s address, so access allowed by any other account fails.
-5. Under Sending Emails, set SMTP, server `smtp.gmail.com`, port `465`, and SSL, and save. The username and password come from the connection. Send a test.
+3. Under the mailbox’s Connection Settings, fill in both pages as below, and save each:
+
+   |            | Fetching Emails         | Sending Emails                 |
+   | ---------- | ----------------------- | ------------------------------ |
+   | Method     | IMAP                    | SMTP                           |
+   | Server     | `imap.gmail.com`        | `smtp.gmail.com`               |
+   | Port       | `993`                   | `465`                          |
+   | Encryption | SSL                     | SSL                            |
+   | Folder     | `INBOX`                 | (none)                         |
+   | Username   | The OAuth client’s ID     | Leave empty; step 4 fills it in |
+   | Password   | The OAuth client’s secret | Leave empty; step 4 fills it in |
+
+4. On Fetching Emails, click Connect next to Google Workspace, and sign in to Google as the new user, not as yourself: FreeScout logs in as the mailbox’s address, so access allowed by any other account fails.
+5. On Sending Emails, send a test.
 
 Changing the user’s password later ends the connection, as Google revokes Gmail access with it: click Disconnect, then Connect again, as in step 4.
 
