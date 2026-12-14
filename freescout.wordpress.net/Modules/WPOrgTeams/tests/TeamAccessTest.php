@@ -257,7 +257,7 @@ final class TeamAccessTest extends TestCase {
 
 	/**
 	 * A mailbox's Permissions page lists its teams instead of every user, and saving it gives each member the settings
-	 * of all their teams. Settings of users it doesn't list, like a member's or a robot's hiding, stay.
+	 * of all their teams.
 	 *
 	 * @return void
 	 */
@@ -266,19 +266,9 @@ final class TeamAccessTest extends TestCase {
 		$reviewer  = $this->create_user( User::ROLE_USER );
 		$both      = $this->create_user( User::ROLE_USER );
 		$outsider  = $this->create_user( User::ROLE_USER );
-		$robot     = factory( User::class )->create( array( 'type' => User::TYPE_ROBOT ) );
 		$reviewers = $this->create_team( 'Reviewers', array( (int) $reviewer->id, (int) $both->id ), array( $mailbox ), array() );
 		$security  = $this->create_team( 'Security', array( (int) $both->id ), array( $mailbox ), array() );
 		app( Pending::class )->flush();
-		$robot->mailboxes()->sync(
-			array(
-				$mailbox->id => array(
-					'access' => json_encode( array( 'edit' ) ),
-					'hide'   => true,
-				),
-			)
-		);
-		$reviewer->mailboxes()->updateExistingPivot( $mailbox->id, array( 'hide' => true ) );
 
 		$admin = $this->create_user( User::ROLE_ADMIN );
 		$page  = $this->actingAs( $admin )->get( route( 'mailboxes.permissions', array( 'id' => $mailbox->id ) ) );
@@ -303,9 +293,6 @@ final class TeamAccessTest extends TestCase {
 		$this->assertSame( array( 'edit', 'sig' ), $this->access( $both, $mailbox ) );
 		$this->assertSame( array(), $this->mailbox_ids( $outsider ) );
 		$this->assertSame( 1, (int) \DB::table( 'mailbox_user' )->where( 'user_id', $admin->id )->where( 'mailbox_id', $mailbox->id )->value( 'hide' ) );
-		$this->assertSame( array( 'edit' ), $this->access( $robot, $mailbox ) );
-		$this->assertSame( 1, (int) \DB::table( 'mailbox_user' )->where( 'user_id', $robot->id )->where( 'mailbox_id', $mailbox->id )->value( 'hide' ) );
-		$this->assertSame( 1, (int) \DB::table( 'mailbox_user' )->where( 'user_id', $reviewer->id )->where( 'mailbox_id', $mailbox->id )->value( 'hide' ) );
 	}
 
 	/**

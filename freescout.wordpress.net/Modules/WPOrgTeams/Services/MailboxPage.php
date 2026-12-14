@@ -111,27 +111,4 @@ final class MailboxPage {
 
 		return $managers;
 	}
-
-	/**
-	 * Keeps the access settings and hiding of the users the page doesn't list, which core would clear: robots, users
-	 * in no team, and members, whose access settings come from their teams afterwards.
-	 *
-	 * @param Mailbox $mailbox  Mailbox.
-	 * @param array   $managers The page's `managers` field.
-	 * @return array The field, with those users' current settings.
-	 */
-	public static function keep_unlisted( Mailbox $mailbox, array $managers ): array {
-		$rows = \DB::table( 'mailbox_user' )->where( 'mailbox_id', $mailbox->id )->get()->keyBy( 'user_id' );
-		foreach ( User::query()->whereKey( $rows->keys()->all() )->where( 'role', '!=', User::ROLE_ADMIN )->get() as $user ) {
-			if ( ! Teams::is_team( $user ) ) {
-				$access                      = Teams::access_from_json( $rows[ $user->id ]->access );
-				$managers[ (int) $user->id ] = array(
-					'access' => array_combine( $access, $access ),
-					'hide'   => (int) $rows[ $user->id ]->hide,
-				);
-			}
-		}
-
-		return $managers;
-	}
 }

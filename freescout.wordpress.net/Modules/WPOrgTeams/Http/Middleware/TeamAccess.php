@@ -161,8 +161,7 @@ final class TeamAccess {
 		$user    = $request->user();
 		if ( $mailbox && $user instanceof User ) {
 			// Core saves the teams' settings on their own rows, and clears their members', which they get back below.
-			$managers = MailboxPage::keep_unlisted( $mailbox, (array) $request->input( 'managers', array() ) );
-			$request->merge( array( 'managers' => MailboxPage::keep_own_teams( $mailbox, $user, $managers ) ) );
+			$request->merge( array( 'managers' => MailboxPage::keep_own_teams( $mailbox, $user, (array) $request->input( 'managers', array() ) ) ) );
 		}
 
 		$response = $next( $request );
