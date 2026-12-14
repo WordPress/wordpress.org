@@ -20,6 +20,7 @@ use WordPressdotorg\FreeScout\Tests\TestCase;
 
 require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_14_000000_start_team_notifications.php';
 require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_15_000000_leave_team_notifications_off_for_new_users.php';
+require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_15_000001_limit_team_notifications_to_what_users_got.php';
 
 /**
  * Covers the team row's filter and the migrations that start it.
@@ -127,6 +128,30 @@ final class TeamNotificationsTest extends TestCase {
 			Option::get( 'subscription_defaults', false, true, false )
 		);
 		$this->assertTrue( Subscription::where( 'user_id', $user->id )->where( 'event', TeamNotifications::EVENT )->exists() );
+	}
+
+	/**
+	 * Existing users keep the team row only in mediums where all of the "my" rows are checked.
+	 *
+	 * @return void
+	 */
+	public function test_team_notifications_stay_within_what_users_got(): void {
+		$user = $this->create_user( User::ROLE_USER );
+		Subscription::saveFromArray(
+			array(
+				Subscription::MEDIUM_EMAIL   => array_merge( TeamNotifications::ASSIGNED_EVENTS, array( TeamNotifications::EVENT ) ),
+				Subscription::MEDIUM_BROWSER => array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, TeamNotifications::EVENT ),
+			),
+			$user->id
+		);
+
+		( new \LimitTeamNotificationsToWhatUsersGot() )->up();
+
+		$this->assertSame(
+			array( Subscription::MEDIUM_EMAIL ),
+			Subscription::where( 'user_id', $user->id )->where( 'event', TeamNotifications::EVENT )->pluck( 'medium' )->map( 'intval' )->all()
+		);
+		$this->assertSame( 4, Subscription::where( 'user_id', $user->id )->where( 'medium', Subscription::MEDIUM_EMAIL )->count() );
 	}
 
 	/**

@@ -47,7 +47,7 @@ final class TeamNotifications {
 	/**
 	 * Notifies the members of a conversation's team through their team row instead of their "my" rows.
 	 *
-	 * @param Collection $subscriptions The subscriptions to notify.
+	 * @param Collection   $subscriptions The subscriptions to notify.
 	 * @param Conversation $conversation  The conversation the notification is about.
 	 * @param int[]        $events        The events that happened.
 	 * @return Collection
