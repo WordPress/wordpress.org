@@ -2,27 +2,9 @@ import type { StepDefinition } from '@wp-playground/client';
 import manifest from './demo-media.json';
 import demoVersion from './demo-version.json';
 
-/**
- * The demo content's images, which live in assets/demo/media/.
- *
- * An export (assets/demo/…/content.xml) names each image by address, and WordPress
- * downloads it while importing. It can't download from this page's address, though:
- * the site runs at Playground's, and a browser only lets it fetch from hosts that
- * allow other sites to. So this page downloads the images instead and puts them
- * in the site's files, and the exports use a made-up address that the site answers
- * from those files. `bin/localize-demo-media.py` prepares the exports that way, and
- * writes the list of each one's images (demo-media.json) and the mark that goes on
- * the files' addresses (demo-version.json).
- */
-/** An export in assets/demo/, by its path there. */
-export type DemoExport = keyof typeof manifest;
+const EXPORT = 'ipsum/content.xml';
 
-/**
- * The address of a file in assets/demo/, given its path there ("metis/metis.zip").
- * It carries a mark that changes whenever any of the demo's files do, so that a new
- * version of this script is never handed an older copy of one that a browser kept.
- */
-export function demoUrl( origin: string, path: string ) {
+function demoUrl( origin: string, path: string ) {
 	return `${ origin }/demo/${ path }?ver=${ demoVersion.version }`;
 }
 
@@ -30,18 +12,10 @@ const MEDIA_ADDRESS = 'https://media.try-wordpress.invalid/';
 const MEDIA_FOLDER = '/tmp/try-media';
 const ANSWERER = '/wordpress/wp-content/mu-plugins/trywp-demo-media.php';
 
-/**
- * Imports one of the exports, by its path in assets/demo/ ("ipsum/content.xml"),
- * along with its images.
- */
-export function importDemoContentSteps(
-	origin: string,
-	path: DemoExport,
-	options: { authorsMode?: 'create'; importUsers?: boolean } = {}
-): StepDefinition[] {
+export function importDemoContentSteps( origin: string ): StepDefinition[] {
 	return [
 		{ step: 'mkdir', path: MEDIA_FOLDER },
-		...manifest[ path ].map( ( file ): StepDefinition => ( {
+		...manifest[ EXPORT ].map( ( file ): StepDefinition => ( {
 			step: 'writeFile',
 			path: `${ MEDIA_FOLDER }/${ file }`,
 			data: {
@@ -74,9 +48,8 @@ add_filter('pre_http_request', function ($response, $args, $url) {
 			step: 'importWxr',
 			file: {
 				resource: 'url',
-				url: demoUrl( origin, path ),
+				url: demoUrl( origin, EXPORT ),
 			},
-			...options,
 		},
 		{
 			step: 'runPHP',

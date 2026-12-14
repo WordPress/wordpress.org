@@ -1,9 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { __ } from '@wordpress/i18n';
-import type {
-	PlaygroundClient,
-	StartPlaygroundWebOptions,
-} from '@wp-playground/client';
+import type { StartPlaygroundWebOptions } from '@wp-playground/client';
 import {
 	PLAYGROUND_REMOTE_URL,
 	getRequestedVersions,
@@ -20,14 +17,10 @@ export type BootStatus = { progress: number; caption: string };
 const STALL_MS = 60_000;
 
 type Props = {
-	/** Which of `tryBlueprints` to boot. */
-	blueprintId: string;
-	onProgress: ( status: BootStatus ) => void;
-	onReady: ( client: PlaygroundClient ) => void;
-	onNavigate: ( url: string ) => void;
-	onError: ( error: unknown ) => void;
-	/** Whether the loader is over the site. */
 	covered: boolean;
+	onProgress: ( status: BootStatus ) => void;
+	onReady: () => void;
+	onError: ( error: unknown ) => void;
 };
 
 /**
@@ -35,12 +28,10 @@ type Props = {
  * iframe (and a fresh WordPress), so remounting with a new `key` resets the site.
  */
 export function PlaygroundFrame( {
-	blueprintId,
+	covered,
 	onProgress,
 	onReady,
-	onNavigate,
 	onError,
-	covered,
 }: Props ) {
 	const containerRef = useRef< HTMLDivElement >( null );
 	// The loader hides the site while it starts; Tab mustn't reach into it either.
@@ -48,9 +39,9 @@ export function PlaygroundFrame( {
 		containerRef.current!.inert = covered;
 	}, [ covered ] );
 	// Keep callbacks current without re-booting Playground when they change.
-	const callbacks = useRef( { onProgress, onReady, onNavigate, onError } );
+	const callbacks = useRef( { onProgress, onReady, onError } );
 	useEffect( () => {
-		callbacks.current = { onProgress, onReady, onNavigate, onError };
+		callbacks.current = { onProgress, onReady, onError };
 	} );
 
 	useEffect( () => {
@@ -102,7 +93,6 @@ export function PlaygroundFrame( {
 				iframe,
 				remoteUrl: PLAYGROUND_REMOTE_URL,
 				blueprint: getTryBlueprint(
-					blueprintId,
 					getTryConfig(),
 					getRequestedVersions( window.location.search )
 				),
@@ -114,10 +104,6 @@ export function PlaygroundFrame( {
 			if ( cancelled ) {
 				return;
 			}
-			await client.onNavigation(
-				( url ) => ! cancelled && callbacks.current.onNavigate( url )
-			);
-
 			// The site in the page's language. It stays in English when WordPress has no
 			// translation for this release, or the download fails.
 			const { locale } = getTryConfig();
@@ -148,13 +134,11 @@ export function PlaygroundFrame( {
 				}
 			}
 
-			const url = await client.getCurrentURL();
 			window.clearTimeout( stall );
 			if ( cancelled ) {
 				return;
 			}
-			callbacks.current.onNavigate( url );
-			callbacks.current.onReady( client );
+			callbacks.current.onReady();
 		} )().catch( ( error ) => {
 			window.clearTimeout( stall );
 			if ( ! cancelled ) {
@@ -167,7 +151,7 @@ export function PlaygroundFrame( {
 			window.clearTimeout( stall );
 			iframe.remove();
 		};
-	}, [ blueprintId ] );
+	}, [] );
 
 	return <div ref={ containerRef } className="try-frame" />;
 }

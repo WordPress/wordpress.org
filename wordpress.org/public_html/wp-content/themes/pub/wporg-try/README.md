@@ -26,26 +26,18 @@ It's a child of `wporg-parent-2021` with one block, `wporg/try-wordpress`
 
 `build/` is committed. To run the site locally, see "Try WordPress" in `environments/README.md`.
 
-## The demo's sites
+## Ipsum demo
 
-A visitor lands in one of the sites in `src/try-wordpress/app/blueprint.ts`: the Ipsum theme,
-which comes with WordPress, or one of six starter sites of the
-[Mētis](https://github.com/WordPress/metis) theme. Their files are in `assets/demo/`:
+The demo opens on the Ipsum homepage. The admin bar includes a Get WordPress
+link that opens the download page in a new tab. Versions older than WordPress
+7.2 use their own default theme and content.
 
-- `<theme>/content.xml`, a WordPress export, and the pictures the site switcher shows.
-  `metis/<site>/content.xml` is the export of one of Mētis's own demo sites.
-- `metis/metis.zip`, the theme, until it's in the Theme Directory.
-- `media/`, the images the exports use, one copy of each.
-- `<theme>/SOURCE`, the commit the files came from.
+To refresh the [Ipsum](https://github.com/WordPress/ipsum) export and its media, run
 
-To refresh them (the scripts need macOS, for `sips`):
+    bin/build-demo-content.sh ipsum
+    npm run build
 
-    bin/build-demo-content.sh ipsum    # or metis; takes a git ref too
-    python3 bin/build-metis-site.py <news|magazine|writer|personal> <export.xml>
-
-The second takes an export of `https://metis-<site>.mystagingwebsite.com/` (Tools → Export →
-All content). Both finish by running `bin/localize-demo-media.py`, which downloads the exports'
-images into `assets/demo/media/` and points the exports at them, so that nothing is fetched
-from another site when a visitor's site is built. It also writes a mark that goes on the
-demo files' addresses (`?ver=`), so browsers don't keep an old copy after an update. Then
-`npm run build`, since the list of images and the mark are part of the script.
+The optional second argument selects an Ipsum branch or tag. The script records
+the source commit in `assets/demo/ipsum/SOURCE`, removes email and IP addresses from
+the export, and packages the attachments in `assets/demo/media/`. Rebuilding
+includes the updated media manifest and cache version in the browser script.

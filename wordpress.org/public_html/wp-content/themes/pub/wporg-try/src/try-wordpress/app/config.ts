@@ -1,5 +1,3 @@
-import demoVersion from './demo-version.json';
-
 /**
  * Where the page that hosts Try WordPress keeps things. The block's render callback
  * says where they are (see ../index.php), and `../view.tsx` sets this before anything
@@ -41,16 +39,4 @@ export function getTryConfig(): TryConfig {
 		setTryConfig( {} );
 	}
 	return config!;
-}
-
-/**
- * The address of a file in assets/, given its path there ("/demo/ipsum/preview.jpg").
- * The demo's files carry the mark that changes when they do (see `demoUrl` in demo-media.ts).
- */
-export function asset( path: string ): string {
-	const file = path.replace( /^\/+/, '' );
-	const mark = file.startsWith( 'demo/' )
-		? `?ver=${ demoVersion.version }`
-		: '';
-	return `${ getTryConfig().assetsUrl }/${ file }${ mark }`;
 }

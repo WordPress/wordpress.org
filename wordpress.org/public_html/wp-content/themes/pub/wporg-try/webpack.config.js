@@ -81,11 +81,7 @@ class FixedModuleUrlPlugin {
 module.exports = {
 	...defaultConfig,
 	plugins: [
-		/*
-		 * No mirrored stylesheet for right-to-left sites: it would swap the
-		 * dock's left and right spots, which are sides of the screen (the dock
-		 * lands where it's dropped), so those sites get the one stylesheet too.
-		 */
+		// The same stylesheet serves both text directions.
 		...defaultConfig.plugins.filter(
 			( plugin ) => plugin.constructor.name !== 'RtlCssPlugin'
 		),

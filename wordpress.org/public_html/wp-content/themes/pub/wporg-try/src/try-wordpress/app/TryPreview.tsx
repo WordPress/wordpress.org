@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { __ } from '@wordpress/i18n';
 import { getTryConfig } from './config';
 import { emphasize } from './emphasize';
-import { Icon } from './icons';
+import { WordPressIcon } from './WordPressIcon';
 import { getPreviewSrc } from './preview-tabs';
 
 /** How long an empty tab waits for WordPress to send its preview before giving up. */
@@ -124,7 +124,7 @@ export function TryPreview() {
 			<main className="try-notice">
 				<div className="try-notice__card">
 					<span className="try-notice__logo">
-						<Icon name="wordpress" size={ 40 } />
+						<WordPressIcon />
 					</span>
 					<h1 className="try-heading">
 						{ emphasize( notice.heading ) }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { __ } from '@wordpress/i18n';
 import { emphasize } from './emphasize';
-import { Icon } from './icons';
+import { WordPressIcon } from './WordPressIcon';
 import type { BrowserSupport } from './browser-support';
 
 /** What a notice says. The heading's `<em>` is set in its italic. */
@@ -65,7 +65,7 @@ export function UnsupportedNotice( {
 				<main className="try-notice">
 					<div className="try-notice__card">
 						<span className="try-notice__logo">
-							<Icon name="wordpress" size={ 40 } />
+							<WordPressIcon />
 						</span>
 						<h1 className="try-heading">
 							{ emphasize( notice.heading ) }
