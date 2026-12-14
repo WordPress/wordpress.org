@@ -386,7 +386,8 @@
 		const observer = new window.ResizeObserver( () => {
 			const grew = scroller.scrollHeight > height;
 			height = scroller.scrollHeight;
-			if ( atEnd && grew ) {
+			// Not away from a linked thread, until the agent moves on from it.
+			if ( atEnd && grew && ( interacted || ! window.location.hash ) ) {
 				scroller.scrollTop = scroller.scrollHeight;
 			}
 		} );
