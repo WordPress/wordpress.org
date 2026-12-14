@@ -325,48 +325,6 @@ function wporg_support_register_widget_areas() {
 add_action( 'widgets_init', 'wporg_support_register_widget_areas' );
 
 /**
- * Don't include comments on HelpHub articles in REST responses.
- *
- * These comments are not intended to be public, and only read by HelpHub editors.
- *
- * @param array $args
- *
- * @return array
- */
-function wporg_support_rest_comment_query( $args ) {
-	$post_types        = get_post_types( array( 'name' => 'helphub_article' ), 'names', 'NOT' );
-	$args['post_type'] = $post_types;
-
-	return $args;
-}
-add_filter( 'rest_comment_query', 'wporg_support_rest_comment_query' );
-
-/**
- * Prevent viewing of individual comments on HelpHub articles via the REST API.
- *
- * These comments are not intended to be public, and only read by HelpHub editors.
- *
- * @param WP_REST_Response $response
- * @param WP_Comment       $comment
- *
- * @return WP_REST_Response|WP_Error
- */
-function wporg_support_rest_prepare_comment( $response, $comment ) {
-	$post_type = get_post_type( $comment->comment_post_ID );
-
-	if ( 'helphub_article' === $post_type ) {
-		return new WP_Error(
-			'rest_cannot_read',
-			__( 'Sorry, you are not allowed to read this comment.' ),
-			array( 'status' => rest_authorization_required_code() )
-		);
-	}
-
-	return $response;
-}
-add_filter( 'rest_prepare_comment', 'wporg_support_rest_prepare_comment', 10, 2 );
-
-/**
  * Modify the redirect after a feedback comment is submitted on an Article.
  *
  * @param string     $location
