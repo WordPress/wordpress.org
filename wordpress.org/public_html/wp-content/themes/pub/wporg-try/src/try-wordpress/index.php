@@ -44,22 +44,10 @@ function render( $attributes ) {
 		$preview_url = trailingslashit( $home_url ) . 'preview/';
 	}
 
-	/**
-	 * Filters where the demo's files are served from: the themes, their demo content
-	 * and the avatar (the theme's assets/ folder). By default that's the
-	 * theme's `assets` folder, where its build puts them.
-	 *
-	 * The page downloads these itself, so another host has to allow cross-origin requests
-	 * (as s.w.org does).
-	 *
-	 * @param string $assets_url The folder's URL, without a trailing slash.
-	 */
-	$assets_url = apply_filters( 'wporg_try_wordpress_assets_url', get_theme_file_uri( 'assets' ) );
-
 	$wrapper_attributes = get_block_wrapper_attributes(
 		array(
 			'data-view'        => $is_preview ? 'preview' : 'try',
-			'data-assets-url'  => esc_url( $assets_url ),
+			'data-assets-url'  => esc_url( get_theme_file_uri( 'assets' ) ),
 			'data-preview-url' => esc_url( $preview_url ),
 			'data-home-url'    => esc_url( $home_url ),
 			// The demo's WordPress runs in this site's language.

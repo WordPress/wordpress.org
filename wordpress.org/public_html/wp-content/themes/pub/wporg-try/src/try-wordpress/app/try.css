@@ -48,13 +48,6 @@
 	flex-shrink: 0;
 }
 
-.try-loader .wp-block-buttons {
-	display: flex;
-	flex-wrap: wrap;
-	justify-content: center;
-	gap: 12px;
-}
-
 .try-loader__title {
 	margin: 0;
 	font-family: var(--wp--preset--font-family--eb-garamond);
@@ -128,13 +121,6 @@
 
 .try-notice__card .try-body {
 	margin: 24px 0 32px;
-}
-
-/* When there's more than one way out (see UnsupportedNotice.tsx). */
-.try-notice__actions {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px;
 }
 
 /* The page's address, to copy by hand: one tap selects all of it. */
@@ -214,18 +200,6 @@
 	outline-offset: 2px;
 }
 
-.try-btn--text {
-	padding: 0 16px;
-	border-color: transparent;
-	background: transparent;
-	color: var(--try-blue);
-}
-
-.try-btn--text:hover {
-	border-color: transparent;
-	background: rgb(56 88 233 / 0.06);
-}
-
 /* ---- High contrast ----
  *
  * Forced colors (Windows High Contrast) drop shadows and replace backgrounds,
@@ -265,10 +239,5 @@
 
 	.try-btn {
 		width: 100%;
-	}
-
-	.try-notice__actions {
-		flex-direction: column;
-		align-items: stretch;
 	}
 }

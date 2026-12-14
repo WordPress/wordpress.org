@@ -4,7 +4,7 @@
  * renders.
  */
 export type TryConfig = {
-	/** The theme's assets folder (demo/, avatar/), without a trailing slash. */
+	/** The theme's assets folder, without a trailing slash. */
 	assetsUrl: string;
 	/** The page that shows previews (see preview-tabs.ts). */
 	previewUrl: string;

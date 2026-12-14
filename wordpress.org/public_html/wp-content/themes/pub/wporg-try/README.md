@@ -26,7 +26,7 @@ It's a child of `wporg-parent-2021` with one block, `wporg/try-wordpress`
     npm test
 
 The optional browser test runs against a local English demo with access to WordPress Playground.
-It blocks the first content download, checks the recovery controls on a short screen,
+It blocks the first content download, checks the retry button on a short screen,
 and retries the import. Set `TRY_URL` if the local site uses a different URL.
 
     npx playwright install chromium
@@ -37,8 +37,8 @@ and retries the import. Set `TRY_URL` if the local site uses a different URL.
 ## Ipsum demo
 
 The demo opens on the Ipsum homepage. The admin bar includes a Get WordPress
-link that opens the download page in a new tab. Versions older than WordPress
-7.2 use their own default theme and content.
+link that opens the download page in a new tab. The demo uses the latest stable
+WordPress release.
 
 To refresh the [Ipsum](https://github.com/WordPress/ipsum) export and its media, run
 

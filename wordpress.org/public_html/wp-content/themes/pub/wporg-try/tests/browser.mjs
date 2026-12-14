@@ -14,7 +14,8 @@ test( 'recover from a failed Ipsum download on a short screen', async ( t ) => {
 		viewport: { width: 320, height: 180 },
 	} );
 	const url = new URL( home );
-	url.searchParams.set( 'wp', '7.2' );
+	// Old version links should still open the current Ipsum demo.
+	url.searchParams.set( 'wp', '7.1' );
 	const exportPattern = '**/assets/demo/ipsum/content.xml*';
 	await page.route( exportPattern, ( route ) => route.abort() );
 	await page.goto( url.href );
@@ -23,19 +24,17 @@ test( 'recover from a failed Ipsum download on a short screen', async ( t ) => {
 	assert.equal( await alert.innerText(), 'WordPress couldn’t start.' );
 	assert.ok( ( await alert.boundingBox() ).y >= 0 );
 
-	for ( const name of [ 'Use the latest version', 'Try again' ] ) {
-		const button = page.getByRole( 'button', { name } );
-		await button.scrollIntoViewIfNeeded();
-		const { y, height } = await button.boundingBox();
-		assert.ok( y >= 0 && y + height <= 180, name );
-	}
+	const retry = page.getByRole( 'button', { name: 'Try again' } );
+	assert.equal( await page.getByRole( 'button' ).count(), 1 );
+	await retry.scrollIntoViewIfNeeded();
+	const { y, height } = await retry.boundingBox();
+	assert.ok( y >= 0 && y + height <= 180 );
 
 	await page.unroute( exportPattern );
-	await page.getByRole( 'button', { name: 'Try again' } ).click();
+	await retry.click();
 	const site = page.frameLocator( 'iframe' ).frameLocator( '#wp' );
 	await site
 		.getByRole( 'menuitem', { name: 'Ipsum', exact: true } )
 		.waitFor( { timeout: 60000 } );
-	assert.equal( new URL( page.url() ).searchParams.get( 'wp' ), '7.2' );
 	assert.equal( await alert.count(), 0 );
 } );

@@ -2,7 +2,6 @@ import { useEffect, useRef } from 'react';
 import { __ } from '@wordpress/i18n';
 import type { StartPlaygroundWebOptions } from '@wp-playground/client';
 import { PLAYGROUND_REMOTE_URL, getTryBlueprint } from './blueprint';
-import { getRequestedVersions } from './versions';
 import { getTryConfig } from './config';
 
 export type BootStatus = { progress: number; caption: string };
@@ -89,10 +88,7 @@ export function PlaygroundFrame( {
 			const client = await startPlaygroundWeb( {
 				iframe,
 				remoteUrl: PLAYGROUND_REMOTE_URL,
-				blueprint: getTryBlueprint(
-					getTryConfig(),
-					getRequestedVersions( window.location.search )
-				),
+				blueprint: getTryBlueprint( getTryConfig() ),
 				// Same class, but a separately bundled copy, so the nominal types differ.
 				progressTracker:
 					tracker as unknown as StartPlaygroundWebOptions[ 'progressTracker' ],
