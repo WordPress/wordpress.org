@@ -449,29 +449,39 @@ class Plugin_I18n {
 	 * @param string $original_id Original English Translation ID.
 	 * @param string $original    Original English String.
 	 * @param string $content     Content to be searched.
-	 * @return mixed
+	 * @return string The content, with the original marked if it was found.
 	 */
 	public function mark_gp_original( $original_id, $original, $content ) {
 		$marker = "___TRANSLATION_{$original_id}___";
 
 		if ( $original === $content ) {
-			$content = $marker;
+			return $marker;
+		}
+
+		$original = trim( $original );
+
+		// Each pattern matches the original literally, so content without it cannot match.
+		// This also keeps a project's very long originals out of short fields, where PCRE
+		// would fail to compile them.
+		if ( '' === $original || ! str_contains( $content, $original ) ) {
+			return $content;
+		}
+
+		$original = preg_quote( $original, '/' );
+
+		if ( ! str_contains( $content, '<' ) ) {
+			$marked = preg_replace( "/\b{$original}\b/", $marker, $content );
 		} else {
-			$original = preg_quote( trim( $original ), '/' );
+			$marked = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$original}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content );
 
-			if ( ! str_contains( $content, '<' ) ) {
-				$content = preg_replace( "/\b{$original}\b/", $marker, $content );
-			} else {
-				$content = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$original}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content );
-
-				// Nested lists: match <li>STRING<ul> or <li>STRING<ol>.
-				if ( ! str_contains( $content, $marker ) ) {
-					$content = preg_replace( "/(<li\b[^>]*>)\s*{$original}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $content );
-				}
+			// Nested lists: match <li>STRING<ul> or <li>STRING<ol>.
+			if ( null !== $marked && ! str_contains( $marked, $marker ) ) {
+				$marked = preg_replace( "/(<li\b[^>]*>)\s*{$original}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $marked );
 			}
 		}
 
-		return $content;
+		// An original too long for PCRE to compile stays unmarked, rather than blanking the field.
+		return $marked ?? $content;
 	}
 
 	/**
