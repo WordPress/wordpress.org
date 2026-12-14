@@ -64,7 +64,7 @@ final class DownloadsTest extends TestCase {
 			'cases'   => array( 'briefcase', 'Case' ),
 		) as $kind => list( $icon, $name ) ) {
 			$this->assertStringContainsString( '<li class="wporg-downloads wporg-downloads-kind hidden" data-kind="' . $kind . '"', $html );
-			$this->assertStringContainsString( '<i class="glyphicon glyphicon-' . $icon . '" aria-hidden="true"></i> Copy ' . $name . ' URLs</span>', $html );
+			$this->assertStringContainsString( '<i class="glyphicon glyphicon-' . $icon . '" aria-hidden="true"></i> ' . $name . ' URLs</span>', $html );
 			$this->assertStringContainsString( 'data-many="Copy :count ' . $name . ' URLs"', $decoded );
 
 			// Those the Open buttons' +1 and +2 opened apart.
