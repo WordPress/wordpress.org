@@ -66,20 +66,20 @@ if [ -n "${CONTENT_SCRIPT:-}" ]; then
 else
 	cp "$TMP/$SLUG/$CONTENT" "$OUT/content.xml"
 fi
-# The content is public and goes into every visitor's site: no one's email address comes along.
+# The content is public and goes into every visitor's site: no one's email or IP address comes along.
 python3 - "$OUT/content.xml" <<'PY'
 import re, sys
 path = sys.argv[1]
 with open(path, encoding="utf-8") as file:
     content = file.read()
-content, emails = re.subn(
-    r"<wp:(author_email|comment_author_email)>(?:<!\[CDATA\[)?[^<\]]+(?:\]\]>)?</wp:\1>",
+content, blanked = re.subn(
+    r"<wp:(author_email|comment_author_email|comment_author_IP)>(?:<!\[CDATA\[)?[^<\]]+(?:\]\]>)?</wp:\1>",
     r"<wp:\1><![CDATA[]]></wp:\1>",
     content,
 )
 with open(path, "w", encoding="utf-8") as file:
     file.write(content)
-print(f"Blanked {emails} email addresses in {path}")
+print(f"Blanked {blanked} email and IP addresses in {path}")
 PY
 
 # Switcher pictures: the top of each, 640 by 400, small enough to load with the page.

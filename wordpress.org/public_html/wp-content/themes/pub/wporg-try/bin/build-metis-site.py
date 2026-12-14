@@ -9,7 +9,7 @@ in the Site Editor. Export one from its Tools > Export screen ("All content") an
 pass the file here. The export is kept as it is, apart from:
 
 - trashed posts and pages, which are dropped;
-- the authors' and commenters' email addresses, which are blanked;
+- the authors' and commenters' email addresses, and commenters' IP addresses, which are blanked;
 - Jetpack's blocks, since the demo doesn't run Jetpack and they'd show in the editor as
   missing blocks: its sharing buttons are dropped, and each of its forms is redrawn with
   core blocks, so it looks the same and does nothing;
@@ -138,7 +138,7 @@ def main():
     if "wp:jetpack/" in export:
         sys.exit(f"{source} has a Jetpack block this script doesn't handle")
     export, emails = re.subn(
-        r"<wp:(author_email|comment_author_email)><!\[CDATA\[.*?\]\]></wp:\1>",
+        r"<wp:(author_email|comment_author_email|comment_author_IP)><!\[CDATA\[.*?\]\]></wp:\1>",
         r"<wp:\1><![CDATA[]]></wp:\1>",
         export,
     )
