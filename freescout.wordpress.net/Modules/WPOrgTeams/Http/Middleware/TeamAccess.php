@@ -190,13 +190,8 @@ final class TeamAccess {
 			return null;
 		}
 
-		try {
-			return response()->view( WPOrgTeamsServiceProvider::ALIAS . '::mailbox_permissions', MailboxPage::data( $mailbox, $user ) );
-		} catch ( \Throwable $e ) {
-			\Log::error( '[WPOrgTeams] Could not show the permissions of mailbox ' . $mailbox->id . ' by team: ' . $e->getMessage() );
-
-			return null;
-		}
+		// No fallback to core's page on errors: its user checkboxes would offer access that saving takes away again.
+		return response()->view( WPOrgTeamsServiceProvider::ALIAS . '::mailbox_permissions', MailboxPage::data( $mailbox, $user ) );
 	}
 
 	/**
