@@ -66,7 +66,7 @@ Behind a proxy, set core's `APP_TRUSTED_PROXIES`, so `WPOrgSSO` rate-limits its 
 
 ## Mailboxes on Google Workspace
 
-`wordcamp.org` and `wordpressfoundation.org` email is on Google Workspace. Each of their mailboxes here is a Workspace user that FreeScout reads over IMAP and sends from over SMTP, both through Google OAuth. They all use one OAuth client, from the `freescout` project in Google Cloud (APIs & Services » Credentials); its ID and secret are also in Automattic’s Secret Store, as `#15422`. Its consent screen is Internal, so only that Workspace’s users can connect. To add one:
+`wordcamp.org` and `wordpressfoundation.org` email is on Google Workspace. Each of their mailboxes here is a Workspace user that FreeScout reads over IMAP and sends from over SMTP, both through Google OAuth. They all use one OAuth client, from the FreeScout project (`freescout-511120`) in Google Cloud, owned by `info@wordpressfoundation.org` (APIs & Services » Credentials); its ID and secret are also in Automattic’s Secret Store, as `#15422`. Its consent screen is Internal, so only that Workspace’s users can connect. To add one:
 
 1. In the [Google Admin console](https://admin.google.com/ac/users), add a user for the address, with a password you’ll need once, in step 4. If the address is already an entry in Gmail’s recipient address map (Apps » Google Workspace » Gmail » Routing), that entry decides where its email goes: point it at the new user or delete it.
 2. In FreeScout, add the mailbox under Manage » Mailboxes » New Mailbox, with that address.
