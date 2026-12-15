@@ -1,6 +1,6 @@
 <?php
 /**
- * Sends visitors on locale sites to the English article when the translation isn’t published.
+ * Sends visitors on locale sites to the English article when the translation isn't published.
  *
  * @package HelpHub
  */
@@ -34,12 +34,12 @@ function redirect_to_english_article(): void {
 		exit;
 	}
 }
-add_action( 'template_redirect', __NAMESPACE__ . '\redirect_to_english_article', 20 ); // After core’s old-slug and canonical redirects.
+add_action( 'template_redirect', __NAMESPACE__ . '\redirect_to_english_article', 20 ); // After core's old-slug and canonical redirects.
 
 /**
  * Returns the URL of the published English article for a slug.
  *
- * A locale translation published under the English article’s current slug, or one it was renamed from, wins.
+ * A locale translation published under the English article's current slug, or one it was renamed from, wins.
  *
  * @param string $slug Article slug, current or one the English article was renamed from.
  * @return string Article URL, or an empty string when there is no such article.
