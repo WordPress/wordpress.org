@@ -54,6 +54,9 @@ Before making commits, you should execute:
 - **Auto-Formatting:** Run `composer run format` to fix spacing/formatting violations automatically.
 - **Unit Tests:** Individual plugins contain their own PHPUnit setups (e.g., `api.wordpress.org/public_html/events/1.0/tests/` and `wordpress.org/public_html/wp-content/plugins/plugin-directory/tests/`).
 
+### Typographic Quotes
+Text that people read uses typographic apostrophes and quotes (`’`, `“`, `”`), never straight ones (`'`, `"`): translatable strings in PHP and JS, emails, theme and plugin headers, `block.json` titles and descriptions, and READMEs. A string that contains `’` needs no escaping, so keep the language’s usual delimiter (single quotes in PHP and JS) instead of switching to double quotes. Code stays straight: string delimiters, comments, docblocks, and code or command examples.
+
 ---
 
 ## Contribution & Pull Request Workflow
