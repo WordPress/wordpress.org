@@ -15,7 +15,7 @@ use App\User;
 use Illuminate\Support\Collection;
 
 /**
- * Lets users choose apart how their own and their teams' conversations notify them.
+ * Lets users choose separately how their own and their teams' conversations notify them.
  *
  * The Teams module makes every member an assignee of their team's conversations, so the "my" notifications, about
  * conversations assigned to the user, cover all of them. A row of its own in the notifications table takes their
