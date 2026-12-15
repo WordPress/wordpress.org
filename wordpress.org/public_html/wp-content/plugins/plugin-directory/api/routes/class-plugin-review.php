@@ -172,7 +172,8 @@ class Plugin_Review extends Base {
 				],
 				admin_url( 'post.php' )
 			),
-			'helpscout'   => null, // Most recent email details.
+			'email'       => null, // Most recent email details.
+			'helpscout'   => null, // Old name of `email`, until the Plugins team's tools read that.
 			'submitter'   => [
 				'user_login' => $submitter->user_login,
 				'user_email' => $submitter->user_email,
@@ -187,10 +188,11 @@ class Plugin_Review extends Base {
 		if ( in_array( $post->post_status, [ 'new', 'pending', 'approved' ], true ) ) {
 			$details['download_link'] = null;
 			$details['preview_link']  = null;
-			$details['helpscout']     = Helpscout::get_review_emails( $post, [ 'limit' => 1 ] );
+			$details['email']         = Helpscout::get_review_emails( $post, [ 'limit' => 1 ] );
 		} else {
-			$details['helpscout'] = Helpscout::get_emails( $post, [ 'limit' => 1 ] );
+			$details['email'] = Helpscout::get_emails( $post, [ 'limit' => 1 ] );
 		}
+		$details['helpscout'] = $details['email'];
 
 		$attachments = get_attached_media( 'application/zip', $post );
 		if ( $attachments ) {
