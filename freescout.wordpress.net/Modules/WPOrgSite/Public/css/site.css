@@ -424,20 +424,22 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		clip-path: inset( 0 calc( 100% - 44px ) 0 0 round 8px );
 	}
 
-	/* The mailbox's buttons, settings and new conversation, one above the other. */
+	/*
+	 * The mailbox's buttons, settings and new conversation, one above the other: as wide as the current folder's tile,
+	 * with the height, corners and left edge they have expanded.
+	 */
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
-		padding-right: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
-		padding-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
+		padding-right: calc( ( var( --wporgsite-sidebar-collapsed ) - 44px ) / 2 );
+		padding-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 44px ) / 2 );
 	}
 
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons > .btn,
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons > .btn-group,
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons .btn {
-		width: 40px;
-		border-radius: 14px;
+		width: 44px;
 	}
 
 	/*
@@ -448,9 +450,9 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		height: 36px;
 		margin-left: 0;
-		padding: 0;
+		padding-right: 0;
+		padding-left: 0;
 		border: 1px solid var( --fs-border-strong, #d3dae0 );
 	}
 
@@ -464,8 +466,8 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 
 	/* Buttons with an icon, like Open Mailbox, show only it. */
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .btn-sidebar {
-		max-width: 40px;
-		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
+		width: 44px;
+		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 44px ) / 2 );
 		overflow: hidden;
 		padding-right: 12px;
 		padding-left: 12px;
@@ -479,8 +481,8 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	}
 
 	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-new-conv {
-		width: 40px;
-		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
+		width: 44px;
+		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 44px ) / 2 );
 		padding-right: 0;
 		padding-left: 0;
 	}
