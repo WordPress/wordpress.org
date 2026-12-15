@@ -329,6 +329,7 @@ class Emails {
 		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- The token authorizes the request.
 		if (
 			! isset( $_GET['action'], $_GET['token'] ) ||
+			! is_string( $_GET['token'] ) ||
 			'wporg_bbp_unsubscribe_topic' !== $_GET['action'] ||
 			! bbp_is_subscriptions_active() ||
 			! bbp_is_single_topic()
