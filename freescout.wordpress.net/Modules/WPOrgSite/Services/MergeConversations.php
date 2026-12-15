@@ -27,8 +27,9 @@ final class MergeConversations {
 	private const LOCK_ERRORS = array( 1205, 1213 );
 
 	/**
-	 * Merges a conversation into another, as core does: every thread moves, both get a "merged" line item, the
-	 * merged one goes to Deleted, and the other one keeps its status, unless newer core reopens it for an active one.
+	 * Merges a conversation into another, as core does: every thread moves, both get a "merged" line item, and the
+	 * merged one goes to Deleted. Core decides the other one's status: FreeScout after 1.8.255 makes it active when
+	 * the merged one was active, and keeps its status otherwise.
 	 *
 	 * Both conversations are locked and read again before the checks, in one transaction with the merge. A change
 	 * made before, like a move to another mailbox or another request merging the same conversation, is seen by the
