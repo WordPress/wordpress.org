@@ -38,7 +38,7 @@ $user_agent = filter_var( $_REQUEST['useragent'], FILTER_UNSAFE_RAW, FILTER_FLAG
 $data = browsehappy_parse_user_agent( $user_agent );
 
 // Collect a sample: One out of every 25.
-// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for a prefix comparison, never output or stored.
+// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.WP.AlternativeFunctions.rand_rand -- Prefix comparison only; WordPress isn't loaded for wp_rand().
 if ( 0 === strpos( $_SERVER['HTTP_USER_AGENT'] ?? '', 'WordPress/' ) && 1 === rand( 1, 25 ) ) {
 	require( dirname( dirname( dirname( dirname( __FILE__ ) ) ) ) . '/includes/hyperdb/bb-10-hyper-db.php' );
 	bh_record_data( $user_agent, $data );
@@ -46,7 +46,7 @@ if ( 0 === strpos( $_SERVER['HTTP_USER_AGENT'] ?? '', 'WordPress/' ) && 1 === ra
 
 if ( $jsonp ) {
 	header( 'Access-Control-Allow-Origin: *' );
-	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- API response body (JSONP or serialized PHP); escaping would corrupt the format.
+	// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.WP.AlternativeFunctions.json_encode_json_encode -- JSONP body; escaping would corrupt it, and WordPress isn't loaded for wp_json_encode().
 	echo $jsonp . '(' . json_encode( $data ) . ')';
 } elseif ( defined( 'JSON_RESPONSE' ) ) {
 	header( 'Access-Control-Allow-Origin: *' );
@@ -71,7 +71,7 @@ function bh_record_data( $ua, $data ) {
 	// The requesting client's own user agent, which is recorded alongside the reported one.
 	$client_ua = filter_var( $_SERVER['HTTP_USER_AGENT'] ?? '', FILTER_UNSAFE_RAW, FILTER_FLAG_STRIP_LOW );
 
-	/* Core sends `WordPress/{version}; {site url}`, but the URL may be absent. */
+	// Core sends `WordPress/{version}; {site url}`, but the URL may be absent.
 	list( $wp_ver, $url ) = array_pad( explode( ';', $client_ua, 2 ), 2, '' );
 
 	$wp_ver = substr( $wp_ver, 10, 64 );

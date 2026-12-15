@@ -86,8 +86,8 @@ if (
 $locale = false;
 // Convert a locale from a WP locale to a GP locale.
 if (
-	( isset( $_GET['locale'] ) && 'en_US' != $requested_locale ) ||
-	( 'cli' == php_sapi_name() && isset( $argv[2] ) )
+	( isset( $_GET['locale'] ) && 'en_US' !== $requested_locale ) ||
+	( 'cli' === php_sapi_name() && isset( $argv[2] ) )
 ) {
 	require GLOTPRESS_LOCALES_PATH;
 
