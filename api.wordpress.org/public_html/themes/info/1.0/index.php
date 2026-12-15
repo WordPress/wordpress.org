@@ -34,7 +34,7 @@ function send_error( $error, $code = 404 ) {
 		FILTER_VALIDATE_REGEXP,
 		array(
 			'options' => array(
-				'regexp'  => '#^HTTP/[0-9.]+\z#',
+				'regexp'  => '#^HTTP/[0-9]+(\.[0-9]+)?\z#',
 				'default' => 'HTTP/1.0',
 			),
 		)
@@ -109,7 +109,7 @@ if ( defined( 'JSON_RESPONSE' ) && JSON_RESPONSE ) {
 	$format = 'php';
 }
 
-// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- pre-existing; drives this endpoint's switch.
+// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- WordPress only reads its $action global in wp-admin, which an API request never loads.
 $action = filter_var(
 	$_REQUEST['action'] ?? '',
 	FILTER_VALIDATE_REGEXP,

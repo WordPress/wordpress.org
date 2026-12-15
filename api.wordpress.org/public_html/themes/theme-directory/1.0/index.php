@@ -90,7 +90,7 @@ switch ( $requested_action ) {
 			api_send_json( array( 'error' => 'bad_request' ) );
 		}
 
-		if ( 'add-favorite' == $requested_action ) {
+		if ( 'add-favorite' === $requested_action ) {
 			$result = wporg_themes_add_favorite( $theme_slug );
 		} else {
 			$result = wporg_themes_remove_favorite( $theme_slug );

@@ -18,7 +18,7 @@ if ( isset( $_SERVER['REQUEST_METHOD'] ) && ! in_array( $_SERVER['REQUEST_METHOD
 		FILTER_VALIDATE_REGEXP,
 		array(
 			'options' => array(
-				'regexp'  => '#^HTTP/[0-9.]+\z#',
+				'regexp'  => '#^HTTP/[0-9]+(\.[0-9]+)?\z#',
 				'default' => 'HTTP/1.0',
 			),
 		)
@@ -37,20 +37,8 @@ if ( ! defined( 'THEMES_API_VERSION' ) ) {
 
 // Support "flat" requests, ie. no '?request[slug]=..` needed, just '?slug=...'
 if ( ! isset( $_GET['request'] ) ) {
-	// 1.2 only supports GET requests.
-	$requested_action = filter_var(
-		$_GET['action'] ?? '',
-		FILTER_VALIDATE_REGEXP,
-		array(
-			'options' => array(
-				'regexp'  => '/^[a-z_]{1,32}\z/',
-				'default' => '',
-			),
-		)
-	);
-
 	$_GET = $_REQUEST = array(
-		'action'  => $requested_action,
+		'action'  => $_GET['action'] ?? '', // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- The 1.0 endpoint validates it.
 		'request' => array_diff_key( $_GET, [ 'action' => false, 'callback' => false ] ),
 	);
 }
