@@ -11,6 +11,13 @@ use GP_Locales;
 class Plugin_I18n {
 
 	/**
+	 * Longest quoted original put straight into a pattern; longer ones go through a stand-in token.
+	 *
+	 * Well under the size at which PCRE refuses to compile a pattern.
+	 */
+	const PCRE_SAFE_ORIGINAL_LENGTH = 4096;
+
+	/**
 	 * @var string Global cache group for translations.
 	 */
 	const CACHE_GROUP = 'plugins-i18n';
@@ -459,28 +466,101 @@ class Plugin_I18n {
 		} else {
 			$original = trim( $original );
 
-			// Every pattern below needs the original verbatim, so one that is absent cannot match.
-			// Checking first keeps long originals out of PCRE, which refuses patterns past its size limit.
-			if ( ! str_contains( $content, $original ) ) {
+			// Every match needs the original verbatim, so one that is absent (or empty) cannot match.
+			if ( '' === $original || ! str_contains( $content, $original ) ) {
 				return $content;
 			}
 
-			$original = preg_quote( $original, '/' );
-
-			// preg_replace() returns null when a pattern fails; keep the content rather than lose it.
+			// PCRE refuses patterns past its size limit, and readme originals can be far longer
+			// than that, so neither path puts a long original into a pattern.
 			if ( ! str_contains( $content, '<' ) ) {
-				$content = preg_replace( "/\b{$original}\b/", $marker, $content ) ?? $content;
+				$content = self::replace_whole_words( $original, $marker, $content );
 			} else {
-				$content = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$original}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content ) ?? $content;
-
-				// Nested lists: match <li>STRING<ul> or <li>STRING<ol>.
-				if ( ! str_contains( $content, $marker ) ) {
-					$content = preg_replace( "/(<li\b[^>]*>)\s*{$original}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $content ) ?? $content;
-				}
+				$content = self::mark_wrapped_original( $original, $marker, $content, $original_id );
 			}
 		}
 
 		return $content;
+	}
+
+	/**
+	 * Marks $original where it is the whole text of an element, or of a list item before its nested list.
+	 *
+	 * @param string $original    Trimmed, non-empty original found in $content.
+	 * @param string $marker      Marker to put in its place.
+	 * @param string $content     HTML to search.
+	 * @param string $original_id Original ID, to keep the stand-in token unique.
+	 * @return string
+	 */
+	public static function mark_wrapped_original( $original, $marker, $content, $original_id ) {
+		$needle = preg_quote( $original, '/' );
+
+		// PCRE refuses patterns past its size limit, and readme originals can be far longer than
+		// that. Stand a short token in for a long original, match the markup around the token, then
+		// put back any occurrence the markup did not claim. Short originals keep the direct pattern,
+		// as a token could also swallow text inside tags (an original "b" inside "<b>").
+		$token = null;
+		if ( strlen( $needle ) > self::PCRE_SAFE_ORIGINAL_LENGTH ) {
+			// The token's control character does not occur in readme text; if it ever does, skip.
+			if ( str_contains( $content, "\x1A" ) ) {
+				return $content;
+			}
+
+			$token   = "\x1A{$original_id}\x1A";
+			$content = str_replace( $original, $token, $content );
+			$needle  = $token;
+		}
+
+		$marked = preg_replace( "/(<([a-z0-9]*)\b[^>]*>)\s*{$needle}\s*(<\/\\2>)/m", "\${1}{$marker}\${3}", $content );
+
+		// Nested lists: match <li>STRING<ul> or <li>STRING<ol>.
+		if ( null !== $marked && ! str_contains( $marked, $marker ) ) {
+			$marked = preg_replace( "/(<li\b[^>]*>)\s*{$needle}\s*(<[uo]l\b[^>]*>)/m", "\${1}{$marker}\${2}", $marked );
+		}
+
+		// preg_replace() returns null when a pattern fails; keep the content rather than lose it.
+		$content = $marked ?? $content;
+
+		return null === $token ? $content : str_replace( $token, $original, $content );
+	}
+
+	/**
+	 * Replaces each occurrence of $search that stands as whole words, as /\b$search\b/ would.
+	 *
+	 * Done without putting $search in a pattern, so its length does not matter.
+	 *
+	 * @param string $search  Non-empty text to find.
+	 * @param string $replace Replacement.
+	 * @param string $subject Text to search.
+	 * @return string
+	 */
+	public static function replace_whole_words( $search, $replace, $subject ) {
+		$is_word = static function ( $char ) {
+			return '' !== $char && 1 === preg_match( '/\w/', $char );
+		};
+
+		$length = strlen( $search );
+		$first  = $is_word( $search[0] );
+		$last   = $is_word( $search[ $length - 1 ] );
+		$result = '';
+		$copied = 0;
+		$offset = 0;
+
+		for ( $pos = strpos( $subject, $search ); false !== $pos; $pos = strpos( $subject, $search, $offset ) ) {
+			$before = $pos > 0 ? $subject[ $pos - 1 ] : '';
+			$after  = $subject[ $pos + $length ] ?? '';
+
+			// \b holds where exactly one side of the position is a word character.
+			if ( $first !== $is_word( $before ) && $last !== $is_word( $after ) ) {
+				$result .= substr( $subject, $copied, $pos - $copied ) . $replace;
+				$copied  = $pos + $length;
+				$offset  = $copied;
+			} else {
+				$offset = $pos + 1;
+			}
+		}
+
+		return $result . substr( $subject, $copied );
 	}
 
 	/**
