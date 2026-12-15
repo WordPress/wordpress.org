@@ -183,6 +183,17 @@
 			.toggleClass( 'glyphicon-chevron-right', collapsed );
 	}
 
+	/**
+	 * Lets changes animate again once the page has drawn what changed without.
+	 */
+	function animateLater() {
+		window.requestAnimationFrame( () =>
+			window.requestAnimationFrame( () =>
+				document.documentElement.classList.add( ANIMATE )
+			)
+		);
+	}
+
 	// In case the head's script couldn't.
 	try {
 		const local = storage();
@@ -216,8 +227,19 @@
 		}
 
 		$button.on( 'click', () => {
-			document.documentElement.classList.add( ANIMATE );
+			// Expanding one that's open over the page already shows all of it: only the page moves, at once.
+			const open =
+				isCollapsed() &&
+				! $sidebar.hasClass( HELD ) &&
+				$sidebar
+					.get( 0 )
+					.matches( ':hover, :has( :focus-visible ), :has( .open )' );
+
+			document.documentElement.classList.toggle( ANIMATE, ! open );
 			document.documentElement.classList.toggle( COLLAPSED );
+			if ( open ) {
+				animateLater();
+			}
 			// Not from the keyboard: the sidebar stays open around the focused button, which sits past its icons.
 			$sidebar.toggleClass(
 				HELD,
@@ -246,10 +268,6 @@
 		} );
 
 		// From now on, changes animate.
-		window.requestAnimationFrame( () =>
-			window.requestAnimationFrame( () =>
-				document.documentElement.classList.add( ANIMATE )
-			)
-		);
+		animateLater();
 	} );
 } )( jQuery );
