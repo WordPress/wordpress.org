@@ -345,8 +345,6 @@ function get_team_contribution_metrics( array $user_ids, string $team_slug, int 
 		 * $placeholders / $type_placeholders are built from internal counts only
 		 * (user_id count and the hardcoded activity type allowlist size).
 		 */
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery
-		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
