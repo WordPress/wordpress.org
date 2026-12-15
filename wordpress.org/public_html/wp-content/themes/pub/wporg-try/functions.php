@@ -15,6 +15,10 @@ require_once __DIR__ . '/src/try-wordpress/index.php';
 add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\enqueue_assets' );
 add_filter( 'wp_robots', __NAMESPACE__ . '\keep_preview_out_of_search' );
 add_filter( 'jetpack_open_graph_tags', __NAMESPACE__ . '\open_graph_tags' );
+add_filter( 'document_title_parts', __NAMESPACE__ . '\document_title_parts' );
+
+// Lists the locale sites' copies of this page as hreflang alternates, via the WordPress.org SEO mu-plugin.
+add_filter( 'wporg_hreflang_enabled', '__return_true' );
 
 // The demo's WordPress has an admin bar of its own; a second one would sit on top of it.
 add_filter( 'show_admin_bar', '__return_false' );
@@ -47,6 +51,28 @@ function keep_preview_out_of_search( $robots ) {
 }
 
 /**
+ * Title the pages in the site's language, and the front page under the WordPress.org brand.
+ *
+ * The site title is an option, so it stays in English on every locale.
+ *
+ * @param array $parts The document title parts.
+ *
+ * @return array
+ */
+function document_title_parts( $parts ) {
+	if ( is_front_page() ) {
+		$parts['title'] = __( 'Try WordPress', 'wporg' );
+		$parts['site']  = \WordPressdotorg\site_brand();
+		unset( $parts['tagline'] );
+	} elseif ( is_page( 'preview' ) ) {
+		$parts['title'] = __( 'Preview', 'wporg' );
+		$parts['site']  = __( 'Try WordPress', 'wporg' );
+	}
+
+	return $parts;
+}
+
+/**
  * Describe the demo where its link is shared. The front page has no content of its
  * own to take a description from.
  *
@@ -67,16 +93,22 @@ function open_graph_tags( $tags = array() ) {
 		}
 	);
 
-	$title = get_bloginfo( 'name' );
-	$desc  = __( 'Explore a live WordPress site right in your browser. No sign-up, no hosting.', 'wporg' );
+	$title     = __( 'Try WordPress', 'wporg' );
+	$desc      = __( 'Explore a live WordPress site right in your browser. No sign-up, no hosting.', 'wporg' );
+	$gp_locale = \GP_Locales::by_field( 'wp_locale', get_locale() );
 
 	$tags['og:type']             = 'website';
 	$tags['og:title']            = $title;
+	$tags['og:site_name']        = \WordPressdotorg\site_brand();
 	$tags['og:description']      = $desc;
 	$tags['og:url']              = home_url( '/' );
 	$tags['description']         = $desc;
 	$tags['twitter:text:title']  = $title;
 	$tags['twitter:description'] = $desc;
+
+	if ( ! empty( $gp_locale->facebook_locale ) ) {
+		$tags['og:locale'] = $gp_locale->facebook_locale;
+	}
 
 	return $tags;
 }
