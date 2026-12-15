@@ -42,15 +42,8 @@ if ( ! is_string( $slug ) ) {
 	$slug = '';
 }
 
-// A version only filters the packs, so an unusable one is dropped rather than hiding the slug's packs.
-if ( ! is_string( $version ) ) {
-	$version = null;
-}
-
-// Version headers are free text, so drop the spaces a cache key can't hold rather than reject them.
-if ( is_string( $version ) ) {
-	$version = str_replace( ' ', '', $version );
-}
+// A version only filters the packs, so an unusable one is dropped; spaces from free-text headers can't be in a cache key.
+$version = is_string( $version ) ? str_replace( ' ', '', $version ) : null;
 
 $translations = find_all_translations_for_type_and_domain( 'plugin', $slug, $version );
 

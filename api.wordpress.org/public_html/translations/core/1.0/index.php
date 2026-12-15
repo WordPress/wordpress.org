@@ -29,7 +29,7 @@ if ( isset( $_REQUEST['version'] ) ) {
 			),
 		)
 	);
-	if ( empty( $version ) || ! is_string( $version ) || ! is_numeric( $version[0] ) ) {
+	if ( ! $version ) {
 		http_response_code( 400 );
 		die( '?version= must be a valid WordPress version' );
 	}
