@@ -124,4 +124,15 @@ class Plugin_I18n_Test extends TestCase {
 
 		$this->assertSame( '<li>___TRANSLATION_1___<ol><li>Child</li></ol></li>', $result );
 	}
+
+	/**
+	 * An original too long for PCRE to compile, tried against a field it is not in,
+	 * leaves the field as it was rather than warning and emptying it.
+	 */
+	public function test_mark_gp_original_long_absent_original() {
+		$original = str_repeat( 'A long changelog line (v1.2) [fix]. ', 2000 );
+
+		$this->assertSame( 'Facebook Post', $this->i18n->mark_gp_original( 1, $original, 'Facebook Post' ) );
+		$this->assertSame( '<p>Facebook Post</p>', $this->i18n->mark_gp_original( 1, $original, '<p>Facebook Post</p>' ) );
+	}
 }

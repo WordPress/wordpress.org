@@ -541,7 +541,7 @@ class Admin {
 	 *
 	 * Removes these columns:
 	 * - The colors column. (Currently colors aren't auto-assigned, so rarely
-	 *   is there antyhing to show.)
+	 *   is there anything to show.)
 	 * - The number of likes, as provided by Jetpack.
 	 *
 	 * @param  array $columns Array of post column titles.
@@ -574,7 +574,7 @@ class Admin {
 			return $actions;
 		}
 
-		// Bail if no assciated image.
+		// Bail if no associated image.
 		$image_id = get_post_thumbnail_id( $post );
 		if ( ! $image_id ) {
 			return $actions;

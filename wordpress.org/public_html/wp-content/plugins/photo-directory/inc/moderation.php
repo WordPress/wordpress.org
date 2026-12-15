@@ -93,7 +93,7 @@ class Moderation {
 	/**
 	 * Returns all capabilities for photos-related roles.
 	 *
-	 * @param bool $for_photos_admin Optional. Should capabilites include those
+	 * @param bool $for_photos_admin Optional. Should capabilities include those
 	 *                               exclusive to Photo Admins?
 	 *                               Default false.
 	 * @return array
@@ -164,7 +164,7 @@ class Moderation {
 			$admin_caps
 		);
 
-		// Add capabilites to administrator role.
+		// Add capabilities to administrator role.
 		$admin = get_role( 'administrator' );
 		if ( $admin ) {
 			foreach ( $admin_caps as $cap => $val ) {
@@ -184,7 +184,7 @@ class Moderation {
 		remove_role( 'photos_moderator' );
 		remove_role( 'photos_administrator' );
 
-		// Remove added capabilites from administrator role.
+		// Remove added capabilities from administrator role.
 		$admin = get_role( 'administrator' );
 		foreach ( self::get_photos_caps( true ) as $cap => $val ) {
 			// Only remove photos-specific caps.

@@ -22,8 +22,9 @@ use Modules\WPOrgPluginReview\Services\Worklist;
 /**
  * Shows the plugins team's mailbox's My Reviews and My Cases folders: a team's open and pending conversations that a
  * member replied to, that they're mentioned in, and that need someone. They're the agent's own unless they choose
- * another member; My Cases can also be filtered by tag. The active ones they're participating in can be opened in new
- * tabs, the longest waiting first or by progress.
+ * another member; My Cases can also be filtered by tag. The ones that need someone show first, and the ones they're
+ * participating in last; the active ones in either can be opened in new tabs, the longest waiting first, or by progress
+ * for the ones they're participating in, a group at a time: the first ones, or the next groups after them.
  */
 final class WorklistController extends Controller {
 
@@ -68,12 +69,21 @@ final class WorklistController extends Controller {
 			}
 		}
 
-		$sections  = Worklist::load( $ids );
-		$limit     = OpenOrder::limit( $viewer );
-		$open      = array(
-			'oldest'   => OpenOrder::oldest_first( $sections['participating'], $limit ),
-			'progress' => OpenOrder::progress_based( $sections['participating'], $limit ),
-		);
+		$sections = Worklist::load( $ids );
+		$limit    = OpenOrder::limit( $viewer );
+
+		// What each section's Open buttons open, by section and order.
+		$open = array();
+		foreach ( Worklist::OPENABLE_SECTIONS as $section => $orders ) {
+			foreach ( $orders as $order ) {
+				$order_ids = 'progress' === $order
+					? OpenOrder::progress_based( $sections[ $section ], $limit * OpenOrder::GROUPS )
+					: OpenOrder::oldest_first( $sections[ $section ], $limit * OpenOrder::GROUPS );
+
+				$open[ $section ][ $order ] = OpenOrder::groups( $order_ids, $limit );
+			}
+		}
+
 		$folders   = $mailbox->getAssesibleFolders();
 		$folder    = $folders->first( array( $list, 'is_folder' ) ) ?? $list->folder( $mailbox );
 		$is_viewer = (int) $user->id === (int) $viewer->id;
@@ -100,7 +110,7 @@ final class WorklistController extends Controller {
 				'user'      => $user,
 				'is_viewer' => $is_viewer,
 				'reviewers' => $reviewers->contains( 'id', $viewer->id ) ? $reviewers : $reviewers->prepend( $viewer ),
-				'sections'  => $sections,
+				'sections'  => Worklist::page_sections( $sections ),
 				'tags'      => $tags,
 				'tag'       => $tag,
 				'open'      => $open,

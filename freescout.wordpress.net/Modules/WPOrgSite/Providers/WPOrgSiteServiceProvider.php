@@ -23,6 +23,8 @@ use Modules\WPOrgSite\Http\Middleware\LockModules;
 use Modules\WPOrgSite\Http\Middleware\RedirectHelpScoutLinks;
 use Modules\WPOrgSite\Services\AltConversation;
 use Modules\WPOrgSite\Services\Assets;
+use Modules\WPOrgSite\Services\AutomatedNotes;
+use Modules\WPOrgSite\Services\DiskSpace;
 use Modules\WPOrgSite\Services\EnvSettings;
 use Modules\WPOrgSite\Services\HelpScoutLinks;
 use Modules\WPOrgSite\Services\HelpScoutReplies;
@@ -132,6 +134,7 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/editor.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/settings.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/users.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/teams.js';
 
 				return $javascripts;
 			}
@@ -163,6 +166,25 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// Core lets agents delete only their own notes: the thread's menu and its delete_thread action both ask the policy.
+		\Gate::before(
+			static function ( mixed $user, mixed $ability, mixed $arguments = array() ): ?bool {
+				$thread = is_array( $arguments ) ? ( $arguments[0] ?? null ) : null;
+				if ( 'delete' !== $ability || ! $user instanceof User || ! $thread instanceof Thread ) {
+					return null;
+				}
+
+				try {
+					// Anything else, like the agent's own notes, is core's to decide.
+					return AutomatedNotes::can_delete( $user, $thread ) ? true : null;
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not tell whether user ' . $user->id . ' may delete thread ' . $thread->id . ': ' . $e->getMessage() );
+
+					return null;
+				}
+			}
+		);
+
 		// Last, after every module has added its files.
 		foreach ( array( 'stylesheets', 'javascripts' ) as $bundle ) {
 			\Eventy::addFilter(
@@ -185,6 +207,24 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 			'layout.head',
 			static function (): void {
 				echo self::head_script( self::uses_alt_design() );
+			}
+		);
+
+		\Eventy::addAction(
+			'system.status.after_info_table',
+			static function (): void {
+				try {
+					$path = storage_path( 'app' );
+					echo view(
+						self::ALIAS . '::disk_space',
+						array(
+							'path'  => $path,
+							'space' => DiskSpace::of( $path ),
+						)
+					)->render();
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not show the disk space on System Status: ' . $e->getMessage() );
+				}
 			}
 		);
 
