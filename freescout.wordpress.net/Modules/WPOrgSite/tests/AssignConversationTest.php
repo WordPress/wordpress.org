@@ -13,9 +13,13 @@ use App\Conversation;
 use App\Mailbox;
 use App\Thread;
 use App\User;
+use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Modules\WPOrgSite\Http\Controllers\ApiAssignController;
+use Modules\WPOrgSite\Services\AssignConversation;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
 /**
@@ -83,7 +87,7 @@ final class AssignConversationTest extends TestCase {
 		$team = $this->team;
 		\Eventy::addFilter(
 			'mailbox.users_assignable',
-			static function ( $users, $mailbox ) use ( $team ) {
+			static function ( Collection $users, Mailbox $mailbox ) use ( $team ): Collection {
 				return $mailbox->users()->where( 'users.id', $team->id )->exists() ? $users->push( $team ) : $users;
 			},
 			20,
@@ -193,6 +197,96 @@ final class AssignConversationTest extends TestCase {
 
 		$this->assertSame( 200, $this->assign( $this->report->id, $this->team->id, null, $admin->id )->getStatusCode() );
 		$this->assertSame( (int) $admin->id, (int) Thread::where( 'conversation_id', $this->report->id )->where( 'action_type', Thread::ACTION_TYPE_USER_CHANGED )->value( 'created_by_user_id' ) );
+	}
+
+	/**
+	 * The conversation is locked in the assignment's own transaction before it's checked, so a change made
+	 * meanwhile, like another request assigning it, waits; and the new assignee and the line item are saved in it.
+	 *
+	 * @return void
+	 */
+	public function test_locks_the_conversation_before_assigning(): void {
+		$queries = array();
+		\DB::listen(
+			static function ( QueryExecuted $query ) use ( &$queries ): void {
+				$queries[] = array(
+					'sql'      => strtolower( $query->sql ),
+					'bindings' => $query->bindings,
+					'level'    => \DB::transactionLevel(),
+				);
+			}
+		);
+		$level = \DB::transactionLevel();
+
+		$this->assertSame( 200, $this->assign( $this->report->id, $this->team->id, $this->personal_key( $this->agent ) )->getStatusCode() );
+
+		$locks = array_keys(
+			array_filter(
+				$queries,
+				static fn( array $query ): bool => str_contains( $query['sql'], 'from `conversations`' ) && str_ends_with( $query['sql'], 'for update' )
+			)
+		);
+		$this->assertCount( 1, $locks );
+		$lock = $queries[ $locks[0] ];
+		$this->assertSame( array( (int) $this->report->id ), array_map( 'intval', $lock['bindings'] ) );
+		$this->assertGreaterThan( $level, $lock['level'] );
+
+		foreach ( array( 'update `conversations`', 'insert into `threads`' ) as $change ) {
+			$changes = array_keys(
+				array_filter(
+					$queries,
+					static fn( array $query ): bool => str_starts_with( $query['sql'], $change )
+				)
+			);
+			$this->assertNotEmpty( $changes, $change );
+			$this->assertGreaterThan( $locks[0], $changes[0], $change );
+			$this->assertSame( $lock['level'], $queries[ $changes[0] ]['level'], $change );
+		}
+	}
+
+	/**
+	 * A lock that can't be had is a 409, which can be retried, and nothing changes; other database errors aren't.
+	 *
+	 * @return void
+	 */
+	public function test_answers_409_when_the_lock_cant_be_had(): void {
+		foreach ( array( 1205, 1213 ) as $code ) {
+			$refusal = AssignConversation::assign(
+				(int) $this->report->id,
+				(int) $this->team->id,
+				$this->agent,
+				static function () use ( $code ): never {
+					throw self::query_exception( $code );
+				}
+			);
+
+			$this->assertSame( 409, $refusal[0] ?? null, (string) $code );
+		}
+		$this->assertNull( $this->report->fresh()->user_id );
+		$this->assertSame( 0, $this->assigned_line_items() );
+
+		$this->expectException( QueryException::class );
+		AssignConversation::assign(
+			(int) $this->report->id,
+			(int) $this->team->id,
+			$this->agent,
+			static function (): never {
+				throw self::query_exception( 1146 );
+			}
+		);
+	}
+
+	/**
+	 * A database error, as Laravel throws it.
+	 *
+	 * @param int $code MySQL's error code.
+	 * @return QueryException
+	 */
+	private static function query_exception( int $code ): QueryException {
+		$pdo            = new \PDOException( 'SQLSTATE[HY000]: General error: ' . $code );
+		$pdo->errorInfo = array( 'HY000', $code, 'General error' ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PDO's own property.
+
+		return new QueryException( 'select 1', array(), $pdo );
 	}
 
 	/**

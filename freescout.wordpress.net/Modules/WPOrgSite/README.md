@@ -153,8 +153,9 @@ The API & Webhooks module's `assignTo` refuses the Teams module's teams ("User n
 - **Who can be assigned:** whoever the web interface lists as an assignee of the conversation's mailbox: its agents and administrators who don't hide it and aren't deleted, and, with the Teams module, the teams that have the mailbox. Anyone else is refused (422, at `assignTo`). It knows nothing about teams itself, so it doesn't need the Teams module.
 - **Who assigns:** like the merge endpoint, a personal API key acts as its owner, and may only send `byUser` with its owner's ID. The global key needs `byUser`. That user must be able to update the conversation, as in the web interface (403), and the key must be allowed its mailbox (403). A missing conversation is 404.
 - **Sending it again:** assigning a conversation to whoever it's already assigned to changes nothing and answers the same, so a request can be retried.
+- **Concurrent changes:** as when merging, the conversation is locked and read again before the checks, in one transaction with the assignment, so the new assignee and its line item are saved together or not at all. Two requests assigning it at once make one change, not two. When the lock can't be had in time, nothing changes and it answers 409, which can be retried.
 - **Availability:** the route sits next to the merge endpoint's, under the same conditions. WPOrgHotfixes' guard for the API & Webhooks module's requests lets personal keys that aren't an administrator's call it (`assignConversation`), and checks `byUser` the way it does for merging.
-- **Code:** `Http/Controllers/ApiAssignController.php` and `Services/AssignConversation.php`. Both endpoints' controllers share `Http/Controllers/ApiRequests.php`.
+- **Code:** `Http/Controllers/ApiAssignController.php` and `Services/AssignConversation.php`. Both endpoints' controllers share `Http/Controllers/ApiRequests.php`, and their services `Services/LockedTransaction.php`.
 
 ## Setup
 
