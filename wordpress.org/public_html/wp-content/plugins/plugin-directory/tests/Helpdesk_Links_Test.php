@@ -41,41 +41,19 @@ class Helpdesk_Links_Test extends TestCase {
 	}
 
 	/**
-	 * Without FreeScout's mailbox, links go to Help Scout, as they did.
+	 * Links search FreeScout's mailbox, and open a new conversation in it with every committer; Help Scout's old conversations keep their links.
 	 *
 	 * @return void
 	 */
-	public function test_links_to_help_scout_until_freescout_is_configured(): void {
-		$this->mailbox_filter = static function (): int {
-			return 0;
-		};
-		add_filter( 'wporg_plugins_freescout_mailbox_id', $this->mailbox_filter );
-
-		$this->assertFalse( Helpdesk::is_freescout() );
-		$this->assertSame( 'Help Scout', Helpdesk::name() );
-		$this->assertSame( 'https://secure.helpscout.net/search/?query=mailbox:Plugins%20My%20Plugin', Helpdesk::search_url( 'My Plugin' ) );
-		$this->assertSame( 'https://secure.helpscout.net/conversation/1000000028/12345', Helpdesk::conversation_url( 1000000028, 12345, false ) );
-		$this->assertSame(
-			'https://secure.helpscout.net/mailbox/ad3e85554c5bd064/new-ticket/?name=Jane+Author&email=jane%40example.org&cc=bob%40example.org%2Csam%40example.org&subject=Review+in+Progress%3A+My+Plugin',
-			Helpdesk::new_conversation_url( $this->author(), array( 'bob@example.org', 'sam@example.org' ), 'Review in Progress: My Plugin' )
-		);
-	}
-
-	/**
-	 * With FreeScout's mailbox, links search it, and open a new conversation in it with every committer.
-	 *
-	 * @return void
-	 */
-	public function test_links_to_freescout_once_configured(): void {
+	public function test_links_to_freescout(): void {
 		$this->mailbox_filter = static function (): int {
 			return 3;
 		};
 		add_filter( 'wporg_plugins_freescout_mailbox_id', $this->mailbox_filter );
 
-		$this->assertTrue( Helpdesk::is_freescout() );
-		$this->assertSame( 'FreeScout', Helpdesk::name() );
 		$this->assertSame( 'https://freescout.wordpress.net/search?q=jane%40example.org&f%5Bmailbox%5D=3', Helpdesk::search_url( 'jane@example.org' ) );
 		$this->assertSame( 'https://freescout.wordpress.net/conversation/42', Helpdesk::conversation_url( 42, 12345, true ) );
+		$this->assertSame( 'https://secure.helpscout.net/conversation/1000000028/12345', Helpdesk::conversation_url( 1000000028, 12345, false ) );
 		$this->assertSame(
 			'https://freescout.wordpress.net/mailbox/3/new-ticket?to=jane%40example.org%2Cbob%40example.org&subject=Review+in+Progress%3A+My+Plugin',
 			Helpdesk::new_conversation_url( $this->author(), array( 'bob@example.org' ), 'Review in Progress: My Plugin' )

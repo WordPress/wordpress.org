@@ -128,9 +128,8 @@ class Author_Card {
 					sprintf(
 						'<a href="%s" title="%s">%s</a>',
 						esc_url( Helpdesk::search_url( $author->user_nicename ) ),
-						/* translators: %s: Helpdesk name, like FreeScout. */
-						esc_attr( sprintf( __( 'Click to search %s for mentions of this author', 'wporg-plugins' ), Helpdesk::name() ) ),
-						esc_html( Helpdesk::name() )
+						esc_attr( __( 'Click to search FreeScout for mentions of this author', 'wporg-plugins' ) ),
+						'FreeScout'
 					),
 				);
 				vprintf( '<span class="profile-sp-link">[ %s | %s ]</span>', array_map( 'wp_kses_post', $author_links ) );
@@ -148,9 +147,8 @@ class Author_Card {
 						sprintf(
 							'<a href="%s" title="%s">%s</a>',
 							esc_url( Helpdesk::search_url( $author->user_email ) ),
-							/* translators: %s: Helpdesk name, like FreeScout. */
-							esc_attr( sprintf( __( 'Click to search %s for emails sent to/from this email address', 'wporg-plugins' ), Helpdesk::name() ) ),
-							esc_html( Helpdesk::name() )
+							esc_attr( __( 'Click to search FreeScout for emails sent to/from this email address', 'wporg-plugins' ) ),
+							'FreeScout'
 						),
 					);
 					vprintf( '<span class="profile-sp-link">[ %s ]</span>', array_map( 'wp_kses_post', $author_email_links ) );
@@ -535,9 +533,8 @@ class Author_Card {
 					'<a href="%s" title="%s">%s</a>',
 					// Quoted, so the search matches the whole name, not each of its words; decoded, as readme names are stored escaped.
 					esc_url( Helpdesk::search_url( '"' . html_entity_decode( $plugin_name, ENT_QUOTES ) . '"' ) ),
-					/* translators: %s: Helpdesk name, like FreeScout. */
-					esc_attr( sprintf( __( 'Click to search %s for mentions of this plugin', 'wporg-plugins' ), Helpdesk::name() ) ),
-					esc_html( Helpdesk::name() )
+					esc_attr( __( 'Click to search FreeScout for mentions of this plugin', 'wporg-plugins' ) ),
+					'FreeScout'
 				),
 			] );
 

@@ -12,7 +12,7 @@ namespace WordPressdotorg\Plugin_Directory\Tools;
 use WP_User;
 
 /**
- * Links to FreeScout once `FREESCOUT_PLUGINS_MAILBOX_ID` is defined, and to Help Scout until then.
+ * Links to FreeScout's Plugins mailbox, `FREESCOUT_PLUGINS_MAILBOX_ID`.
  */
 class Helpdesk {
 
@@ -31,51 +31,19 @@ class Helpdesk {
 	const FREESCOUT_USER_ID = 81;
 
 	/**
-	 * Help Scout's search.
-	 *
-	 * @var string
-	 */
-	const HELPSCOUT_SEARCH_URL = 'https://secure.helpscout.net/search/';
-
-	/**
-	 * Help Scout's form for a new conversation in the Plugins mailbox.
-	 *
-	 * @var string
-	 */
-	const HELPSCOUT_NEW_URL = 'https://secure.helpscout.net/mailbox/ad3e85554c5bd064/new-ticket/';
-
-	/**
 	 * The ID of FreeScout's Plugins mailbox.
 	 *
-	 * @return int 0 while the plugins team is on Help Scout.
+	 * @return int 0 if it isn't configured.
 	 */
 	public static function freescout_mailbox_id(): int {
 		$mailbox_id = defined( 'FREESCOUT_PLUGINS_MAILBOX_ID' ) ? (int) FREESCOUT_PLUGINS_MAILBOX_ID : 0;
 
 		/**
-		 * Filters the ID of FreeScout's Plugins mailbox; links go to Help Scout while it's 0.
+		 * Filters the ID of FreeScout's Plugins mailbox.
 		 *
 		 * @param int $mailbox_id Mailbox ID.
 		 */
 		return (int) apply_filters( 'wporg_plugins_freescout_mailbox_id', $mailbox_id );
-	}
-
-	/**
-	 * Whether links go to FreeScout.
-	 *
-	 * @return bool
-	 */
-	public static function is_freescout(): bool {
-		return self::freescout_mailbox_id() > 0;
-	}
-
-	/**
-	 * The helpdesk's name.
-	 *
-	 * @return string
-	 */
-	public static function name(): string {
-		return self::is_freescout() ? 'FreeScout' : 'Help Scout';
 	}
 
 	/**
@@ -85,10 +53,6 @@ class Helpdesk {
 	 * @return string URL.
 	 */
 	public static function search_url( string $term ): string {
-		if ( ! self::is_freescout() ) {
-			return self::HELPSCOUT_SEARCH_URL . '?query=mailbox:Plugins%20' . rawurlencode( $term );
-		}
-
 		return self::freescout_url() . 'search?' . http_build_query(
 			array(
 				'q' => $term,
@@ -100,7 +64,7 @@ class Helpdesk {
 	/**
 	 * The form for a new conversation with a plugin's author, from the Plugins mailbox.
 	 *
-	 * FreeScout's form can't be given a name, or copies, so there the committers are recipients after the author, whom
+	 * FreeScout's form can't be given a name, or copies, so the committers are recipients after the author, whom
 	 * FreeScout copies on the conversation.
 	 *
 	 * @param WP_User  $author    The author.
@@ -109,18 +73,6 @@ class Helpdesk {
 	 * @return string URL.
 	 */
 	public static function new_conversation_url( WP_User $author, array $cc_emails, string $subject ): string {
-		if ( ! self::is_freescout() ) {
-			// Help Scout wants spaces as + signs, which http_build_query() writes.
-			return self::HELPSCOUT_NEW_URL . '?' . http_build_query(
-				array(
-					'name'    => $author->display_name,
-					'email'   => $author->user_email,
-					'cc'      => implode( ',', $cc_emails ),
-					'subject' => $subject,
-				)
-			);
-		}
-
 		return self::freescout_url() . 'mailbox/' . self::freescout_mailbox_id() . '/new-ticket?' . http_build_query(
 			array(
 				'to'      => implode( ',', array_merge( array( $author->user_email ), $cc_emails ) ),
@@ -130,7 +82,7 @@ class Helpdesk {
 	}
 
 	/**
-	 * A conversation from WordPress.org's copy, in the helpdesk it's in.
+	 * A conversation from WordPress.org's copy, in the helpdesk it's in: Help Scout's were never imported.
 	 *
 	 * @param int  $id        Conversation ID.
 	 * @param int  $number    Conversation number, which HelpScout's links carry.
