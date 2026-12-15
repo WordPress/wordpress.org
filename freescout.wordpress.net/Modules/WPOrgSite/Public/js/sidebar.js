@@ -28,6 +28,14 @@
 	const ANIMATE = 'wporgsite-sidebar-animate';
 
 	/**
+	 * The sidebar's class from when the button collapses it until the pointer leaves it or the keyboard moves on, so it
+	 * doesn't open over the page again right away.
+	 *
+	 * @type {string}
+	 */
+	const HELD = 'wporgsite-sidebar-held';
+
+	/**
 	 * How long the sidebar takes to collapse or expand, as in site.css, in milliseconds.
 	 *
 	 * @type {number}
@@ -210,6 +218,7 @@
 		$button.on( 'click', () => {
 			document.documentElement.classList.add( ANIMATE );
 			document.documentElement.classList.toggle( COLLAPSED );
+			$sidebar.toggleClass( HELD, isCollapsed() );
 			remember( isCollapsed() );
 			updateButton( $button );
 
@@ -223,6 +232,13 @@
 				() => window.dispatchEvent( new window.Event( 'resize' ) ),
 				DURATION + 50
 			);
+		} );
+
+		$sidebar.on( 'mouseleave', () => $sidebar.removeClass( HELD ) );
+		$sidebar.on( 'focusin', ( event ) => {
+			if ( event.target !== $button.get( 0 ) ) {
+				$sidebar.removeClass( HELD );
+			}
 		} );
 
 		// From now on, changes animate.

@@ -314,8 +314,11 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transition: margin-right 0.25s ease, clip-path 0.15s ease, box-shadow 0.15s ease;
 	}
 
-	/* Open over the page; after a moment, so passing over it on the way elsewhere doesn't. */
-	.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) {
+	/*
+	 * Open over the page; after a moment, so passing over it on the way elsewhere doesn't. Not while it's held shut by
+	 * the button that just collapsed it, which the pointer or keyboard is still on.
+	 */
+	.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) {
 		box-shadow: 4px 0 16px rgba( 0, 0, 0, 0.12 );
 		clip-path: inset( 0 -40px 0 0 );
 		transition-delay: 0s, 0.1s, 0.1s;
@@ -329,7 +332,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	 * The title's text shows and hides at once, under its initial, which zooms in over it as the sidebar closes, and out
 	 * as it opens: as it opens over the page, rather than as the pointer gets there.
 	 */
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-title, .sidebar-title > * ) {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-title, .sidebar-title > * ) {
 		transition: color 0s linear 0.1s, opacity 0s linear 0.1s;
 	}
 
@@ -337,7 +340,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transition: transform 0.15s ease;
 	}
 
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-title[data-wporgsite-initial]::before {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-title[data-wporgsite-initial]::before {
 		transition-delay: 0.1s;
 	}
 
@@ -346,7 +349,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transition: all 0s 0.15s allow-discrete, opacity 0.15s ease 0.1s, color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
 	}
 
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-buttons, .sidebar-buttons .btn, .sidebar-buttons .btn .glyphicon, .sidebar-buttons .caret, .btn-sidebar, .sidebar-new-conv ) {
 		transition-delay: 0.1s, 0.1s, 0s, 0s, 0s, 0s;
 	}
 
@@ -354,7 +357,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transition: all 0s 0.15s allow-discrete, color 0.15s ease 0.1s;
 	}
 
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-menu > li.active, .sidebar-menu > li.active > a ) {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-menu > li.active, .sidebar-menu > li.active > a ) {
 		transition-delay: 0.1s;
 	}
 
@@ -362,7 +365,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		transition: all 0s 0.15s allow-discrete;
 	}
 
-	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
+	.wporgsite-sidebar-animate.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
 		transition: all 0s 0.1s allow-discrete, opacity 0.15s ease 0.1s;
 	}
 
