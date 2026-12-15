@@ -59,6 +59,13 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	public const HEADER_KEY = 'wporgsite.header';
 
 	/**
+	 * Where the browser remembers which of a conversation's sidebar panels are closed, as panels.js's KEY.
+	 *
+	 * @var string
+	 */
+	public const PANELS_KEY = 'wporgsite.panels';
+
+	/**
 	 * Request attribute set once the page's layout renders.
 	 *
 	 * @var string
@@ -130,6 +137,7 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/saved-replies.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/sidebar.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/header.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/panels.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/discard.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/editor.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/settings.js';
@@ -569,8 +577,9 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	}
 
 	/**
-	 * The script in the page's head that collapses the sidebar, and pins a conversation's header, if the agent's browser
-	 * remembers them so, before the page shows; with core's nonce, which its Content Security Policy may ask for.
+	 * The script in the page's head that collapses the sidebar, pins a conversation's header, and hides the sidebar
+	 * panels panels.js closes, if the agent's browser remembers them so, before the page shows; with core's nonce,
+	 * which its Content Security Policy may ask for.
 	 *
 	 * @param bool $alt_design Whether the agent uses the alternate conversation design, which has no header to pin.
 	 * @return string Script.
@@ -594,6 +603,9 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 		foreach ( $classes as $key => [ $value, $class ] ) {
 			$script .= 'if(localStorage.getItem(' . json_encode( $key ) . ')===' . json_encode( $value ) . '){document.documentElement.classList.add(' . json_encode( $class ) . ')}';
 		}
+
+		// Until panels.js closes them, as Bootstrap knows them, and removes this.
+		$script .= 'var p=JSON.parse(localStorage.getItem(' . json_encode( self::PANELS_KEY ) . ')||"[]").filter(function(n){return/^collapse-[\\w-]+$/.test(n)});if(p.length){var s=document.createElement("style");s.id="wporgsite-panels";s.textContent="@media (min-width:1101px){"+p.map(function(n){return".conv-sidebar-block ."+n+".in"}).join()+"{display:none}}";document.head.appendChild(s)}';
 
 		return '<script' . $nonce . '>try{' . $script . '}catch(e){}</script>';
 	}
