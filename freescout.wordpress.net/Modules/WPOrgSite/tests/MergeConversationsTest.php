@@ -77,7 +77,7 @@ final class MergeConversationsTest extends TestCase {
 	}
 
 	/**
-	 * The reply's threads move to the review, the reply goes to Deleted, and the review keeps its status.
+	 * The reply's threads move to the review, and the reply goes to Deleted.
 	 *
 	 * @return void
 	 */
@@ -96,7 +96,6 @@ final class MergeConversationsTest extends TestCase {
 		$this->assertSame( 1, Thread::where( 'conversation_id', $this->review->id )->where( 'type', Thread::TYPE_CUSTOMER )->count() );
 		$this->assertSame( 1, Thread::where( 'conversation_id', $this->review->id )->where( 'action_type', Thread::ACTION_TYPE_MERGED )->count() );
 		$this->assertSame( Conversation::STATE_DELETED, (int) $this->reply->fresh()->state );
-		$this->assertSame( Conversation::STATUS_CLOSED, (int) $this->review->fresh()->status );
 
 		// It's gone: merging it again is refused.
 		$this->assertSame( 422, $this->merge( $this->review->id, $this->reply->id, $this->personal_key( $this->agent ) )->getStatusCode() );

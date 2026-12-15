@@ -133,7 +133,7 @@ The API & Webhooks module's API has no merge, which the plugins team's tools nee
 - every thread moves;
 - both conversations get a "merged" line item;
 - 123 goes to Deleted;
-- the status of `conversationId` stays as it is.
+- `conversationId` keeps its status, except that FreeScout releases after 1.8.252 reopen it, making it Active, when 123 was Active, so the reply that came in shows as waiting for an answer.
 
 It answers `{"conversationId": …, "mergedConversationId": 123}`.
 
