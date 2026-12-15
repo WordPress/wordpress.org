@@ -1392,25 +1392,6 @@ add_filter( 'wporg_noindex_request', 'wporg_themes_noindex_request' );
 add_filter( 'wporg_hreflang_enabled', '__return_true' );
 
 /**
- * Get the current front-end requested URL.
- */
-function wporg_themes_get_current_url( $path_only = false ) {
-	// Back-compat: TODO: Used by hreflang links.
-	$link = \WordPressdotorg\SEO\Canonical\get_canonical_url();
-
-	if ( $path_only && $link ) {
-		$path = parse_url( $link, PHP_URL_PATH );
-		if ( $query = parse_url( $link, PHP_URL_QUERY ) ) {
-			$path .= '?' . $query;
-		}
-
-		return $path;
-	}
-
-	return $link;
-}
-
-/**
  * Filter the WordPress.org SEO plugin Canonical location to respect Theme Directory differences.
  */
 function wporg_themes_canonical_url( $url ) {

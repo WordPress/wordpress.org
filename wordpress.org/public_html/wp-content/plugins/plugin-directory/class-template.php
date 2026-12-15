@@ -1209,25 +1209,6 @@ class Template {
 	}
 
 	/**
-	 * Get the current front-end requested URL.
-	 */
-	public static function get_current_url( $path_only = false ) {
-
-		$link = \WordPressdotorg\SEO\Canonical\get_canonical_url();
-
-		if ( $path_only && $link ) {
-			$path = parse_url( $link, PHP_URL_PATH );
-			if ( $query = parse_url( $link, PHP_URL_QUERY ) ) {
-				$path .= '?' . $query;
-			}
-
-			return $path;
-		}
-
-		return $link;
-	}
-
-	/**
 	 * Filter the WordPress.org Canonical URL to understand the Plugin Directory.
 	 */
 	public static function wporg_canonical_url( $link ) {

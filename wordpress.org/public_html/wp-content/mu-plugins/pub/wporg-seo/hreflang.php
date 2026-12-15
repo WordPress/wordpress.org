@@ -94,7 +94,7 @@ function get_sites(): array {
 		return $sites;
 	}
 
-	$sites = $wpdb->get_results( 'SELECT locale, subdomain FROM wporg_locales', OBJECT_K );
+	$sites = $wpdb->get_results( 'SELECT locale, subdomain FROM wporg_locales', OBJECT_K ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- No API reads the locales table; cached above.
 	if ( ! $sites ) {
 		return array();
 	}
