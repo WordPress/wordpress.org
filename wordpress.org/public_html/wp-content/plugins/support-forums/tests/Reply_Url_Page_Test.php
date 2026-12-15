@@ -125,7 +125,7 @@ class Reply_Url_Page_Test extends WP_UnitTestCase {
 
 		for ( $position = 1; $position <= 16; $position++ ) {
 			$status = bbp_get_public_status_id();
-			if ( 1 === $position ) {
+			if ( 1 === $position && 'archived' !== $first_reply_status ) {
 				$status = $first_reply_status;
 			} elseif ( 16 === $position ) {
 				$status = $last_reply_status;
@@ -145,6 +145,11 @@ class Reply_Url_Page_Test extends WP_UnitTestCase {
 					'topic_id' => $topic_id,
 				)
 			);
+
+			// Moderators archive through archive_post(), which also counts the reply as hidden.
+			if ( 1 === $position && 'archived' === $first_reply_status ) {
+				Plugin::get_instance()->moderators->archive_post( $reply_id );
+			}
 		}
 
 		return array( $topic_id, $reply_id );
