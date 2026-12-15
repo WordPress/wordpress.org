@@ -77,7 +77,8 @@ final class MergeConversationsTest extends TestCase {
 	}
 
 	/**
-	 * The reply's threads move to the review, and the reply goes to Deleted.
+	 * The reply's threads move to the review, the reply goes to Deleted, and the review gets the status core's merge
+	 * gives it.
 	 *
 	 * @return void
 	 */
@@ -96,6 +97,7 @@ final class MergeConversationsTest extends TestCase {
 		$this->assertSame( 1, Thread::where( 'conversation_id', $this->review->id )->where( 'type', Thread::TYPE_CUSTOMER )->count() );
 		$this->assertSame( 1, Thread::where( 'conversation_id', $this->review->id )->where( 'action_type', Thread::ACTION_TYPE_MERGED )->count() );
 		$this->assertSame( Conversation::STATE_DELETED, (int) $this->reply->fresh()->state );
+		$this->assertSame( self::merged_status(), (int) $this->review->fresh()->status );
 
 		// It's gone: merging it again is refused.
 		$this->assertSame( 422, $this->merge( $this->review->id, $this->reply->id, $this->personal_key( $this->agent ) )->getStatusCode() );
@@ -193,6 +195,18 @@ final class MergeConversationsTest extends TestCase {
 		$this->assertNotEmpty( $moves );
 		$this->assertGreaterThan( $locks[0], $moves[0] );
 		$this->assertSame( $lock['level'], $queries[ $moves[0] ]['level'] );
+	}
+
+	/**
+	 * The review's status after the active reply is merged into it, which is core's to decide.
+	 *
+	 * FreeScout after 1.8.255 makes it active, so the reply doesn't stay hidden in Closed
+	 * (`Conversation::takeOverMergedState()`); before, it stayed closed.
+	 *
+	 * @return int
+	 */
+	private static function merged_status(): int {
+		return method_exists( Conversation::class, 'takeOverMergedState' ) ? Conversation::STATUS_ACTIVE : Conversation::STATUS_CLOSED;
 	}
 
 	/**

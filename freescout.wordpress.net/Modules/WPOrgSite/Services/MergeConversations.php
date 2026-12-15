@@ -21,14 +21,12 @@ use Illuminate\Database\QueryException;
  */
 final class MergeConversations {
 
-	/**
-	 * MySQL's errors for a lock that couldn't be had: lock wait timeout, deadlock.
-	 */
-	private const LOCK_ERRORS = array( 1205, 1213 );
+	use LockedTransaction;
 
 	/**
-	 * Merges a conversation into another, as core does: every thread moves, both get a "merged" line item, the
-	 * merged one goes to Deleted, and the other one keeps its status, unless newer core reopens it for an active one.
+	 * Merges a conversation into another, as core does: every thread moves, both get a "merged" line item, and the
+	 * merged one goes to Deleted. Core decides the other one's status: FreeScout after 1.8.255 makes it active when
+	 * the merged one was active, and keeps its status otherwise.
 	 *
 	 * Both conversations are locked and read again before the checks, in one transaction with the merge. A change
 	 * made before, like a move to another mailbox or another request merging the same conversation, is seen by the
@@ -45,39 +43,31 @@ final class MergeConversations {
 	 * @throws QueryException When the database fails for another reason than the locks.
 	 */
 	public static function merge( int $into_id, int $merged_id, User $user, ?callable $allowed = null ): ?array {
-		try {
-			return \DB::transaction(
-				static function () use ( $into_id, $merged_id, $user, $allowed ): ?array {
-					// In the order of their IDs, so two requests merging the same pair wait for each other instead of deadlocking.
-					$locked = Conversation::query()
-						->whereIn( 'id', array( $into_id, $merged_id ) )
-						->orderBy( 'id' )
-						->lockForUpdate()
-						->get()
-						->keyBy( 'id' );
-					$into   = $locked->get( $into_id );
-					$merged = $locked->get( $merged_id );
+		return self::in_locked_transaction(
+			static function () use ( $into_id, $merged_id, $user, $allowed ): ?array {
+				// In the order of their IDs, so two requests merging the same pair wait for each other instead of deadlocking.
+				$locked = Conversation::query()
+					->whereIn( 'id', array( $into_id, $merged_id ) )
+					->orderBy( 'id' )
+					->lockForUpdate()
+					->get()
+					->keyBy( 'id' );
+				$into   = $locked->get( $into_id );
+				$merged = $locked->get( $merged_id );
 
-					$refusal = ( null !== $allowed ? $allowed( $into, $merged ) : null ) ?? self::refusal( $into, $merged, $user );
-					if ( null !== $refusal ) {
-						return $refusal;
-					}
-
-					if ( ! $into->mergeConversations( $merged, $user ) ) {
-						return array( 422, 'The conversations could not be merged' );
-					}
-
-					return null;
+				$refusal = ( null !== $allowed ? $allowed( $into, $merged ) : null ) ?? self::refusal( $into, $merged, $user );
+				if ( null !== $refusal ) {
+					return $refusal;
 				}
-			);
-		} catch ( QueryException $e ) {
-			$driver_code = (int) ( $e->errorInfo[1] ?? 0 ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- PDO's own property.
-			if ( in_array( $driver_code, self::LOCK_ERRORS, true ) ) {
-				return array( 409, 'The conversations are being changed by another request: try again' );
-			}
 
-			throw $e;
-		}
+				if ( ! $into->mergeConversations( $merged, $user ) ) {
+					return array( 422, 'The conversations could not be merged' );
+				}
+
+				return null;
+			},
+			'The conversations are being changed by another request: try again'
+		);
 	}
 
 	/**

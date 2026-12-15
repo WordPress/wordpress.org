@@ -134,7 +134,7 @@ The API & Webhooks module's API has no merge, which the plugins team's tools nee
 - every thread moves;
 - both conversations get a "merged" line item;
 - 123 goes to Deleted;
-- `conversationId` keeps its status, except that FreeScout releases after 1.8.252 reopen it, making it Active, when 123 was Active, so the reply that came in shows as waiting for an answer.
+- the status of `conversationId` is core's: FreeScout after 1.8.255 makes it active when 123 was active, so the reply doesn't stay hidden in Closed, and keeps it otherwise.
 
 It answers `{"conversationId": …, "mergedConversationId": 123}`.
 
@@ -143,6 +143,19 @@ It answers `{"conversationId": …, "mergedConversationId": 123}`.
 - **Concurrent changes:** both conversations are locked and read again before the checks, in one transaction with the merge. A change made before, like a move to another mailbox or another request merging the same conversation, is refused by the checks. One made meanwhile waits for the merge to commit. When the locks can't be had in time (a lock wait timeout or a deadlock), nothing is merged and it answers 409, which can be retried. A failure halfway rolls the whole merge back.
 - **Availability:** the route is only there while the API & Webhooks module is on, behind its API keys. If finding that module fails, the failure is logged and the module's other routes stay. WPOrgHotfixes' guard for that module's requests lets personal keys that aren't an administrator's call it (`mergeConversations`), and checks `byUser` the way it does for the module's own endpoints.
 - **Code:** `Http/Controllers/ApiMergeController.php` and `Services/MergeConversations.php`.
+
+## Assigning conversations through the API
+
+The API & Webhooks module's `assignTo` refuses the Teams module's teams ("User not found"), which the plugins team's tools assign conversations to. The Teams module stores a team as a user with the deleted status. Core's assignee list, `Mailbox::usersAssignable()`, leaves deleted users out, and the Teams module adds the mailbox's teams back to it, so the web interface lists them.
+
+**`POST /api/conversations/{conversationId}/assign`**, with `{"assignTo": 99}`, assigns `conversationId` to user or team 99. It does what the web interface does, `Conversation::changeUser()`: an "assigned" line item, and the events that run workflows. It answers `{"conversationId": …, "assignTo": 99}`.
+
+- **Who can be assigned:** whoever the web interface lists as an assignee of the conversation's mailbox: its agents and administrators who don't hide it and aren't deleted, and, with the Teams module, the teams that have the mailbox. Anyone else is refused (422, at `assignTo`). It knows nothing about teams itself, so it doesn't need the Teams module.
+- **Who assigns:** like the merge endpoint, a personal API key acts as its owner, and may only send `byUser` with its owner's ID. The global key needs `byUser`. That user must be able to update the conversation, as in the web interface (403), and the key must be allowed its mailbox (403). A missing conversation is 404.
+- **Sending it again:** assigning a conversation to whoever it's already assigned to changes nothing and answers the same, so a request can be retried.
+- **Concurrent changes:** as when merging, the conversation is locked and read again before the checks, in one transaction with the assignment, so the new assignee and its line item are saved together or not at all. Two requests assigning it at once make one change, not two. When the lock can't be had in time, nothing changes and it answers 409, which can be retried.
+- **Availability:** the route sits next to the merge endpoint's, under the same conditions. WPOrgHotfixes' guard for the API & Webhooks module's requests lets personal keys that aren't an administrator's call it (`assignConversation`), and checks `byUser` the way it does for merging.
+- **Code:** `Http/Controllers/ApiAssignController.php` and `Services/AssignConversation.php`. Both endpoints' controllers share `Http/Controllers/ApiRequests.php`, and their services `Services/LockedTransaction.php`.
 
 ## Setup
 
