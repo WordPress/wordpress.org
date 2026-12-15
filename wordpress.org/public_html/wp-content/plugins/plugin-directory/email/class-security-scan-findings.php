@@ -14,7 +14,8 @@ namespace WordPressdotorg\Plugin_Directory\Email;
  * whether the scanned release was blocked from being served pending review.
  *
  * Expects a `record` arg: the completed scan record built by
- * `Plugin_Scan_Gandalf`, with findings ordered highest risk first.
+ * `Plugin_Scan_Gandalf`, with findings ordered highest risk first and,
+ * when blocked, the `block_risk_score` that blocked it.
  */
 class Security_Scan_Findings extends Markdown_Base {
 
@@ -50,38 +51,106 @@ class Security_Scan_Findings extends Markdown_Base {
 	 * @return string The email content.
 	 */
 	public function markdown(): string {
-		$record = $this->args['record'];
+		$record  = $this->args['record'];
+		$version = $this->excerpt( (string) $record['version'], 32 );
 
-		$greeting = sprintf(
-			/* translators: %s: Committer's display name. */
-			__( 'Howdy %s,', 'wporg-plugins' ),
-			$this->user_text( $this->user )
+		[ $blocking, $informative ] = $this->split_findings();
+
+		$parts = array(
+			sprintf(
+				/* translators: %s: Committer's display name. */
+				__( 'Howdy %s,', 'wporg-plugins' ),
+				$this->user_text( $this->user )
+			),
 		);
 
-		$intro = sprintf(
+		if ( 'blocked' !== $record['action'] ) {
+			$parts[] = sprintf(
+				/* translators: 1: Plugin name. 2: Plugin version. 3: URL to the automated security review documentation. */
+				__( 'An automated security review of %1$s %2$s reported the following findings. Learn more about these reviews in the [plugin developer handbook](%3$s).', 'wporg-plugins' ),
+				$this->excerpt( $this->plugin_title(), 200 ),
+				$version,
+				'https://developer.wordpress.org/plugins/wordpress-org/automated-security-review/'
+			);
+			$parts[] = __( 'Please review the findings and address them in an upcoming release.', 'wporg-plugins' );
+
+			if ( $informative ) {
+				array_push( $parts, '### ' . __( 'Findings', 'wporg-plugins' ), $this->findings_text( $informative, (string) $record['release_ref'] ), '---' );
+			}
+
+			$parts[] = __( 'If you have questions or believe a finding does not apply, please reply to this email with the details.', 'wporg-plugins' );
+
+			return implode( "\n\n", $parts );
+		}
+
+		$parts[] = sprintf(
 			/* translators: 1: Plugin name. 2: Plugin version. 3: URL to the automated security review documentation. */
-			__( 'An automated security review of %1$s %2$s reported the following findings. Learn more about these reviews in the [plugin developer handbook](%3$s).', 'wporg-plugins' ),
+			_n(
+				'An automated security review of %1$s %2$s found an issue serious enough to block this version from being offered as an update. Sites already running the plugin stay on their current version until it is resolved. Learn more about these reviews in the [plugin developer handbook](%3$s).',
+				'An automated security review of %1$s %2$s found issues serious enough to block this version from being offered as an update. Sites already running the plugin stay on their current version until they are resolved. Learn more about these reviews in the [plugin developer handbook](%3$s).',
+				count( $blocking ),
+				'wporg-plugins'
+			),
 			$this->excerpt( $this->plugin_title(), 200 ),
-			$this->excerpt( (string) $record['version'], 32 ),
+			$version,
 			'https://developer.wordpress.org/plugins/wordpress-org/automated-security-review/'
 		);
 
-		if ( 'blocked' === $record['action'] ) {
-			$action = __( 'The issues found were severe enough to block this version from being offered as an update. Sites running a previous version keep receiving that version. Please address the findings and release a new version.', 'wporg-plugins' );
-		} else {
-			$action = __( 'Please review the findings and address them in an upcoming release.', 'wporg-plugins' );
+		$parts[] = '### ' . __( 'Blocking this release', 'wporg-plugins' );
+		$parts[] = $this->findings_text( $blocking, (string) $record['release_ref'] );
+
+		$parts[] = '### ' . __( 'How to get this release unblocked', 'wporg-plugins' );
+		$parts[] = '- ' . _n(
+			'**Please fix the issue above and release a new version.** The new version is reviewed automatically and offered as an update once no blocking issues remain.',
+			'**Please fix the issues above and release a new version.** The new version is reviewed automatically and offered as an update once no blocking issues remain.',
+			count( $blocking ),
+			'wporg-plugins'
+		) . "\n- " . sprintf(
+			/* translators: %s: Plugin version. */
+			_n(
+				'**If you think this was flagged by mistake,** reply to this email and let us know why. We’ll take another look and can release version %s as it is.',
+				'**If you think any of these were flagged by mistake,** reply to this email and let us know why. We’ll take another look and can release version %s as it is.',
+				count( $blocking ),
+				'wporg-plugins'
+			),
+			$version
+		);
+
+		if ( $informative ) {
+			$parts[] = '---';
+			$parts[] = '### ' . __( 'For your information', 'wporg-plugins' );
+			$parts[] = __( 'These findings do not affect this release. Please review them and address them in a future version.', 'wporg-plugins' );
+			$parts[] = $this->findings_text( $informative, (string) $record['release_ref'] );
 		}
-
-		$parts = [ $greeting, $intro, $action ];
-
-		$findings = $this->findings_text( $record );
-		if ( '' !== $findings ) {
-			array_push( $parts, $findings, '---' );
-		}
-
-		$parts[] = __( 'If you have questions or believe a finding does not apply, please reply to this email with the details.', 'wporg-plugins' );
 
 		return implode( "\n\n", $parts );
+	}
+
+	/**
+	 * Split the findings into those that block the release and the rest.
+	 *
+	 * Only a blocked record carries the block threshold; an advisory one blocks nothing.
+	 *
+	 * @return array[] The blocking findings, then the informative ones.
+	 */
+	private function split_findings(): array {
+		$record = $this->args['record'];
+
+		if ( 'blocked' !== $record['action'] ) {
+			return array( array(), $record['findings'] );
+		}
+
+		$blocking    = array();
+		$informative = array();
+		foreach ( $record['findings'] as $finding ) {
+			if ( (float) $finding['risk_score'] >= $record['block_risk_score'] ) {
+				$blocking[] = $finding;
+			} else {
+				$informative[] = $finding;
+			}
+		}
+
+		return array( $blocking, $informative );
 	}
 
 	/**
@@ -102,20 +171,16 @@ class Security_Scan_Findings extends Markdown_Base {
 	 * contractually guaranteed. The title line ends in two spaces to
 	 * hard-break in Markdown.
 	 *
-	 * @param array $record The completed scan record.
-	 * @return string The findings, or an empty string without findings.
+	 * @param array  $findings    The findings to format.
+	 * @param string $release_ref The scanned release ref.
+	 * @return string The findings.
 	 */
-	private function findings_text( array $record ): string {
-		$items = [];
+	private function findings_text( array $findings, string $release_ref ): string {
+		$items = array();
 
-		foreach ( $record['findings'] as $finding ) {
+		foreach ( $findings as $finding ) {
 			$title = $this->excerpt( (string) ( $finding['title'] ?? '' ), 300 );
-
-			$item = sprintf(
-				'**%1$s** — %2$s',
-				number_format_i18n( (float) ( $finding['risk_score'] ?? 0 ), 1 ),
-				$title ?: __( '(no summary provided)', 'wporg-plugins' )
-			);
+			$item  = '**' . ( '' !== $title ? $title : __( '(no summary provided)', 'wporg-plugins' ) ) . '**';
 
 			if ( ! empty( $finding['file_path'] ) ) {
 				$file_path = $this->excerpt( (string) $finding['file_path'], 200 );
@@ -125,7 +190,7 @@ class Security_Scan_Findings extends Markdown_Base {
 				$item .= sprintf(
 					"  \n[%1\$s](%2\$s)",
 					$file_path . ( $line ? ':' . $line : '' ),
-					$this->file_url( (string) $record['release_ref'], (string) $finding['file_path'], $line )
+					$this->file_url( $release_ref, (string) $finding['file_path'], $line )
 				);
 			}
 
@@ -142,11 +207,7 @@ class Security_Scan_Findings extends Markdown_Base {
 			$items[] = $item;
 		}
 
-		if ( ! $items ) {
-			return '';
-		}
-
-		return '### ' . __( 'Findings', 'wporg-plugins' ) . "\n\n" . implode( "\n\n---\n\n", $items );
+		return implode( "\n\n---\n\n", $items );
 	}
 
 	/**

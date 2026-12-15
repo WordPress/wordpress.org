@@ -1,0 +1,35 @@
+{
+	"name": "wporg-try",
+	"version": "1.0.0",
+	"description": "Theme for WordPress.org Try WordPress",
+	"author": "WordPress.org",
+	"license": "GPL-2.0-or-later",
+	"private": true,
+	"repository": {
+		"type": "svn",
+		"url": "https://meta.svn.wordpress.org/sites/trunk/wordpress.org/public_html/wp-content/themes/pub/wporg-try/"
+	},
+	"engines": {
+		"node": ">=24"
+	},
+	"scripts": {
+		"build": "wp-scripts build",
+		"start": "wp-scripts start",
+		"format": "wp-scripts format src eslint.config.js webpack.config.js",
+		"lint:js": "wp-scripts lint-js src tests eslint.config.js webpack.config.js && tsc --noEmit",
+		"lint:css": "wp-scripts lint-style \"*.css\" \"src/**/*.css\"",
+		"test": "node --test tests/unit/*.mjs",
+		"test:browser": "node --test tests/browser.mjs"
+	},
+	"devDependencies": {
+		"@php-wasm/progress": "3.1.68",
+		"@types/react": "18.3.32",
+		"@types/react-dom": "18.3.7",
+		"@wordpress/element": "10.3.0",
+		"@wordpress/i18n": "7.3.0",
+		"@wordpress/scripts": "36.0.0",
+		"@wp-playground/client": "3.1.68",
+		"playwright": "1.65.2",
+		"typescript": "5.9.3"
+	}
+}

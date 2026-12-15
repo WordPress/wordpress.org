@@ -246,7 +246,7 @@ class Photo {
 	 * Calling `exif_read_data()` directly on the Google Storage 'gs://' stream
 	 * wrapper seems touchy, failing to obtain EXIF data more times than not,
 	 * though it appears to be related to the image files themselves and doesn't
-	 * affect all files. Perhaps the stream is not a seekable as the
+	 * affect all files. Perhaps the stream is not as seekable as the
 	 * `exif_read_data()` docs suggest it needs to be.
 	 *
 	 * This function essentially copies `wp_read_image_metadata()`. If that
@@ -493,11 +493,11 @@ $exif = self::exif_read_data_as_data_stream( $file );
 	}
 
 	/**
-	 * Returns an array of post statuses for which a photo can or had been
-	 * associated.
+	 * Returns an array of post statuses for which a photo is, or had been,
+	 * associated with.
 	 *
 	 * These post statuses will be included in checks for already generated
-	 * photo hashes. This basically consists of posts statuses from
+	 * photo hashes. This basically consists of post statuses from
 	 * `self::get_post_statuses_with_photo()` and any added by the filter
 	 * (mainly to include new post statuses that don't actively have a photo
 	 * associated with them but did at one point, e.g. rejected photos).
@@ -641,7 +641,7 @@ $exif = self::exif_read_data_as_data_stream( $file );
 	 * Automatically assigns categories to a photo.
 	 *
 	 * Categories are predefined and are only automatically assigned if it looks
-	 * like the photo matches one or more of the categories (based on suggestested
+	 * like the photo matches one or more of the categories (based on suggested
 	 * tags).
 	 *
 	 * @param int $image_id Photo attachment ID.
@@ -731,7 +731,7 @@ $exif = self::exif_read_data_as_data_stream( $file );
 			return false;
 		}
 
-		// Assign colors of 40% dominance in the image or highter (and only return array keys).
+		// Assign colors of 40% dominance in the image or higher (and only return array keys).
 		$colors_to_assign = array_keys( array_filter( $colors, function( $val ) { return $val > 0.4; } ) );
 
 		// Look for colors detected in labels.
@@ -883,7 +883,7 @@ $exif = self::exif_read_data_as_data_stream( $file );
 	 *
 	 * @param int       $post_id The ID of the photo post type post.
 	 * @return string[] Associative array of the safe search assessment of the
-	 *                  likelihood of eacho of these five categories being
+	 *                  likelihood of each of these five categories being
 	 *                  present in the photo: adult, medical, racy, spoof,
 	 *                  violence. Values can be UNKNOWN, VERY_UNLIKELY, UNLIKELY,
 	 *                  POSSIBLE, LIKELY, and HIGHLY_LIKELY.

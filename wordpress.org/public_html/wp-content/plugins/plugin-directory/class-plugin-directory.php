@@ -14,6 +14,17 @@ use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
 class Plugin_Directory {
 
 	/**
+	 * The plugin page sections the directory supplies, and the shortcode that renders each.
+	 *
+	 * @var array
+	 */
+	const SECTION_SHORTCODES = array(
+		'screenshots' => 'wporg-plugins-screenshots',
+		'developers'  => 'wporg-plugins-developers',
+		'reviews'     => 'wporg-plugins-reviews',
+	);
+
+	/**
 	 * Fetch the instance of the Plugin_Directory class.
 	 *
 	 * @static
@@ -519,6 +530,9 @@ class Plugin_Directory {
 
 		add_filter( 'get_term', array( __NAMESPACE__ . '\I18n', 'translate_term' ) );
 		add_filter( 'the_content', array( $this, 'translate_post_content' ), 1, 2 );
+		add_filter( 'the_content', array( $this, 'strip_section_comments' ), 8, 2 );
+		remove_filter( 'the_content', 'do_shortcode', 11 );
+		add_filter( 'the_content', array( $this, 'do_shortcodes' ), 11, 2 );
 		add_filter( 'the_title', array( $this, 'translate_post_title' ), 1, 2 );
 		add_filter( 'single_post_title', array( $this, 'translate_post_title' ), 1, 2 );
 		add_filter( 'get_the_excerpt', array( $this, 'translate_post_excerpt' ), 1, 2 );
@@ -1116,6 +1130,61 @@ class Plugin_Directory {
 	}
 
 	/**
+	 * Drops HTML comments from a readme section, as the readme parser does, before blocks are parsed.
+	 *
+	 * @param string $content Post content.
+	 * @param string $section Optional. Which readme section is being rendered.
+	 * @return string
+	 */
+	public function strip_section_comments( $content, $section = null ) {
+		if ( is_null( $section ) ) {
+			return $content;
+		}
+
+		// Scanned, as a pattern fails on a very long comment.
+		$kept  = '';
+		$from  = 0;
+		$start = strpos( $content, '<!--' );
+
+		while ( false !== $start ) {
+			$kept .= substr( $content, $from, $start - $from );
+			$end   = strpos( $content, '-->', $start + 4 );
+			$from  = false === $end ? strlen( $content ) : $end + 3;
+			$start = strpos( $content, '<!--', $from );
+		}
+
+		// The text around a removed comment can form one, which stays as text.
+		return str_replace( '<!--', '&lt;!--', $kept . substr( $content, $from ) );
+	}
+
+	/**
+	 * Expands shortcodes, which in a readme section are only the video embeds.
+	 *
+	 * @param string $content Post content.
+	 * @param string $section Optional. Which readme section is being rendered.
+	 * @return string
+	 */
+	public function do_shortcodes( $content, $section = null ) {
+		if ( is_null( $section ) ) {
+			return do_shortcode( $content );
+		}
+
+		// A section the directory supplies also gets the shortcode that renders it.
+		$allowed = array( 'youtube', 'vimeo', self::SECTION_SHORTCODES[ $section ] ?? '' );
+
+		$keep_as_text = static function ( $output, $tag, $attr, $m ) use ( $allowed ) {
+			return in_array( $tag, $allowed, true ) ? $output : $m[0];
+		};
+
+		add_filter( 'pre_do_shortcode_tag', $keep_as_text, 10, 4 );
+		try {
+			return do_shortcode( $content );
+		} finally {
+			remove_filter( 'pre_do_shortcode_tag', $keep_as_text );
+		}
+	}
+
+	/**
 	 * Returns the requested page's title, translated.
 	 *
 	 * @param string $title
@@ -1419,6 +1488,12 @@ class Plugin_Directory {
 
 		// Handle a redirect for /$plugin/$tab_name/ to /$plugin/#$tab_name.
 		if ( get_query_var( 'redirect_plugin' ) && get_query_var( 'redirect_plugin_tab' ) ) {
+			// The old developer FAQ at /about/faq/ matches the plugin tab rule.
+			if ( 'about' === get_query_var( 'redirect_plugin' ) && 'faq' === get_query_var( 'redirect_plugin_tab' ) ) {
+				wp_safe_redirect( 'https://developer.wordpress.org/plugins/wordpress-org/plugin-developer-faq/', 301 );
+				die();
+			}
+
 			wp_safe_redirect( site_url( get_query_var( 'redirect_plugin' ) . '/#' . get_query_var( 'redirect_plugin_tab' ) ), 301 );
 			die();
 		}
@@ -1448,6 +1523,10 @@ class Plugin_Directory {
 					wp_safe_redirect( home_url( '/developers/add/' ), 301 );
 				} elseif ( isset( $path[1] ) && 'validator' == $path[1] ) {
 					wp_safe_redirect( home_url( '/developers/readme-validator/' ), 301 );
+				} elseif ( isset( $path[1] ) && 'readme.txt' === $path[1] ) {
+					wp_safe_redirect( home_url( '/readme.txt' ), 301 );
+				} elseif ( isset( $path[1] ) && 'svn' === $path[1] ) {
+					wp_safe_redirect( 'https://developer.wordpress.org/plugins/wordpress-org/how-to-use-subversion/', 301 );
 				} else {
 					wp_safe_redirect( home_url( '/developers/' ), 301 );
 				}
@@ -1591,6 +1670,7 @@ class Plugin_Directory {
 	 */
 	function filter_redirect_hosts( $hosts ) {
 		$hosts[] = 'playground.wordpress.net';
+		$hosts[] = 'developer.wordpress.org';
 
 		return $hosts;
 	}
@@ -1698,10 +1778,11 @@ class Plugin_Directory {
 	 */
 	public function split_post_content_into_pages( $content ) {
 		$_pages        = preg_split( '#<!--section=(.+?)-->#', ltrim( $content ), - 1, PREG_SPLIT_DELIM_CAPTURE | PREG_SPLIT_NO_EMPTY );
-		$content_pages = array(
-			'screenshots' => '[wporg-plugins-screenshots]',
-			'developers'  => '[wporg-plugins-developers]',
-			'reviews'     => '[wporg-plugins-reviews]',
+		$content_pages = array_map(
+			static function ( $shortcode ) {
+				return "[{$shortcode}]";
+			},
+			self::SECTION_SHORTCODES
 		);
 
 		for ( $i = 0; $i < count( $_pages ); $i += 2 ) {

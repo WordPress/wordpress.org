@@ -89,11 +89,12 @@ final class SpamCheckTest extends TestCase {
 	 * @return void
 	 */
 	public function test_spam_is_marked(): void {
-		$this->answers->append( new Response( 200, array(), 'true' ) );
+		$this->answers->append( new Response( 200, array( 'X-akismet-guid' => '5d41402abc4b2a76b9719d911017c592' ), 'true' ) );
 
 		$conversation = $this->filter();
 
 		$this->assertTrue( $conversation->isSpam() );
+		$this->assertSame( '5d41402abc4b2a76b9719d911017c592', $conversation->getMeta( WPOrgAkismetServiceProvider::META )['guid'] );
 		$this->assertSame( Folder::TYPE_SPAM, (int) Folder::find( $conversation->folder_id )->type );
 		$this->assertSame( $this->conversation->subject, $conversation->getMeta( WPOrgAkismetServiceProvider::META )['subject'] );
 		$this->assertSame( 'Jane Sender', $conversation->getMeta( WPOrgAkismetServiceProvider::META )['author'] );
@@ -411,6 +412,7 @@ final class SpamCheckTest extends TestCase {
 				'verdict' => Akismet::HAM,
 				'subject' => 'My theme',
 				'author'  => 'Jane Sender',
+				'guid'    => '5d41402abc4b2a76b9719d911017c592',
 			)
 		);
 		$this->thread->created_by_customer->first_name = 'Edited';
@@ -423,6 +425,8 @@ final class SpamCheckTest extends TestCase {
 		$this->assertSame( 'jane@example.org', $sent['comment_author_email'] );
 		$this->assertSame( 'My theme', $sent['contact_form_subject'] );
 		$this->assertSame( 'Jane Sender', $sent['comment_author'] );
+		$this->assertSame( 'false', $sent['comment_check_response'] );
+		$this->assertSame( '5d41402abc4b2a76b9719d911017c592', $sent['guid'] );
 	}
 
 	/**
@@ -487,6 +491,17 @@ final class SpamCheckTest extends TestCase {
 		\Eventy::action( 'conversation.status_changed', 'not a conversation', 'not a user' );
 
 		$this->assertCount( 0, $this->requests );
+	}
+
+	/**
+	 * Requests name the module's version from its module.json.
+	 *
+	 * @return void
+	 */
+	public function test_version_comes_from_module_json(): void {
+		$module = json_decode( (string) file_get_contents( dirname( __DIR__ ) . '/module.json' ), true );
+
+		$this->assertSame( $module['version'], Akismet::version() );
 	}
 
 	/**

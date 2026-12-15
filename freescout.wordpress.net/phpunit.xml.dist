@@ -26,5 +26,6 @@ Output goes to stderr because FreeScout middleware calls header(), which fails o
 		<env name="WPORG_AKISMET_KEY" value="" force="true"/>
 		<env name="WPORG_HELPSCOUT_APP_ID" value="" force="true"/>
 		<env name="WPORG_HELPSCOUT_APP_SECRET" value="" force="true"/>
+		<env name="WPORG_SSO_REQUIRE_PROXY" value="false" force="true"/>
 	</php>
 </phpunit>

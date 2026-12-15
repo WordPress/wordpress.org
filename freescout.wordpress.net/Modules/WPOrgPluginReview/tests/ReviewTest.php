@@ -351,8 +351,8 @@ final class ReviewTest extends TestCase {
 	}
 
 	/**
-	 * The review emails FreeScout already has in the plugins team's mailbox are indexed on the queue, in batches, and by
-	 * the module's command.
+	 * The review emails FreeScout already has in the plugins team's mailbox are indexed on the queue, in batches of
+	 * conversations, and by the module's command.
 	 *
 	 * @return void
 	 */
@@ -362,14 +362,22 @@ final class ReviewTest extends TestCase {
 		$themes = $this->create_conversation( $this->create_mailbox( 'Themes', 'themes@wordpress.test' ), $this->create_sender() );
 		$this->create_thread( $themes, Thread::TYPE_MESSAGE, '<p>Review ID: R my-theme/jane 8Aug26/1.0</p>', $this->reviewer, '2026-08-08 10:00:00' );
 
+		// Enough conversations that the last one's review is in the second batch.
+		$sender = $this->create_sender();
+		for ( $i = 0; $i < 100; $i++ ) {
+			$later = $this->create_conversation( $this->conversation->mailbox, $sender );
+		}
+		$second = (int) $this->create_thread( $later, Thread::TYPE_MESSAGE, '<p>Review ID: R other-plugin/jane 8Aug26/1.0 (P0TDX43HGN)</p>', $this->reviewer, '2026-08-08 10:00:00' )->id;
+		\DB::table( Review::TABLE )->delete();
+
 		( new IndexReviews() )->handle();
 
-		$this->assertSame( array( $review ), \DB::table( Review::TABLE )->pluck( 'thread_id' )->map( 'intval' )->all() );
+		$this->assertSame( array( $review, $second ), \DB::table( Review::TABLE )->orderBy( 'thread_id' )->pluck( 'thread_id' )->map( 'intval' )->all() );
 
 		\DB::table( Review::TABLE )->delete();
 		\Artisan::call( 'wporgpluginreview:index', array( '--now' => true ) );
 
-		$this->assertSame( array( $review ), \DB::table( Review::TABLE )->pluck( 'thread_id' )->map( 'intval' )->all() );
+		$this->assertSame( array( $review, $second ), \DB::table( Review::TABLE )->orderBy( 'thread_id' )->pluck( 'thread_id' )->map( 'intval' )->all() );
 	}
 
 	/**
@@ -403,6 +411,27 @@ final class ReviewTest extends TestCase {
 		$this->conversation->moveToMailbox( $plugins, $this->reviewer );
 
 		$this->assertSame( 1, \DB::table( Review::TABLE )->where( 'conversation_id', $this->conversation->id )->count() );
+	}
+
+	/**
+	 * A conversation the HelpScout import wrote, without the events, is indexed as it's in the mailbox now.
+	 *
+	 * @return void
+	 */
+	public function test_imported_conversation_is_reindexed(): void {
+		$this->insert_thread( '<p>Review ID: R my-plugin/jane 8Aug26/4.3 (P0TDX42HGN)</p>' );
+
+		\Eventy::action( 'wporghelpscoutimport.conversation_imported', $this->conversation );
+
+		$this->assertSame( 42, (int) \DB::table( Review::TABLE )->where( 'conversation_id', $this->conversation->id )->value( 'plugin_id' ) );
+
+		// Moved out of the mailbox, as the import does it.
+		$themes = $this->create_mailbox( 'Themes', 'themes@wordpress.test' );
+		Conversation::query()->whereKey( $this->conversation->id )->update( array( 'mailbox_id' => $themes->id ) );
+
+		\Eventy::action( 'wporghelpscoutimport.conversation_imported', $this->conversation->fresh() );
+
+		$this->assertSame( 0, \DB::table( Review::TABLE )->count() );
 	}
 
 	/**

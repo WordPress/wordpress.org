@@ -28,7 +28,7 @@ class Theme_Slug_Identity_Test extends TestCase {
 	 *
 	 * @var string[]
 	 */
-	const FIXTURE_SLUGS = array( 'fixture-sample', 'fixture-sample-2', 'fixture-41-sample', 'black-white', 'figureground', '%e3%83%86%e3%83%bc%e3%83%9e' );
+	const FIXTURE_SLUGS = array( 'fixture-sample', 'fixture-sample-2', 'fixture-41-sample', 'fixture41sample', 'black-white', 'figureground', '%e3%83%86%e3%83%bc%e3%83%9e' );
 
 	/**
 	 * Uploads created during a test, cleaned up again on teardown.
@@ -279,6 +279,7 @@ class Theme_Slug_Identity_Test extends TestCase {
 			'ampersand as WP_Theme reads it' => array( 'Black &amp; White', 'black-white' ),
 			'slash'                          => array( 'Figure/Ground', 'figureground' ),
 			'percent sign'                   => array( 'Fixture %41 Sample', 'fixture-41-sample' ),
+			'dashes around two hex digits'   => array( 'Fixture---41---Sample', 'fixture41sample' ),
 			'nothing to keep'                => array( 'テーマ', '' ),
 			'underscores only'               => array( '___', '' ),
 		);
@@ -370,6 +371,20 @@ class Theme_Slug_Identity_Test extends TestCase {
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertContains( 'unsupported_name', $result->get_error_codes() );
 		$this->assertSame( '', $upload->theme_slug );
+	}
+
+	/**
+	 * A slug handed to the import is refused when it holds anything a derived slug cannot.
+	 *
+	 * @return void
+	 */
+	public function test_import_refuses_a_slug_it_would_not_derive(): void {
+		$upload             = $this->prepare_upload( array( 'Theme Name' => 'Fixture Sample' ), $this->create_user() );
+		$upload->theme_slug = 'fixture%41sample';
+		$result             = $this->import( $upload );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertContains( 'unsupported_name', $result->get_error_codes() );
 	}
 
 	/**

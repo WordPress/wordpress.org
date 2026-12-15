@@ -15,7 +15,7 @@ Each importer needs to override the abstract methods:
 The manifest should be a JSON object, with the keys set to the desired permalink (excluding the base path). Each item should also be a JSON object, containing the following keys:
 
 * `slug` - Post name to insert. (Must match the final path-part of the key.)
-* `markdown_source` - URL for the Markdown file to parse into content.
+* `markdown_source` - URL for the Markdown file to parse into content. Must be on `github.com` or `raw.githubusercontent.com`, or relative to the manifest.
 * `parent` - Key for the parent to store under. (Must correspond to the non-final path-parts of the key.)
 * `title` - Title to use when creating post. Used temporarily, will be updated from the Markdown file. If not specified, defaults to `slug` (but will be updated from Markdown source).
 

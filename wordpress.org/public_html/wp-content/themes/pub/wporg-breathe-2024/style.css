@@ -116,6 +116,10 @@ pre code {
 	padding: 0;
 }
 
+a code {
+	color: inherit;
+}
+
 /* Tables */
 
 table {

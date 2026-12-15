@@ -144,6 +144,68 @@ npm run browsehappy:env start
 
 **Access:** `http://localhost:8888`
 
+### Documentation
+
+A local instance of [WordPress.org/documentation](https://wordpress.org/documentation/) with the `wporg-documentation-2022` theme and the Support HelpHub plugin.
+
+**Start:**
+
+```bash
+npm run documentation:env start
+```
+
+First start imports the categories, pages, articles, and WordPress version pages from the live site's REST API, keeping their production IDs. The API only serves rendered content to logged-out requests, so the posts are imported as rendered HTML rather than block markup.
+
+**Re-seed** (clears the import flag, then imports whatever is missing locally; existing posts and terms are not updated):
+
+```bash
+npm run documentation:refresh
+```
+
+**Access:** `http://localhost:8888`
+
+**WP CLI:**
+
+```bash
+npm run documentation:env -- run cli -- wp <command>
+```
+
+**Theme assets:** the theme's `build/` directory is committed. After changing anything in `src/`, rebuild from the theme directory:
+
+```bash
+cd ../wordpress.org/public_html/wp-content/themes/pub/wporg-documentation-2022
+npm install
+npm run build
+```
+
+### Try WordPress
+
+A local instance of WordPress.org/try/ with the `wporg-try` theme: a live WordPress site in the visitor's browser, powered by WordPress Playground.
+
+**Start:**
+
+```bash
+npm run try:env start
+```
+
+First start creates the Preview page, where the demo's previews open.
+
+**Access:** `http://localhost:8888`
+
+**WP CLI:**
+
+```bash
+npm run try:env -- run cli -- wp <command>
+```
+
+**Theme assets:** the theme's `build/` directory is committed. After changing anything in `src/`, rebuild from the theme directory:
+
+```bash
+cd ../wordpress.org/public_html/wp-content/themes/pub/wporg-try
+npm install
+npm run build
+```
+
 ### Translate
 
 A local instance of translate.wordpress.org with GlotPress, the `wporg-gp-*` plugins active on production, and the `pub/wporg` theme.
@@ -185,11 +247,13 @@ npm run translate:refresh
 npm run translate:env -- run cli -- wp <command>
 ```
 
-**Run tests** (the Translation Events plugin's PHPUnit suite, in a dedicated test environment):
+**Run tests** (the PHPUnit suites of the Translation Events and Profiles Activity Notifier plugins, in a dedicated test environment):
 
 ```bash
 npm run translate:test
 ```
+
+To run one plugin's suite against the started test environment, use `npm run translate:test:events` or `npm run translate:test:profiles`.
 
 **Local overrides:** create `translate/.wp-env.override.json` (git-ignored) to override config values like `WP_HOME` / `WP_SITEURL` for testing behind a custom hostname.
 
@@ -427,6 +491,8 @@ npm run freescout:test
 ```
 
 **Other FreeScout versions:** `FREESCOUT_REF` takes any FreeScout branch or release tag, e.g. `FREESCOUT_REF=master npm run freescout:start`. Each gets its own database and storage; pass the same `FREESCOUT_REF` to stop or destroy it. **Artisan:** `npm run freescout:artisan -- <command>`. **Stop / destroy:** `npm run freescout:stop`, `npm run freescout:destroy`.
+
+**Second environment (e.g. from a worktree):** start it with its own `COMPOSE_PROJECT_NAME` and free `FREESCOUT_PORT`, `MAILPIT_PORT` and `MOCK_IDP_PORT`, and pass the same `COMPOSE_PROJECT_NAME` to every later `freescout:*` command, and the same ports to every later `freescout:start`. Each project gets its own database, storage and image. A command without it reaches the default `wporg-freescout` environment, so `freescout:destroy` would delete that one's data.
 
 ## Common Commands
 
