@@ -64,7 +64,7 @@ if ( empty( $opts['csv'] ) ) {
 	die( "Need a --csv param." );
 }
 
-if ( ! Helpdesk::freescout_mailbox_id() || ! defined( 'FREESCOUT_API_KEY' ) ) {
+if ( ! Helpdesk::is_freescout() || ! defined( 'FREESCOUT_API_KEY' ) ) {
 	die( "Define FREESCOUT_PLUGINS_MAILBOX_ID and FREESCOUT_API_KEY first.\n" );
 }
 

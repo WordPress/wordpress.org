@@ -154,7 +154,7 @@ class Stats_Report {
 		);
 
 		// Break down the plugins in the queue by whom we're waiting on, from WordPress.org's copy of the conversations.
-		if ( Helpdesk::freescout_mailbox_id() ) {
+		if ( Helpdesk::is_freescout() ) {
 			$stats['in_queue_pending_why'] = $wpdb->get_row( $wpdb->prepare(
 				'SELECT
 					SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
@@ -201,7 +201,7 @@ class Stats_Report {
 		// Email Queue
 		// --------------
 
-		if ( Helpdesk::freescout_mailbox_id() ) {
+		if ( Helpdesk::is_freescout() ) {
 			$stats = array_merge( $stats, $this->get_freescout_queue_stats( $args ) );
 		}
 
@@ -591,7 +591,13 @@ class Stats_Report {
 
 		<?php if ( isset( $stats['email_queue_total_conversations'] ) ) : ?>
 		<h3>
-			<?php esc_html_e( 'FreeScout Queue Stats', 'wporg-plugins' ); ?>
+			<?php
+				printf(
+					/* translators: %s: Helpdesk name, like FreeScout. */
+					esc_html__( '%s Queue Stats', 'wporg-plugins' ),
+					esc_html( Helpdesk::name() )
+				);
+			?>
 		</h3>
 
 		<ul style="font-family:Courier New;">
