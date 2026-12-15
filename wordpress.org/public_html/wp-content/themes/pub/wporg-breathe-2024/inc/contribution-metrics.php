@@ -38,7 +38,13 @@ const CACHE_PREFIX        = '5ftf_contrib_metrics_v1_';
  *   2. Wire the data source into get_team_contribution_metrics().
  *   3. Add the team's post_name slug to this list.
  */
-const TEAMS_WITH_DATA = array( 'core', 'core-ai', 'meta', 'flow' /* test */, 'photos' );
+const TEAMS_WITH_DATA = array(
+	'core',
+	'core-ai',
+	'flow', // https://make.wordpress.org/test.
+	'meta',
+	'photos',
+);
 
 /**
  * Whether the given team has wired-up contribution tracking.
@@ -326,17 +332,19 @@ function get_team_contribution_metrics( array $user_ids, string $team_slug, int 
 		}
 	}
 
-	// ------------------------------------------------------------------
-	// 3. Profile activity digests — high weight. Each row is one day's
-	// digest, so the number of actions is the sum of their digest_count.
-	// ------------------------------------------------------------------
+	/*
+	 * 3. Profile activity digests — high weight. Each row is one day's
+	 * digest, so the number of actions is the sum of their digest_count.
+	 */
 	$activity_types = team_to_profile_activity_types( $team_slug );
 	if ( ! empty( $activity_types ) ) {
 		$type_placeholders = implode( ',', array_fill( 0, count( $activity_types ), '%s' ) );
 		$activity_args     = array_merge( $user_ids, $activity_types, array( $window_days ) );
 
-		// $placeholders / $type_placeholders are built from internal counts only
-		// (user_id count and the hardcoded activity type allowlist size).
+		/*
+		 * $placeholders / $type_placeholders are built from internal counts only
+		 * (user_id count and the hardcoded activity type allowlist size).
+		 */
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery
 		// phpcs:disable WordPress.DB.PreparedSQL.NotPrepared
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
