@@ -191,7 +191,7 @@ $gp.wporgjswarnings.warning_tests.push( function( entry ) {
 	var trans_html = translation.match( re ) || [];
 
 	// We don't care about title, or aria-label attributes, strip them out.
-	var attr_re = /(title|aria-label)=(["'])[^\2]+\2/g;
+	var attr_re = /(title|aria-label)=(["'])(?:(?!\2).)*\2/g;
 	orig_html = orig_html.map( function( el ) {
 		return el.replace( attr_re, '' );
 	} );
