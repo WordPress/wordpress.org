@@ -135,4 +135,20 @@ class Plugin_I18n_Test extends TestCase {
 		$this->assertSame( 'Facebook Post', $this->i18n->mark_gp_original( 1, $original, 'Facebook Post' ) );
 		$this->assertSame( '<p>Facebook Post</p>', $this->i18n->mark_gp_original( 1, $original, '<p>Facebook Post</p>' ) );
 	}
+
+	/**
+	 * An original too long for PCRE to compile, present in the field, is still marked
+	 * wherever a short one would be.
+	 */
+	public function test_mark_gp_original_long_present_original() {
+		$original = trim( str_repeat( 'A long changelog line (v1.2) was fixed ', 2000 ) );
+
+		$this->assertSame( 'Intro ___TRANSLATION_1___ outro', $this->i18n->mark_gp_original( 1, $original, "Intro {$original} outro" ) );
+		$this->assertSame( "Intro {$original}x", $this->i18n->mark_gp_original( 1, $original, "Intro {$original}x" ) );
+		$this->assertSame( '<p>___TRANSLATION_1___</p><p>Other</p>', $this->i18n->mark_gp_original( 1, $original, "<p>{$original}</p><p>Other</p>" ) );
+		$this->assertSame( '<li>___TRANSLATION_1___<ul><li>Child</li></ul></li>', $this->i18n->mark_gp_original( 1, $original, "<li>{$original}<ul><li>Child</li></ul></li>" ) );
+
+		// Not the whole text of an element: left as it was, not marked and not lost.
+		$this->assertSame( "<p>Before {$original}</p>", $this->i18n->mark_gp_original( 1, $original, "<p>Before {$original}</p>" ) );
+	}
 }
