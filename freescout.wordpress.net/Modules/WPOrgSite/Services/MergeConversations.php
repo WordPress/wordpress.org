@@ -28,14 +28,14 @@ final class MergeConversations {
 
 	/**
 	 * Merges a conversation into another, as core does: every thread moves, both get a "merged" line item, the
-	 * merged one goes to Deleted, and the status of the other one stays as it is.
+	 * merged one goes to Deleted, and the status of the other one is what core's merge leaves it.
 	 *
 	 * Both conversations are locked and read again before the checks, in one transaction with the merge. A change
 	 * made before, like a move to another mailbox or another request merging the same conversation, is seen by the
 	 * checks; one made meanwhile waits for the merge to commit, and the merge is refused if it can't have the locks.
 	 * A failure halfway rolls the whole merge back.
 	 *
-	 * @param int           $into_id   Conversation the other one is merged into, which keeps its status.
+	 * @param int           $into_id   Conversation the other one is merged into.
 	 * @param int           $merged_id Conversation merged into it, which goes to Deleted.
 	 * @param User          $user      User merging them.
 	 * @param callable|null $allowed   Caller's own check of the locked conversations, made first, like the API key's
