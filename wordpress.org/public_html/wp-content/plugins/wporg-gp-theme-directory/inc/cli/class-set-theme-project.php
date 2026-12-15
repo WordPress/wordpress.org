@@ -4,6 +4,7 @@ namespace WordPressdotorg\GlotPress\Theme_Directory\CLI;
 
 use Exception;
 use GP;
+use GP_Locales;
 use MakePOT;
 use WordPressdotorg\GlotPress\Theme_Directory\Plugin;
 use WP_CLI;
@@ -247,7 +248,13 @@ class Set_Theme_Project extends WP_CLI_Command {
 				continue;
 			}
 
-			WP_CLI::line( sprintf( 'Creating translation set %s (%s)', $set->name, $set->locale . ( $set->slug != 'default' ? '/' . $set->slug : '' ) ) );
+			$locale_slug = ( 'default' === $set->slug ) ? $set->locale : "{$set->locale}/{$set->slug}";
+			if ( ! GP_Locales::by_slug( $locale_slug ) ) {
+				// Skip sets whose locale/variant is no longer defined in GP_Locales (e.g. ca/valencia).
+				continue;
+			}
+
+			WP_CLI::line( sprintf( 'Creating translation set %s (%s)', $set->name, $locale_slug ) );
 
 			GP::$translation_set->create( array(
 				'project_id' => $project->id,
