@@ -144,6 +144,18 @@ It answers `{"conversationId": …, "mergedConversationId": 123}`.
 - **Availability:** the route is only there while the API & Webhooks module is on, behind its API keys. If finding that module fails, the failure is logged and the module's other routes stay. WPOrgHotfixes' guard for that module's requests lets personal keys that aren't an administrator's call it (`mergeConversations`), and checks `byUser` the way it does for the module's own endpoints.
 - **Code:** `Http/Controllers/ApiMergeController.php` and `Services/MergeConversations.php`.
 
+## Assigning conversations through the API
+
+The API & Webhooks module's `assignTo` refuses the Teams module's teams ("User not found"), which the plugins team's tools assign conversations to. The Teams module stores a team as a user with the deleted status. Core's assignee list, `Mailbox::usersAssignable()`, leaves deleted users out, and the Teams module adds the mailbox's teams back to it, so the web interface lists them.
+
+**`POST /api/conversations/{conversationId}/assign`**, with `{"assignTo": 99}`, assigns `conversationId` to user or team 99. It does what the web interface does, `Conversation::changeUser()`: an "assigned" line item, and the events that run workflows. It answers `{"conversationId": …, "assignTo": 99}`.
+
+- **Who can be assigned:** whoever the web interface lists as an assignee of the conversation's mailbox: its agents and administrators who don't hide it and aren't deleted, and, with the Teams module, the teams that have the mailbox. Anyone else is refused (422, at `assignTo`). It knows nothing about teams itself, so it doesn't need the Teams module.
+- **Who assigns:** like the merge endpoint, a personal API key acts as its owner, and may only send `byUser` with its owner's ID. The global key needs `byUser`. That user must be able to update the conversation, as in the web interface (403), and the key must be allowed its mailbox (403). A missing conversation is 404.
+- **Sending it again:** assigning a conversation to whoever it's already assigned to changes nothing and answers the same, so a request can be retried.
+- **Availability:** the route sits next to the merge endpoint's, under the same conditions. WPOrgHotfixes' guard for the API & Webhooks module's requests lets personal keys that aren't an administrator's call it (`assignConversation`), and checks `byUser` the way it does for merging.
+- **Code:** `Http/Controllers/ApiAssignController.php` and `Services/AssignConversation.php`. Both endpoints' controllers share `Http/Controllers/ApiRequests.php`.
+
 ## Setup
 
 Nothing to configure.

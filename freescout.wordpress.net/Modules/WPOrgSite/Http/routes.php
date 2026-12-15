@@ -41,6 +41,9 @@ try {
 				Route::post( '/conversations/{conversationId}/merge', 'ApiMergeController@mergeConversations' )
 					->where( 'conversationId', '[0-9]+' )
 					->name( 'wporgsite.api_merge' );
+				Route::post( '/conversations/{conversationId}/assign', 'ApiAssignController@assignConversation' )
+					->where( 'conversationId', '[0-9]+' )
+					->name( 'wporgsite.api_assign' );
 			}
 		);
 	}

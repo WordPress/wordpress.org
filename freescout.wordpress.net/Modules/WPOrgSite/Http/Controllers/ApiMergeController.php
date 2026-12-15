@@ -10,7 +10,6 @@ declare( strict_types = 1 );
 namespace Modules\WPOrgSite\Http\Controllers;
 
 use App\Conversation;
-use App\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -24,6 +23,8 @@ use Modules\WPOrgSite\Services\MergeConversations;
  */
 final class ApiMergeController extends Controller {
 
+	use ApiRequests;
+
 	/**
 	 * Merges the conversation `mergeConversationId` into the conversation of the route.
 	 *
@@ -33,24 +34,10 @@ final class ApiMergeController extends Controller {
 	 */
 	public function mergeConversations( Request $request, string $conversation_id ): JsonResponse {
 		$api_key = $request->attributes->get( 'user_api_key' );
-		$by_user = $request->input( 'byUser' );
+		$user    = self::acting_user( $request );
 
-		if ( is_object( $api_key ) && $api_key->user instanceof User ) {
-			if ( ! empty( $by_user ) && (int) $by_user !== (int) $api_key->user->id ) {
-				return self::error( 403, 'Personal API key can act only as its owner' );
-			}
-
-			$user = $api_key->user;
-		} else {
-			if ( empty( $by_user ) ) {
-				return self::error( 422, 'byUser parameter is required.', 'byUser' );
-			}
-
-			$user = self::is_id( $by_user ) ? User::find( (int) $by_user ) : null;
-
-			if ( ! $user ) {
-				return self::error( 422, 'User not found.', 'byUser' );
-			}
+		if ( $user instanceof JsonResponse ) {
+			return $user;
 		}
 
 		$merged_id = $request->input( 'mergeConversationId' );
@@ -84,41 +71,6 @@ final class ApiMergeController extends Controller {
 				'conversationId'       => (int) $conversation_id,
 				'mergedConversationId' => (int) $merged_id,
 			)
-		);
-	}
-
-	/**
-	 * Whether a value is a conversation's or a user's ID: a plain positive integer.
-	 *
-	 * @param mixed $value Value.
-	 * @return bool
-	 */
-	private static function is_id( mixed $value ): bool {
-		return ( is_int( $value ) && $value > 0 ) || ( is_string( $value ) && ctype_digit( $value ) && (int) $value > 0 );
-	}
-
-	/**
-	 * An error, in the shape of the API & Webhooks module's.
-	 *
-	 * @param int    $status  HTTP status.
-	 * @param string $message Message.
-	 * @param string $path    Parameter the error is about, if any.
-	 * @return JsonResponse
-	 */
-	private static function error( int $status, string $message, string $path = '' ): JsonResponse {
-		$errors = '' === $path ? array() : array(
-			array(
-				'path'    => $path,
-				'message' => $message,
-			),
-		);
-
-		return response()->json(
-			array(
-				'message'   => $message,
-				'_embedded' => array( 'errors' => $errors ),
-			),
-			$status
 		);
 	}
 }
