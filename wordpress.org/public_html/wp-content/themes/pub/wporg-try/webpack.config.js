@@ -80,6 +80,11 @@ class FixedModuleUrlPlugin {
 
 module.exports = {
 	...defaultConfig,
+	output: {
+		...defaultConfig.output,
+		// Playground's prebuilt code calls a helper `_n`, which string extraction mistakes for a plural; a folder of their own lets it skip them.
+		chunkFilename: 'chunks/[name].js?ver=[chunkhash]',
+	},
 	module: {
 		...defaultConfig.module,
 		rules: [
