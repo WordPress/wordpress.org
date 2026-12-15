@@ -52,41 +52,70 @@
 		);
 	}
 
-	const $panels = $( '.conv-sidebar-block .panel-collapse' );
+	const PANELS = '.conv-sidebar-block .panel-collapse';
 
-	if ( wide.matches ) {
+	/**
+	 * Marks a panel's toggles, which Bootstrap only does for toggles naming a panel by its ID.
+	 *
+	 * @param {string}  name Panel's name.
+	 * @param {boolean} open Whether it's open.
+	 */
+	function markToggles( name, open ) {
+		$( '[data-toggle="collapse"][href=".' + name + '"]' )
+			.toggleClass( 'collapsed', ! open )
+			.attr( 'aria-expanded', String( open ) );
+	}
+
+	/**
+	 * Closes the open panels the agent closed before.
+	 */
+	function closeSaved() {
+		if ( ! wide.matches ) {
+			return;
+		}
+
 		const names = closed();
 
-		$panels.each( function () {
+		$( PANELS + '.in' ).each( function () {
 			const name = nameOf( this );
 
 			if ( name && names.includes( name ) ) {
 				$( this ).removeClass( 'in' ).attr( 'aria-expanded', 'false' );
-				$( '[data-toggle="collapse"][href=".' + name + '"]' )
-					.addClass( 'collapsed' )
-					.attr( 'aria-expanded', 'false' );
+				markToggles( name, false );
 			}
 		} );
 	}
 
+	closeSaved();
+
 	// Bootstrap's state matches what shows now.
 	$( '#wporgsite-panels' ).remove();
 
-	$panels.on( 'shown.bs.collapse hidden.bs.collapse', function ( event ) {
-		const name = nameOf( this );
+	// Some sidebars load later, like a new conversation's customer's, once the recipient is chosen.
+	$( document ).ajaxComplete( closeSaved );
 
-		if ( event.target !== this || ! name || ! wide.matches ) {
-			return;
+	$( document ).on(
+		'shown.bs.collapse hidden.bs.collapse',
+		PANELS,
+		function ( event ) {
+			const name = nameOf( this );
+
+			if ( event.target !== this || ! name || ! wide.matches ) {
+				return;
+			}
+
+			const open = 'shown' === event.type;
+			const names = closed().filter( ( other ) => other !== name );
+
+			if ( ! open ) {
+				names.push( name );
+			}
+
+			markToggles( name, open );
+
+			try {
+				window.localStorage.setItem( KEY, JSON.stringify( names ) );
+			} catch {}
 		}
-
-		const names = closed().filter( ( other ) => other !== name );
-
-		if ( 'hidden' === event.type ) {
-			names.push( name );
-		}
-
-		try {
-			window.localStorage.setItem( KEY, JSON.stringify( names ) );
-		} catch {}
-	} );
+	);
 } )( jQuery );
