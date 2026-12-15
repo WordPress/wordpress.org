@@ -88,7 +88,6 @@ class Stats_Report {
 	 *     @type string $email_queue_busiest_day           The busiest day in the helpdesk's queue.
 	 *     @type int    $email_queue_messages_received     The number of emails received.
 	 *     @type int    $email_queue_replies_sent          The number of replies sent to emails.
-	 *     @type int    $email_queue_emails_created        The number of new outgoing conversations created.
 	 * }
 	 */
 	public function get_stats( $args = array() ) {
@@ -211,8 +210,6 @@ class Stats_Report {
 
 	/**
 	 * Gets the Plugins mailbox's queue stats from FreeScout's Reports module, through its API.
-	 *
-	 * FreeScout has no count of outgoing conversations, so there's no `email_queue_emails_created`.
 	 *
 	 * @param array $args The stats' date, and number of days before it.
 	 * @return array The queue stats, see get_stats(); zeros if FreeScout's reports couldn't be fetched.
@@ -654,16 +651,6 @@ class Stats_Report {
 				);
 			?>
 			</li>
-			<?php if ( isset( $stats['email_queue_emails_created'] ) ) : ?>
-				<li>
-				<?php
-					printf(
-						'Emails Created: %d',
-						esc_html( $stats['email_queue_emails_created'] )
-					);
-				?>
-				</li>
-			<?php endif; ?>
 		</ul>
 		<?php endif; ?>
 

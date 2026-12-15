@@ -328,7 +328,7 @@ class Get_Plugin_Status extends Ability_Base {
 	/**
 	 * Who a thread is from.
 	 *
-	 * The plugin directory confirms an author's upload with a reply of its own, in either helpdesk, which is the
+	 * The plugin directory confirms an author's upload with a reply of its own, which is the
 	 * author's doing rather than the reviewer's feedback.
 	 *
 	 * @param object $thread A thread, shaped like HelpScout's.
