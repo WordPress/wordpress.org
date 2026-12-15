@@ -14,7 +14,6 @@ use App\Conversation;
 use App\Mailbox;
 use App\Thread;
 use App\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View;
@@ -26,7 +25,6 @@ use Modules\WPOrgSite\Services\Assets;
 use Modules\WPOrgSite\Services\AutomatedNotes;
 use Modules\WPOrgSite\Services\DiskSpace;
 use Modules\WPOrgSite\Services\EnvSettings;
-use Modules\WPOrgSite\Services\HelpScoutLinks;
 use Modules\WPOrgSite\Services\HelpScoutReplies;
 use Modules\WPOrgSite\Services\PartialSends;
 use Modules\WPOrgSite\Services\PinnedNote;
@@ -239,7 +237,6 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 		self::register_profile_hooks();
 		self::register_settings_hooks();
 		self::register_pinned_note_hooks();
-		self::register_helpscout_link_hooks();
 		self::register_helpscout_reply_hooks();
 		self::register_partial_sends_hooks();
 
@@ -455,28 +452,6 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 					}
 				} catch ( \Throwable $e ) {
 					\Log::error( '[WPOrgSite] Could not label a pinned note: ' . $e->getMessage() );
-				}
-			}
-		);
-	}
-
-	/**
-	 * Records the HelpScout ID of each conversation the importer imports, for HelpScout's links.
-	 *
-	 * The importer's model is named rather than used: the importer goes once every mailbox has moved.
-	 *
-	 * @return void
-	 */
-	private static function register_helpscout_link_hooks(): void {
-		\Event::listen(
-			'eloquent.saved: ' . HelpScoutLinks::IMPORTER_MODEL,
-			static function ( mixed $imported = null ): void {
-				try {
-					if ( $imported instanceof Model ) {
-						HelpScoutLinks::record( (int) $imported->getAttribute( 'helpscout_id' ), (int) $imported->getAttribute( 'conversation_id' ) );
-					}
-				} catch ( \Throwable $e ) {
-					\Log::error( '[WPOrgSite] Could not record the HelpScout ID of an imported conversation: ' . $e->getMessage() );
 				}
 			}
 		);

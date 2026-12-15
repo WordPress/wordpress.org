@@ -35,13 +35,6 @@ final class HelpScoutLinks {
 	public const IMPORTER_TABLE = 'wporghelpscoutimport_conversations';
 
 	/**
-	 * The importer's model of that table; saving one adds it here.
-	 *
-	 * @var string
-	 */
-	public const IMPORTER_MODEL = 'Modules\WPOrgHelpScoutImport\Entities\ImportedConversation';
-
-	/**
 	 * Records the conversation a HelpScout conversation was imported as.
 	 *
 	 * @param int $helpscout_id    HelpScout's conversation ID.

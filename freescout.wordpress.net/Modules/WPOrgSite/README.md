@@ -32,7 +32,7 @@ Adapts FreeScout to how WordPress.org runs it. Small changes to FreeScout's own 
 
 HelpScout's links, `https://secure.helpscout.net/conversation/{ID}/{number}/`, are all over Slack, Trac, and docs. Imported conversations keep HelpScout's number, but not its ID. With FreeScout's address in front, with or without the number, such a link redirects to the conversation it was imported as.
 
-- **The IDs** are in the `wporgsite_helpscout_conversations` table, so they outlive the importer. Its migration copies the importer's table, and later imports are added through the `eloquent.saved` event of the importer's model. It's in `Services/HelpScoutLinks.php`.
+- **The IDs** are in the `wporgsite_helpscout_conversations` table, so they outlive the importer. Its migration copied the importer's table, which stays in the database. It's in `Services/HelpScoutLinks.php`.
 - **`/conversation/{ID}/{number}`** is this module's route, in `Http/Controllers/HelpScoutLinksController.php`; the number is ignored.
 - **`/conversation/{ID}`** is core's route. Where core answers with a 404, `Http/Middleware/RedirectHelpScoutLinks.php` redirects instead, so FreeScout's own conversations are untouched.
 - **Agents** are redirected once logged in, and only to a conversation they may see; otherwise, it's a 404.
