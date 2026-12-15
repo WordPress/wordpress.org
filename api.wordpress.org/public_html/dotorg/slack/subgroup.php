@@ -99,22 +99,22 @@ function verify_slack_signature( $body ) {
 	$timestamp = filter_var(
 		$_SERVER['HTTP_X_SLACK_REQUEST_TIMESTAMP'] ?? '',
 		FILTER_VALIDATE_REGEXP,
-		[
-			'options' => [
+		array(
+			'options' => array(
 				'regexp'  => '/^\d+\z/',
 				'default' => '',
-			],
-		]
+			),
+		)
 	);
 	$signature = filter_var(
 		$_SERVER['HTTP_X_SLACK_SIGNATURE'] ?? '',
 		FILTER_VALIDATE_REGEXP,
-		[
-			'options' => [
+		array(
+			'options' => array(
 				'regexp'  => '/^v0=[0-9a-f]{64}\z/',
 				'default' => '',
-			],
-		]
+			),
+		)
 	);
 	if ( ! $timestamp || ! $signature ) {
 		return false;
@@ -144,12 +144,12 @@ handle_slash_command();
 
 function handle_slash_command() {
 	// Slack channel and user IDs are uppercase alphanumeric, eg. `C0123ABCD` and `U0123ABCD`.
-	$id_options = [
-		'options' => [
+	$id_options = array(
+		'options' => array(
 			'regexp'  => '/^[A-Z0-9]+\z/',
 			'default' => '',
-		],
-	];
+		),
+	);
 
 	$channel_id = (string) filter_var( $_POST['channel_id'] ?? '', FILTER_VALIDATE_REGEXP, $id_options );
 	$user_id    = (string) filter_var( $_POST['user_id'] ?? '', FILTER_VALIDATE_REGEXP, $id_options );
@@ -158,12 +158,12 @@ function handle_slash_command() {
 	$trigger_id = (string) filter_var(
 		$_POST['trigger_id'] ?? '',
 		FILTER_VALIDATE_REGEXP,
-		[
-			'options' => [
+		array(
+			'options' => array(
 				'regexp'  => '/^[A-Za-z0-9.]+\z/',
 				'default' => '',
-			],
-		]
+			),
+		)
 	);
 
 	// trigger_id is only valid for 3s, and listing every subgroup's membership will take

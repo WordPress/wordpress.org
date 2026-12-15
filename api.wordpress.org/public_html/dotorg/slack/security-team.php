@@ -4,21 +4,25 @@
  *
  * Standalone endpoint: WordPress is not loaded, so request data is never slashed, and
  * Trac authenticates itself with the shared `API_TOKEN` secret; nonces do not exist in
- * server-to-server requests.
+ * server-to-server requests. The file body sits inside a curly-brace namespace without
+ * the matching indent, so the scope sniff reads every line as one level short.
  *
+ * phpcs:disable Generic.WhiteSpace.ScopeIndent
  * phpcs:disable WordPress.Security.NonceVerification
  * phpcs:disable WordPress.Security.ValidatedSanitizedInput.MissingUnslash
  *
  * @package WordPressdotorg\API\Slack
  */
 
-namespace Dotorg\Slack\Security_Team;
-
-if ( ! isset( $GLOBALS['wpdb'] ) ) {
-	require dirname( __DIR__, 2 ) . '/includes/hyperdb/bb-10-hyper-db.php';
+namespace {
+	if ( ! isset( $GLOBALS['wpdb'] ) ) {
+		require dirname( dirname( __DIR__ ) ) . '/includes/hyperdb/bb-10-hyper-db.php';
+	}
 }
 
-require dirname( __DIR__, 2 ) . '/includes/slack-config.php';
+namespace Dotorg\Slack\Security_Team {
+
+require dirname( dirname( __DIR__ ) ) . '/includes/slack-config.php';
 
 function slack_api( $method, $content = array() ) {
 	$content['token'] = SLACK_TOKEN;
@@ -99,4 +103,6 @@ function api_call() {
 // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- substring comparison only.
 if ( isset( $_SERVER['REQUEST_URI'] ) && false !== strpos( $_SERVER['REQUEST_URI'], '/security-team.php?token=' ) ) {
 	api_call();
+}
+
 }
