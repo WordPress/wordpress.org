@@ -19,7 +19,7 @@ function api_send_json( $data ) {
 	$origin = isset( $_SERVER['HTTP_ORIGIN'] ) ? sanitize_text_field( wp_unslash( $_SERVER['HTTP_ORIGIN'] ) ) : '';
 
 	// Allow cross-domain calls from *.wordpress.org
-	if ( $origin && preg_match( '!^https?://([^.]+\.)?WordPress\.org/?$!i', $origin ) ) {
+	if ( $origin && preg_match( '!^https?://([^.]+\.)?wordpress\.org/?$!i', $origin ) ) { // phpcs:ignore WordPress.WP.CapitalPDangit.MisspelledInText -- Origin hostnames are lowercase.
 		header( 'Access-Control-Allow-Origin: ' . $origin );
 		header( 'Access-Control-Allow-Credentials: true' ); // Allow cookies to be used.
 	}
