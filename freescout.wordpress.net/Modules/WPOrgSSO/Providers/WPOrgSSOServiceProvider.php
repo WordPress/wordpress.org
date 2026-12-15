@@ -102,6 +102,13 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	public const OPTION_ENFORCED_SINCE = 'wporgsso.enforced_since';
 
 	/**
+	 * FastCGI param nginx sets to 1 for requests through the proxy, and to 0 for all others.
+	 *
+	 * @var string
+	 */
+	public const SERVER_PROXIED = 'IS_WPORG_PROXY';
+
+	/**
 	 * Registers the module's dependencies.
 	 *
 	 * @return void
@@ -143,6 +150,25 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 	 */
 	public static function password_login_enabled(): bool {
 		return (bool) config( self::ALIAS . '.password_login' );
+	}
+
+	/**
+	 * Whether administrators may only use the helpdesk through the proxy.
+	 *
+	 * @return bool
+	 */
+	public static function proxy_required(): bool {
+		return (bool) config( self::ALIAS . '.require_proxy' );
+	}
+
+	/**
+	 * Whether the request came through the proxy, as nginx's IS_WPORG_PROXY param tells.
+	 *
+	 * @param Request $request Request.
+	 * @return bool
+	 */
+	public static function proxied( Request $request ): bool {
+		return '1' === (string) $request->server( self::SERVER_PROXIED );
 	}
 
 	/**
@@ -230,6 +256,17 @@ final class WPOrgSSOServiceProvider extends ServiceProvider {
 			'auth.password_reset_available',
 			static function ( bool $available ): bool {
 				return $available && ! self::enforced();
+			}
+		);
+
+		// Core's password form, shown until WordPress.org is enforced, doesn't show why someone was logged out.
+		\Eventy::addAction(
+			'login_form.before',
+			static function (): void {
+				$error = (string) session( self::SESSION_ERROR, '' );
+				if ( '' !== $error ) {
+					echo '<div class="alert alert-danger">' . e( $error ) . '</div>';
+				}
 			}
 		);
 

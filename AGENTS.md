@@ -54,6 +54,9 @@ Before making commits, you should execute:
 - **Auto-Formatting:** Run `composer run format` to fix spacing/formatting violations automatically.
 - **Unit Tests:** Individual plugins contain their own PHPUnit setups (e.g., `api.wordpress.org/public_html/events/1.0/tests/` and `wordpress.org/public_html/wp-content/plugins/plugin-directory/tests/`).
 
+### Typographic Quotes
+Text that people read uses typographic apostrophes and quotes (`’`, `“`, `”`), never straight ones (`'`, `"`): translatable strings in PHP and JS, emails, theme and plugin headers, `block.json` titles and descriptions, and READMEs. A string that contains `’` needs no escaping, so keep the language’s usual delimiter (single quotes in PHP and JS) instead of switching to double quotes. Code stays straight: string delimiters, HTML attributes inside strings, comments, docblocks, and code or command examples.
+
 ---
 
 ## Contribution & Pull Request Workflow
@@ -66,6 +69,7 @@ Because this Git repository is a read-only mirror of the `meta.svn.wordpress.org
 
 ### 2. Meta Trac Ticket
 *   **Link the ticket you're fixing:** If a PR addresses an existing [WordPress.org Meta Trac](https://meta.trac.wordpress.org/) ticket, always reference it in the PR description — link its URL (e.g., `https://meta.trac.wordpress.org/ticket/XXXXX`) or write `Meta Trac #XXXXX`.
+*   **Link GitHub PRs and issues by full URL:** In a PR title or description, write `https://github.com/WordPress/wordpress.org/issues/XXXX` instead of `#XXXX`. The PR-to-Trac syncer reads a bare `#XXXX` (four or five digits) as a Meta Trac ticket and links the PR to that unrelated ticket.
 *   **Commit Rights:** Code changes are not merged on GitHub directly. Instead, a Meta committer will review the PR, commit the patch to the Meta repository, and close the Trac ticket. SVN commits are automatically mirrored to GitHub, closing the PR in the process.
 
 ### 3. Contributor "Props" System

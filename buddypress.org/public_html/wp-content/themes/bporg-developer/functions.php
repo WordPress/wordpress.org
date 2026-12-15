@@ -26,6 +26,14 @@ function bporg_developer_enqueue_styles() {
 add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\bporg_developer_enqueue_styles', 20 );
 
 /**
+ * Support the shared BuddyPress.org mobile navigation pattern.
+ */
+function bporg_developer_enqueue_navigation() {
+	wp_enqueue_script( 'bporg-developer-navigation', get_stylesheet_directory_uri() . '/js/mobile-menu.js', array(), wp_get_theme()->get( 'Version' ), true );
+}
+add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\\bporg_developer_enqueue_navigation' );
+
+/**
  * Add the BP REST API handbook post type.
  *
  * @since 1.0.0
@@ -84,7 +92,7 @@ function bporg_developer_starter_content() {
 					'text',
 					array(
 						'title'  => __( 'More resources', 'bporg-developer' ),
-						'text'   => sprintf( '<a href="https://codex.buddypress.org/">%s</a>', __( 'BuddyPress Codex', 'bporg-developer' ) ),
+						'text'   => sprintf( '<a href="https://codex.buddypress.org/">%s</a>', esc_html__( 'BuddyPress Codex', 'bporg-developer' ) ),
 						'filter' => true,
 						'visual' => true,
 					),
@@ -96,7 +104,7 @@ function bporg_developer_starter_content() {
 					'text',
 					array(
 						'title'  => __( 'Need help?', 'bporg-developer' ),
-						'text'   => sprintf( '<a href="https://buddypress.org/support/">%s</a>', __( 'BuddyPress support forums', 'bporg-developer' ) ),
+						'text'   => sprintf( '<a href="https://buddypress.org/support/">%s</a>', esc_html__( 'BuddyPress support forums', 'bporg-developer' ) ),
 						'filter' => true,
 						'visual' => true,
 					),

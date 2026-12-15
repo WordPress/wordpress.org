@@ -7,6 +7,8 @@
 
 declare( strict_types = 1 );
 
+use PHPUnit\Framework\Attributes\DataProvider;
+
 defined( 'ABSPATH' ) || die();
 
 /**
@@ -129,9 +131,11 @@ class WPOrg_SSO_Authentication_Test extends WPOrg_SSO_TestCase {
 	/**
 	 * The block is found by email address as well as by login name.
 	 *
+	 * @param string $other_login Login of a second account, which is not blocked.
 	 * @return void
 	 */
-	public function test_forum_blocked_account_is_found_by_email(): void {
+	#[DataProvider( 'get_logins_of_another_account' )]
+	public function test_forum_blocked_account_is_found_by_email( string $other_login ): void {
 		$user = new WP_User(
 			$this->factory->user->create(
 				array(
@@ -142,7 +146,21 @@ class WPOrg_SSO_Authentication_Test extends WPOrg_SSO_TestCase {
 		);
 		$user->add_cap( 'bbp_blocked' );
 
+		$this->factory->user->create( array( 'user_login' => $other_login ) );
+
 		$this->assert_wp_error( $this->sso->authenticate_block_check( null, 'blocked@example.org' ) );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	public static function get_logins_of_another_account(): array {
+		return array(
+			'an ordinary login'                 => array( 'sso-somebody-else' ),
+			'the blocked account’s own address' => array( 'blocked@example.org' ),
+		);
 	}
 
 	/**
@@ -180,7 +198,7 @@ class WPOrg_SSO_Authentication_Test extends WPOrg_SSO_TestCase {
 	}
 
 	/**
-	 * The no-login list is matched exactly, not by prefix or by case.
+	 * The no-login list is matched on the whole login, not by prefix.
 	 *
 	 * @return void
 	 */
@@ -275,19 +293,45 @@ class WPOrg_SSO_Authentication_Test extends WPOrg_SSO_TestCase {
 	}
 
 	/**
-	 * Correct credentials do not get a no-login account in.
+	 * Correct credentials do not get a no-login account in, however the account is named on the form.
 	 *
+	 * @param string $typed       What is entered as the username.
+	 * @param string $other_login Login of a second account, which is not on the list.
 	 * @return void
 	 */
-	public function test_nologin_account_cannot_authenticate(): void {
-		$this->make_account( 'sso-no-web-login' );
+	#[DataProvider( 'get_nologin_identifiers' )]
+	public function test_nologin_account_cannot_authenticate( string $typed, string $other_login = '' ): void {
+		$this->factory->user->create(
+			array(
+				'user_login' => 'sso-no-web-login',
+				'user_email' => 'no-web-login@example.org',
+				'user_pass'  => self::PASSWORD,
+			)
+		);
+		if ( $other_login ) {
+			$this->factory->user->create( array( 'user_login' => $other_login ) );
+		}
 
 		$GLOBALS['nologin_accounts'] = array( 'sso-no-web-login' );
 
-		$refusal = wp_authenticate( 'sso-no-web-login', self::PASSWORD );
+		$refusal = wp_authenticate( $typed, self::PASSWORD );
 
 		$this->assert_wp_error( $refusal );
 		$this->assertSame( 'blocked_account', $refusal->get_error_code() );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @return array<string, array<int, string>>
+	 */
+	public static function get_nologin_identifiers(): array {
+		return array(
+			'its login'                           => array( 'sso-no-web-login' ),
+			'its login in another letter case'    => array( 'SSO-No-Web-Login' ),
+			'its email address'                   => array( 'no-web-login@example.org' ),
+			'its email, also the login of others' => array( 'no-web-login@example.org', 'no-web-login@example.org' ),
+		);
 	}
 
 	/**

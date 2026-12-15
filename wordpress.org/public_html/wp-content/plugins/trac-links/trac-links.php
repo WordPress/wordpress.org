@@ -60,8 +60,8 @@ function markup_wporg_links( $content ) {
 		'$1<a href="https://'. $trac .'.trac.wordpress.org/changeset?new=$4&old=$3">$2</a>', // diff
 	);
 
-	// Regex and loop based on convert_smilies();
-	$arr = preg_split( '/(<.*>)/U', $content, -1, PREG_SPLIT_DELIM_CAPTURE );
+	// Loop based on convert_smilies(). Core's splitter keeps tags and comments whole when they span lines.
+	$arr = wp_html_split( $content );
 
 	$tags_to_ignore = 'a|code|pre';
 	$ignore_element = false;

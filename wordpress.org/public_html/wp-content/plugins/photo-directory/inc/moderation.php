@@ -72,7 +72,6 @@ class Moderation {
 		add_filter( 'user_has_cap',                  [ __CLASS__, 'maybe_grant_photo_moderator_caps' ], 11 );
 		add_action( 'wporg_photos_flag_column_data', [ __CLASS__, 'show_flags' ] );
 		add_action( 'wporg_photos_moderation_email_sent', [ __CLASS__, 'sent_user_email' ] );
-		add_filter( 'wporg_photos_pre_upload_form',       [ __CLASS__, 'output_list_of_pending_submissions_for_user' ] );
 
 		// Disable moderating own posts.
 		add_filter( 'user_has_cap',                       [ __CLASS__, 'disable_own_post_editing' ], 10, 4 );
@@ -94,7 +93,7 @@ class Moderation {
 	/**
 	 * Returns all capabilities for photos-related roles.
 	 *
-	 * @param bool $for_photos_admin Optional. Should capabilites include those
+	 * @param bool $for_photos_admin Optional. Should capabilities include those
 	 *                               exclusive to Photo Admins?
 	 *                               Default false.
 	 * @return array
@@ -165,7 +164,7 @@ class Moderation {
 			$admin_caps
 		);
 
-		// Add capabilites to administrator role.
+		// Add capabilities to administrator role.
 		$admin = get_role( 'administrator' );
 		if ( $admin ) {
 			foreach ( $admin_caps as $cap => $val ) {
@@ -185,7 +184,7 @@ class Moderation {
 		remove_role( 'photos_moderator' );
 		remove_role( 'photos_administrator' );
 
-		// Remove added capabilites from administrator role.
+		// Remove added capabilities from administrator role.
 		$admin = get_role( 'administrator' );
 		foreach ( self::get_photos_caps( true ) as $cap => $val ) {
 			// Only remove photos-specific caps.
@@ -448,6 +447,11 @@ class Moderation {
 
 		$user = get_user_by( 'id', $post->post_author );
 
+		// Bail if user doesn't exist.
+		if ( ! $user ) {
+			return;
+		}
+
 		// Check for moderator's note to user.
 		$mod_note = '';
 		$mod_note_to_user = Rejection::get_moderator_note_to_user( $post, 'publish' );
@@ -508,6 +512,11 @@ https://wordpress.org/photos/
 
 		$user = get_user_by( 'id', $post->post_author );
 
+		// Bail if user doesn't exist.
+		if ( ! $user ) {
+			return;
+		}
+
 		$rejection_message = '';
 
 		// Add verbiage to acknowledge if photo was previously published prior
@@ -527,10 +536,19 @@ https://wordpress.org/photos/
 				return;
 			}
 
+			if ( Retraction::REJECTION_REASON === $rejection_reason ) {
+				Retraction::send_retraction_email( $post );
+				return;
+			}
+
 			$reason_explanation = Rejection::get_rejection_reasons( $rejection_reason, 'email' );
 			if ( $reason_explanation ) {
 				$rejection_message .= "\n" . $reason_explanation . "\n";
 			}
+		}
+
+		if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+			$rejection_message .= "\n" . __( 'Deletion of the image files is not yet complete; moderator attention is required.', 'wporg-photos' ) . "\n";
 		}
 
 		// Check for moderator's note to user.
@@ -595,6 +613,11 @@ https://wordpress.org/photos/
 
 		$user = get_user_by( 'id', $post->post_author );
 
+		// Bail if user doesn't exist.
+		if ( ! $user ) {
+			return;
+		}
+
 		$rejection_message = '';
 
 		// Check for specifics provided by the moderator regarding the rejection.
@@ -604,6 +627,10 @@ https://wordpress.org/photos/
 			if ( $reason_explanation ) {
 				$rejection_message .= "\n" . $reason_explanation . "\n";
 			}
+		}
+
+		if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+			$rejection_message .= "\n" . __( 'Deletion of the image files is not yet complete; moderator attention is required.', 'wporg-photos' ) . "\n";
 		}
 
 		// Check for moderator's note to user.
@@ -705,6 +732,17 @@ https://wordpress.org/photos/
 				}
 		}
 
+		// Flag if the photo's metadata carries a copyright notice other than CC0, which conflicts with the license.
+		$copyright = Photo::get_exif( $post->ID, 'copyright' );
+		if ( $copyright && ! preg_match( '/\bCC[\s-]?0\b|public domain/i', $copyright['copyright']['value'] ) ) {
+			$flags[ __( 'copyright notice in metadata', 'wporg-photos' ) ] = 'likely';
+		}
+
+		// Flag if user has retracted too many submissions recently.
+		if ( Retraction::has_reached_retraction_limit( $post->post_author ) ) {
+			$flags['retraction limit reached'] = 'likely';
+		}
+
 		$user = get_user_by( 'id', $post->post_author );
 		if ( ! $user ) {
 			return;
@@ -717,56 +755,6 @@ https://wordpress.org/photos/
 		}
 
 		echo wp_kses_post( self::format_flags( $flags ) );
-	}
-
-	/**
-	 * Amends content with a list of submissions in the queue for a user.
-	 *
-	 * @param string $output  The content of the page so far.
-	 * @param int    $user_id Optional. The user ID. Current user ID is used if not specified. Default ''.
-	 * @return string
-	 */
-	public static function output_list_of_pending_submissions_for_user( $content, $user_id = '' ) {
-		if ( ! $user_id ) {
-			$user_id = get_current_user_id();
-		}
-
-		// Bail if no user.
-		if ( ! $user_id ) {
-			return $content;
-		}
-
-		$pending = User::get_pending_photos( $user_id, '' );
-
-		// Bail if user does not have any pending posts.
-		if ( ! $pending ) {
-			return $content;
-		}
-
-		$content .= '<h3>' . __( 'Submissions awaiting moderation', 'wporg-photos' ) . "</h3>\n";
-		$content .= '<p>';
-		$max_pending_submissions = User::get_concurrent_submission_limit( $user_id );
-		$content .= sprintf(
-			_n( 'You can have up to <strong>%d</strong> photo in the moderation queue at a time. You currently have <strong>%d</strong>.', 'You can have up to <strong>%d</strong> photos in the moderation queue at a time. You currently have <strong>%d</strong>.', $max_pending_submissions,'wporg-photos' ),
-			$max_pending_submissions,
-			count( $pending )
-		);
-		$content .= "</p>\n";
-		$content .= '<table id="wporg_photos_pending_submissions"><tr>';
-		$content .= '<th>' . __( 'File', 'wporg-photos' ) . '</th>';
-		$content .= '<th>' . __( 'Submission Date', 'wporg-photos' ) . '</th>';
-		$content .= '<th>' . __( 'Caption', 'wporg-photos' ) . "</th></tr>\n";
-		foreach ( $pending as $post ) {
-			$content .= sprintf(
-				"<tr><td>%s</td><td>%s</td><td>%s</td></tr>\n",
-				esc_html( get_post_meta( $post->ID, Registrations::get_meta_key( 'original_filename' ), true ) ?: __( '(unknown)', 'wporg-photos' ) ),
-				esc_html( get_the_date( 'Y-m-d', $post ) ),
-				esc_html( get_the_content( null, false, $post ) ?: __( '(none provided)', 'wporg-photos' ) ),
-			);
-		}
-		$content .= "</table>\n";
-
-		return $content;
 	}
 
 	/**

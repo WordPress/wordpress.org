@@ -82,13 +82,15 @@
 
 	/**
 	 * The parameters the worklists' Open buttons add to the conversations they open: when they were opened, and in
-	 * which position, so their plugins' download URLs keep that order.
+	 * which position, so their plugins' download URLs keep that order; and, for the +1 and +2 that open the next
+	 * groups, which group, so the header copies their URLs on their own.
 	 *
 	 * @type {Object<string, string>}
 	 */
 	const OPEN_PARAMS = {
 		batch: 'wporg_open_batch',
 		order: 'wporg_open_order',
+		group: 'wporg_open_group',
 	};
 
 	/**
@@ -432,10 +434,11 @@
 	/**
 	 * Asks for what isn't in the review emails, and shows it.
 	 *
-	 * @param {jQuery}                 $panel   Panel.
-	 * @param {Object}                 strings  Labels.
-	 * @param {function(Object): void} onPlugin Called with the plugin, once it's known.
-	 * @param {number}                 attempt  How many times it was asked for already.
+	 * @param {jQuery}                      $panel   Panel.
+	 * @param {Object}                      strings  Labels.
+	 * @param {function(Object|null): void} onPlugin Called with the plugin once it's known, or with null once it's known
+	 *                                               there's none, or it couldn't be asked for.
+	 * @param {number}                      attempt  How many times it was asked for already.
 	 */
 	function loadPlugin( $panel, strings, onPlugin, attempt = 0 ) {
 		$.getJSON( String( $panel.data( 'url' ) ) )
@@ -444,8 +447,8 @@
 
 				if ( plugin ) {
 					showPlugin( $panel, plugin, strings );
-					onPlugin( plugin );
 				}
+				onPlugin( plugin );
 				if ( result && result.owner ) {
 					showOwner(
 						$panel.find( '.wporg-review-owner' ),
@@ -472,6 +475,7 @@
 						429 === xhr.status ? strings.throttled : strings.failed
 					),
 				] );
+				onPlugin( null );
 			} );
 	}
 
@@ -817,13 +821,28 @@
 	);
 
 	/*
-	 * And open them in new tabs, in that order, telling each when and in which position it was opened; browsers block
-	 * all but the first, unless the site may open pop-ups.
+	 * And open them in new tabs, in that order, telling each when and in which position it was opened, and which group
+	 * when a +1 or +2 opened it; browsers block all but the first, unless the site may open pop-ups.
+	 *
+	 * First, while the page still has the focus the clipboard needs, downloads.js starts copying their download URLs,
+	 * for once the tabs that did open know them, or were closed; it gets their positions and windows.
 	 */
 	$( document ).on( 'click', '.wporg-worklist-open-button', function () {
 		const $button = $( this );
 		const batch = String( Date.now() );
+		const group = Number( $button.attr( 'data-group' ) ) || 0;
+		const opened = [];
 		let blocked = 0;
+		let tellOpened = () => {};
+
+		$( document ).trigger( 'wporgpluginreview:opening', [
+			{
+				batch: Number( batch ),
+				opened: new Promise( ( resolve ) => {
+					tellOpened = resolve;
+				} ),
+			},
+		] );
 
 		rowsToOpen( $button ).forEach( ( $row, index ) => {
 			const href = $row.find( 'a[href]' ).first().attr( 'href' );
@@ -834,10 +853,17 @@
 			const url = new URL( href, window.location.href );
 			url.searchParams.set( OPEN_PARAMS.batch, batch );
 			url.searchParams.set( OPEN_PARAMS.order, String( index + 1 ) );
-			if ( ! window.open( url.href, '_blank' ) ) {
+			if ( group > 0 ) {
+				url.searchParams.set( OPEN_PARAMS.group, String( group ) );
+			}
+			const tab = window.open( url.href, '_blank' );
+			if ( tab ) {
+				opened.push( { order: index + 1, tab } );
+			} else {
 				blocked++;
 			}
 		} );
+		tellOpened( opened );
 
 		if ( blocked ) {
 			const strings =
@@ -901,10 +927,10 @@
 		checkReply();
 
 		loadPlugin( $panel, strings, ( plugin ) => {
-			// For the header's Copy button, which collects the download URLs of the plugins open.
+			// For the header's Copy buttons, which collect the download URLs of the plugins open; null when there's none.
 			$( document ).trigger( 'wporgpluginreview:plugin', [ plugin ] );
 
-			if ( plugin.submitter && plugin.submitter.username ) {
+			if ( plugin && plugin.submitter && plugin.submitter.username ) {
 				authors.add(
 					String( plugin.submitter.username ).toLowerCase()
 				);

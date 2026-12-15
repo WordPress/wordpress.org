@@ -21,6 +21,8 @@ class Editor {
 		add_action( 'edit_form_top', array( $this, 'render_editor_warning' ) );
 		add_filter( 'syntaxhighlighter_pre_getcodeformat', array( $this, 'filter_syntaxhighlighter_code_format' ), 10, 2 );
 
+		$this->importer->register_meta();
+
 		if ( ! has_action( 'wp_head', array( __CLASS__, 'render_edit_button_style' ) ) ) {
 			add_action( 'wp_head', array( __CLASS__, 'render_edit_button_style' ) );
 		}
@@ -65,13 +67,13 @@ class Editor {
 			return;
 		}
 
-		printf(
-			'<div class="notice notice-warning"><p>%s</p><p><a href="%s">%s</a></p></div>',
-			'This page is maintained on GitHub. Content, title, and slug edits here will be discarded on next sync.',
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Edit link markup assembled above from escaped parts.
-			$this->get_markdown_edit_link( $post->ID ),
-			'Edit on GitHub'
-		);
+		$edit_link = $this->get_markdown_edit_link( $post->ID );
+
+		echo '<div class="notice notice-warning"><p>This page is maintained on GitHub. Content, title, and slug edits here will be discarded on next sync.</p>';
+		if ( $edit_link ) {
+			printf( '<p><a href="%s">Edit on GitHub</a></p>', esc_url( $edit_link ) );
+		}
+		echo '</div>';
 	}
 
 	/**
@@ -211,7 +213,13 @@ class Editor {
 			return '';
 		}
 
-		if ( 'github.com' !== parse_url( $markdown_source, PHP_URL_HOST ) ) {
+		// Sources stored before writes were checked aren't linked to.
+		$markdown_source = $this->importer->validate_markdown_source( $markdown_source );
+		if ( ! $markdown_source ) {
+			return '';
+		}
+
+		if ( 'github.com' !== strtolower( (string) wp_parse_url( $markdown_source, PHP_URL_HOST ) ) ) {
 			return $markdown_source;
 		}
 

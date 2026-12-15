@@ -143,9 +143,9 @@ class Trac_Sync {
 	/**
 	 * Migrates auto-approved theme updates out of the release delay, on Trac.
 	 *
-	 * Finds `theme update` tickets that have been in the `approved` status for at least
-	 * the theme's release cooldown delay (wporg_themes_get_release_cooldown_delay()) and
-	 * closes them as resolution=live. That's the only change made here — cron_trigger()'s
+	 * Finds `approved` `theme update` tickets whose theme was last uploaded at least the
+	 * release cooldown delay (wporg_themes_get_release_cooldown_delay()) ago and closes
+	 * them as resolution=live. That's the only change made here — cron_trigger()'s
 	 * normal sync, which runs straight after, imports the now-live ticket into WordPress
 	 * like any other.
 	 *
@@ -157,9 +157,9 @@ class Trac_Sync {
 	 */
 	public static function release_to_live( $trac ) {
 		/*
-		 * Auto-approved theme updates currently in the `approved` status. We check each
-		 * ticket's changetime in PHP rather than filtering server-side, so a quirk in
-		 * Trac's date-range query syntax can't silently strand themes in the delay.
+		 * Auto-approved theme updates currently in the `approved` status. The delay is
+		 * checked in PHP rather than filtered server-side, so a quirk in Trac's date-range
+		 * query syntax can't silently strand themes in the delay.
 		 *
 		 * add_query_arg() always emits a leading `?`; strip it, because Trac's ticket.query
 		 * parser splits on `&`/`=` and would otherwise read the first field as `?status`
@@ -180,13 +180,22 @@ class Trac_Sync {
 				continue;
 			}
 
-			// Resolve the theme slug so the release delay can be filtered per-theme.
-			$theme_slug = get_post_field( 'post_name', self::get_theme_id( $ticket_id ) );
+			// Resolve the theme so the release delay can be filtered per-theme.
+			$theme_id   = self::get_theme_id( $ticket_id );
+			$theme_slug = get_post_field( 'post_name', $theme_id );
 			$cutoff     = time() - wporg_themes_get_release_cooldown_delay( $theme_slug );
 
-			// Only once the release delay, measured from the ticket's changetime, has elapsed.
-			$changed = $ticket[2] instanceof \IXR_Date ? $ticket[2]->getTimestamp() : strtotime( (string) $ticket[2] );
-			if ( ! $changed || $changed > $cutoff ) {
+			// Measured from the latest upload on this ticket, which ticket activity such as a comment cannot move.
+			$versions = array_keys( (array) get_post_meta( $theme_id, '_ticket_id', true ), $ticket_id, true );
+			$uploads  = array_filter( array_intersect_key( (array) get_post_meta( $theme_id, '_upload_date', true ), array_flip( $versions ) ) );
+			$uploaded = $uploads ? (int) get_gmt_from_date( max( $uploads ), 'U' ) : 0;
+
+			// A ticket with no known upload falls back to its changetime.
+			if ( ! $uploaded ) {
+				$uploaded = $ticket[2] instanceof \IXR_Date ? $ticket[2]->getTimestamp() : strtotime( (string) $ticket[2] );
+			}
+
+			if ( ! $uploaded || $uploaded > $cutoff ) {
 				continue;
 			}
 

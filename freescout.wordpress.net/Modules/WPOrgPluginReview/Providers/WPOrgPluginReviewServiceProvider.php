@@ -29,8 +29,8 @@ use Modules\WPOrgPluginReview\Services\Worklist;
 /**
  * Shows a conversation's latest plugin review in its sidebar, and keeps the index of review emails as threads change;
  * marks the plugin directory's subjects; adds the My Reviews and My Cases folders to the plugins team's mailbox, and to its members' profiles how many
- * conversations those open at a time; and to their header, a button that copies the download URLs of the plugins in
- * review they have open.
+ * conversations those open at a time; and to their header, buttons that copy the download URLs of the plugins they
+ * have open, reviews' and cases' apart.
  */
 final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 
@@ -149,6 +149,16 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// The HelpScout import writes replies, and moves conversations, without their events.
+		\Eventy::addAction(
+			'wporghelpscoutimport.conversation_imported',
+			static function ( mixed $conversation = null ): void {
+				if ( $conversation instanceof Conversation ) {
+					Review::reindex( $conversation );
+				}
+			}
+		);
+
 		// Core deletes conversations' threads with a query, which their hooks don't see.
 		\Eventy::addAction(
 			'conversation.deleting',
@@ -193,7 +203,7 @@ final class WPOrgPluginReviewServiceProvider extends ServiceProvider {
 						echo \View::make( self::ALIAS . '::downloads' )->render();
 					}
 				} catch ( \Throwable $e ) {
-					\Log::error( '[WPOrgPluginReview] Could not add the download URLs button to the header: ' . $e->getMessage() );
+					\Log::error( '[WPOrgPluginReview] Could not add the download URLs buttons to the header: ' . $e->getMessage() );
 				}
 			}
 		);

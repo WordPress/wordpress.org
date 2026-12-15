@@ -99,6 +99,29 @@ abstract class Directory_Compat {
 	}
 
 	/**
+	 * Whether the request is for a single forum, topic or reply, which is about the plugin or theme its topic is filed under.
+	 *
+	 * @return bool
+	 */
+	protected function is_single_post_request() {
+		global $wp;
+
+		$post_types = array_intersect(
+			(array) ( $wp->query_vars['post_type'] ?? array() ),
+			array( bbp_get_forum_post_type(), bbp_get_topic_post_type(), bbp_get_reply_post_type() )
+		);
+
+		foreach ( $post_types as $post_type ) {
+			// bbPress renders feeds before the main query is set up, when only the parsed request can tell.
+			if ( is_singular() || ! empty( $wp->query_vars[ $post_type ] ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Handle view feeds for this compat.
 	 */
 	public function request( $query_vars ) {
@@ -498,12 +521,23 @@ abstract class Directory_Compat {
 			get_query_var( 'wporg_single_user_topics_replied_to' )
 		||
 			is_tax( 'topic-tag' )
+		||
+			// bbPress renders feeds in the `request` filter, where is_feed() isn't always set.
+			(
+				did_action( 'bbp_feed' )
+			&&
+				// The compat term stays on topics moved out of the plugin or theme forum.
+				in_array( bbp_get_topic_forum_id( $topic_id ), array( $this->forum_id(), Plugin::REVIEWS_FORUM_ID ), true )
+			)
 		) {
 			$terms = get_the_terms( $topic_id, $this->taxonomy() );
 			if ( ! empty( $terms ) && ! is_wp_error( $terms ) ) {
 				$term = $terms[0];
 				$object = $this->get_object( $term->slug );
-				if ( $object ) {
+				if ( $object && did_action( 'bbp_feed' ) ) {
+					// the_title_rss strips tags and escapes; escaping first would show tags as text.
+					$title = sprintf( '[%s] %s', $object->post_title, $title );
+				} elseif ( $object ) {
 					$title = sprintf( "[%s] %s", esc_html( $object->post_title ), esc_html( $title ) );
 				}
 			}
@@ -1031,10 +1065,6 @@ abstract class Directory_Compat {
 	public function get_authors( $slug ) {
 		global $wpdb;
 
-		if ( null !== $this->authors ) {
-			return $this->authors;
-		}
-
 		// Check the cache.
 		$cache_key   = $slug;
 		$cache_group = $this->compat() . '-authors-slugs';
@@ -1076,10 +1106,6 @@ abstract class Directory_Compat {
 	public function get_contributors( $slug ) {
 		global $wpdb;
 
-		if ( null !== $this->contributors ) {
-			return $this->contributors;
-		}
-
 		// Themes do not have contributors right now.
 		if ( $this->compat() == 'theme' ) {
 			$contributors = array();
@@ -1114,10 +1140,6 @@ abstract class Directory_Compat {
 
 	public function get_support_reps( $slug ) {
 		global $wpdb;
-
-		if ( null !== $this->support_reps ) {
-			return $this->support_reps;
-		}
 
 		// Themes do not have support reps right now.
 		if ( $this->compat() == 'theme' ) {

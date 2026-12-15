@@ -49,16 +49,16 @@ body.wporgsso-login #app > .footer {
 	background-color: #2145e6;
 }
 
-/* #646970 rather than a lighter gray: it meets WCAG AA (4.5:1) on core's background. */
+/* A gray that meets WCAG AA (4.5:1) on core's background, in either color mode. */
 .wporgsso-login-help {
 	margin: 40px 0 0;
-	color: #646970;
+	color: var( --fs-text-muted, #646970 );
 	font-size: 13px;
 	line-height: 1.5;
 }
 
 /* Underlined: its blue is about as light as the gray around it, so color alone doesn't set it apart. */
 .wporgsso-login-help a {
-	color: #3858e9;
+	color: var( --fs-link, #3858e9 );
 	text-decoration: underline;
 }

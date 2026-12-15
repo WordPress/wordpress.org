@@ -813,8 +813,9 @@ function wporg_themes_remove_wpthemescom( $theme_slug ) {
 /**
  * Derives the directory slug for a theme name.
  *
- * Kept to ASCII, so the value survives the second sanitize that `wp_insert_post()`
- * runs on `post_name`. The upload maps the default theme names (`twenty-*`) after this.
+ * Kept to `a-z`, `0-9`, `-` and `_`, so the value survives the second sanitize that
+ * `wp_insert_post()` runs on `post_name` and reads the same inside a URL. The upload
+ * maps the default theme names (`twenty-*`) after this.
  *
  * @param string $name The theme name, as read from the `Theme Name:` header.
  * @return string The slug; empty when nothing of the name can be kept.
@@ -823,6 +824,7 @@ function wporg_themes_slug_from_name( $name ) {
 	// Convert accented characters, drop what cannot be converted, and drop '%' so nothing reads as an encoded octet.
 	$slug = preg_replace( '/[%\x80-\xff]/', '', remove_accents( (string) $name ) );
 	$slug = sanitize_title_with_dashes( $slug );
+	$slug = str_replace( '%', '', $slug );
 
 	// Underscores alone survive the sanitizer; a slug needs a letter or a digit.
 	return preg_match( '/[a-z0-9]/', $slug ) ? $slug : '';

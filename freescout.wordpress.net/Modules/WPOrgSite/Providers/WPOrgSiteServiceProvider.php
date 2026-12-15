@@ -9,7 +9,9 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgSite\Providers;
 
+use App\Console\Commands\FetchEmails;
 use App\Conversation;
+use App\Mailbox;
 use App\Thread;
 use App\User;
 use Illuminate\Database\Eloquent\Model;
@@ -21,8 +23,11 @@ use Modules\WPOrgSite\Http\Middleware\LockModules;
 use Modules\WPOrgSite\Http\Middleware\RedirectHelpScoutLinks;
 use Modules\WPOrgSite\Services\AltConversation;
 use Modules\WPOrgSite\Services\Assets;
+use Modules\WPOrgSite\Services\AutomatedNotes;
+use Modules\WPOrgSite\Services\DiskSpace;
 use Modules\WPOrgSite\Services\EnvSettings;
 use Modules\WPOrgSite\Services\HelpScoutLinks;
+use Modules\WPOrgSite\Services\HelpScoutReplies;
 use Modules\WPOrgSite\Services\PartialSends;
 use Modules\WPOrgSite\Services\PinnedNote;
 use Modules\WPOrgSite\Services\UserChoice;
@@ -52,6 +57,13 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	 * @var string
 	 */
 	public const HEADER_KEY = 'wporgsite.header';
+
+	/**
+	 * Request attribute set once the page's layout renders.
+	 *
+	 * @var string
+	 */
+	private const REQUEST_LAYOUT = 'wporgsite.layout';
 
 	/**
 	 * The choices in an agent's profile: each field, and the option it's kept in.
@@ -119,10 +131,57 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/sidebar.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/header.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/discard.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/editor.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/settings.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/users.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/teams.js';
 
 				return $javascripts;
+			}
+		);
+
+		// The layout renders after the page, so the Mailbox Settings menus of the sidebar and dashboard, which check it too, stay.
+		\View::composer(
+			'layouts.app',
+			static function (): void {
+				request()->attributes->set( self::REQUEST_LAYOUT, true );
+			}
+		);
+
+		// Core always shows Manage » Mailboxes, which lists only the mailboxes an agent can manage, so it's often empty.
+		\Gate::before(
+			static function ( mixed $user, mixed $ability ): ?bool {
+				if ( 'viewMailboxMenu' !== $ability || ! request()->attributes->get( self::REQUEST_LAYOUT ) || ! $user instanceof User || $user->isAdmin() ) {
+					return null;
+				}
+
+				try {
+					// Modules like Saved Replies have the page list every mailbox for agents they let in.
+					return \Eventy::filter( 'user.can_view_mailbox_menu', false, $user ) || $user->hasManageMailboxAccess() ? null : false;
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not tell whether user ' . $user->id . ' manages a mailbox: ' . $e->getMessage() );
+
+					return null;
+				}
+			}
+		);
+
+		// Core lets agents delete only their own notes: the thread's menu and its delete_thread action both ask the policy.
+		\Gate::before(
+			static function ( mixed $user, mixed $ability, mixed $arguments = array() ): ?bool {
+				$thread = is_array( $arguments ) ? ( $arguments[0] ?? null ) : null;
+				if ( 'delete' !== $ability || ! $user instanceof User || ! $thread instanceof Thread ) {
+					return null;
+				}
+
+				try {
+					// Anything else, like the agent's own notes, is core's to decide.
+					return AutomatedNotes::can_delete( $user, $thread ) ? true : null;
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not tell whether user ' . $user->id . ' may delete thread ' . $thread->id . ': ' . $e->getMessage() );
+
+					return null;
+				}
 			}
 		);
 
@@ -151,10 +210,29 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 			}
 		);
 
+		\Eventy::addAction(
+			'system.status.after_info_table',
+			static function (): void {
+				try {
+					$path = storage_path( 'app' );
+					echo view(
+						self::ALIAS . '::disk_space',
+						array(
+							'path'  => $path,
+							'space' => DiskSpace::of( $path ),
+						)
+					)->render();
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not show the disk space on System Status: ' . $e->getMessage() );
+				}
+			}
+		);
+
 		self::register_profile_hooks();
 		self::register_settings_hooks();
 		self::register_pinned_note_hooks();
 		self::register_helpscout_link_hooks();
+		self::register_helpscout_reply_hooks();
 		self::register_partial_sends_hooks();
 
 		// For alt-conversation.js, which lays the conversation out.
@@ -392,6 +470,33 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				} catch ( \Throwable $e ) {
 					\Log::error( '[WPOrgSite] Could not record the HelpScout ID of an imported conversation: ' . $e->getMessage() );
 				}
+			}
+		);
+	}
+
+	/**
+	 * Files senders' replies to HelpScout's emails in the conversations they were imported as.
+	 *
+	 * @return void
+	 */
+	private static function register_helpscout_reply_hooks(): void {
+		\Eventy::addFilter(
+			'fetch_emails.data_to_save',
+			static function ( mixed $data = array() ): mixed {
+				try {
+					if ( is_array( $data ) && empty( $data['prev_thread'] ) && ! empty( $data['message_from_customer'] ) && $data['mailbox'] instanceof Mailbox ) {
+						$data['prev_thread'] = HelpScoutReplies::prev_thread( $data['mailbox'], (string) $data['from'], $data['message']->getInReplyTo(), $data['message']->getReferences() );
+
+						// Core only cuts off the quoted emails of replies it found the conversation of itself.
+						if ( $data['prev_thread'] && method_exists( FetchEmails::class, 'separateReply' ) ) {
+							$data['body'] = ( new FetchEmails() )->separateReply( $data['body'], true, true );
+						}
+					}
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not look for the conversation of a reply to HelpScout: ' . $e->getMessage() );
+				}
+
+				return $data;
 			}
 		);
 	}

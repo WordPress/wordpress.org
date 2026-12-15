@@ -75,6 +75,10 @@ class Plugin_Directory_Compat extends Directory_Compat {
 	public function parse_query() {
 		global $wp;
 
+		if ( $this->is_single_post_request() ) {
+			return;
+		}
+
 		$slug = get_query_var( 'wporg_plugin' );
 		if ( ! $slug ) {
 			// bbPress feeds are bad and don't actually fill in globals.

@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
+use WordPressdotorg\Photo_Directory\Tests\Helpers;
 use WordPressdotorg\Photo_Directory\Favorites;
 use WordPressdotorg\Photo_Directory\Registrations;
 
@@ -157,11 +158,10 @@ class Favorites_Status_Test extends TestCase {
 	 * @return void
 	 */
 	private function add_favorite( int $user_id ): void {
-		$post_id = wp_insert_post(
+		$post_id = Helpers::create_photo(
 			array(
-				'post_type'   => Registrations::get_post_type(),
+				'post_author' => $user_id,
 				'post_status' => 'publish',
-				'post_title'  => 'Photo',
 			)
 		);
 		$this->assertIsInt( $post_id );

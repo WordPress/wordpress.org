@@ -7,6 +7,7 @@
 
 defined( 'ABSPATH' ) || die();
 
+use PHPUnit\Framework\Attributes\DataProvider;
 use WordPressdotorg\o2\Posting_Access\Plugin;
 
 /**
@@ -124,12 +125,9 @@ class WPorg_O2_Posting_Access_Test extends WPorg_O2_Posting_Access_TestCase {
 			)
 		);
 
-		$comment_id = $this->factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
-
 		$this->assertTrue( current_user_can( 'edit_post', $post_id ) );
 		$this->assertTrue( current_user_can( 'publish_post', $post_id ) );
 		$this->assertTrue( current_user_can( 'edit_post_meta', $post_id, 'wporg_test_meta' ) );
-		$this->assertTrue( current_user_can( 'edit_comment', $comment_id ) );
 	}
 
 	/**
@@ -552,7 +550,8 @@ class WPorg_O2_Posting_Access_Test extends WPorg_O2_Posting_Access_TestCase {
 	 * Approved comments are public, so the ordinary collection is left alone.
 	 */
 	public function test_non_member_approved_comment_queries_are_untouched() {
-		$post = $this->factory()->post->create();
+		$author = $this->factory()->user->create( array( 'role' => 'author' ) );
+		$post   = $this->factory()->post->create( array( 'post_author' => $author ) );
 		$this->factory()->comment->create(
 			array(
 				'comment_post_ID'  => $post,
@@ -603,6 +602,76 @@ class WPorg_O2_Posting_Access_Test extends WPorg_O2_Posting_Access_TestCase {
 
 		$this->assertSame( 1, $result['total'] );
 		$this->assertSame( 1, $result['rows'] );
+	}
+
+	/*
+	 * Single comments: core answers 'edit_comment' with 'edit_post' on the
+	 * comment's post, so the grant has to stay out of that question.
+	 */
+
+	/**
+	 * Seeds somebody else's comment on a published post by the non-member.
+	 *
+	 * @return int The comment ID.
+	 */
+	protected function seed_others_comment_on_own_post() {
+		// Inserted as the non-member, enforce_pending_status() would hold the post as pending.
+		wp_set_current_user( 0 );
+		$post_id = $this->factory()->post->create(
+			array(
+				'post_author' => $this->non_member,
+				'post_status' => 'publish',
+			)
+		);
+		wp_set_current_user( $this->non_member );
+
+		return $this->factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'user_id'         => $this->factory()->user->create( array( 'role' => 'author' ) ),
+				'comment_content' => 'As the commenter wrote it.',
+			)
+		);
+	}
+
+	/**
+	 * Writing a post does not make a non-member the moderator of its comments.
+	 */
+	public function test_non_member_cannot_update_a_comment_on_their_own_post() {
+		$comment_id = $this->seed_others_comment_on_own_post();
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/comments/' . $comment_id );
+		$request->set_body_params( array( 'content' => 'Rewritten by the post author.' ) );
+
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'As the commenter wrote it.', get_comment( $comment_id )->comment_content );
+	}
+
+	/**
+	 * Comment meta resolves through 'edit_comment', and stays with it.
+	 *
+	 * @param string $capability The capability asked about.
+	 */
+	#[DataProvider( 'data_comment_meta_capabilities' )]
+	public function test_grant_does_not_answer_comment_meta_capabilities( $capability ) {
+		$comment_id = $this->seed_others_comment_on_own_post();
+
+		$this->assertFalse( current_user_can( $capability, $comment_id, 'wporg_test_meta' ) );
+	}
+
+	/**
+	 * The comment meta capabilities core resolves onto the comment's post.
+	 *
+	 * @return array[]
+	 */
+	public static function data_comment_meta_capabilities() {
+		return array(
+			'add'    => array( 'add_comment_meta' ),
+			'edit'   => array( 'edit_comment_meta' ),
+			'delete' => array( 'delete_comment_meta' ),
+		);
 	}
 
 	/*

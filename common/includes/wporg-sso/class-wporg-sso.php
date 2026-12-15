@@ -240,12 +240,10 @@ if ( ! class_exists( 'WPOrg_SSO' ) ) {
 				return false;
 			}
 
-			if ( strstr( $host, '/' ) ) {
-				$host = parse_url( $host, PHP_URL_HOST );
-			}
-
-			// Bail if the string did not actually have a hostname within it.
-			if ( empty( $host ) ) {
+			// Only a hostname, or a URL that spells out its host, is judged: browsers read anything looser their own way.
+			if ( preg_match( '!^(?:https?:)?//([a-z0-9.-]+)(?::(\d*))?(?:[/?#]|$)!iD', $host, $url ) && (int) ( $url[2] ?? 0 ) <= 65535 ) {
+				$host = $url[1];
+			} elseif ( $host !== $this->sso_host && ! preg_match( '!^[a-z0-9.-]+(?::\d+)?$!iD', $host ) ) {
 				return false;
 			}
 
