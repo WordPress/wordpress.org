@@ -1262,7 +1262,7 @@ class Hooks {
 	 *
 	 * The page bbPress computes comes from the reply position, which also counts spam, pending, and archived
 	 * replies that only show with `view=all`. Those push later replies onto a page they're not on.
-	 * Only URLs past the first page can be affected, so the rest skip the lookup.
+	 * Only URLs past the first page of a topic with hidden replies can be affected, so the rest skip the lookup.
 	 *
 	 * @see https://meta.trac.wordpress.org/ticket/6443
 	 * @see https://bbpress.trac.wordpress.org/ticket/3503
@@ -1285,7 +1285,7 @@ class Hooks {
 
 		$per_page = (int) bbp_get_replies_per_page();
 		$page     = (int) ceil( bbp_get_reply_position( $reply_id ) / $per_page );
-		if ( $page < 2 ) {
+		if ( $page < 2 || ! bbp_get_topic_reply_count_hidden( bbp_get_reply_topic_id( $reply_id ), true ) ) {
 			return $url;
 		}
 
