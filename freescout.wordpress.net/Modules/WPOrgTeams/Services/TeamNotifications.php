@@ -9,16 +9,17 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgTeams\Services;
 
+use App\Conversation;
 use App\Subscription;
-use App\Thread;
 use App\User;
+use Illuminate\Support\Collection;
 
 /**
- * Lets users choose whether conversations assigned to their teams notify them like their own.
+ * Lets users choose separately how their own and their teams' conversations notify them.
  *
  * The Teams module makes every member an assignee of their team's conversations, so the "my" notifications, about
- * conversations assigned to the user, cover all of them. A row of its own in the notifications table gates those
- * for team conversations, by medium.
+ * conversations assigned to the user, cover all of them. A row of its own in the notifications table takes their
+ * place for team conversations, by medium.
  */
 final class TeamNotifications {
 
@@ -44,26 +45,34 @@ final class TeamNotifications {
 	);
 
 	/**
-	 * Leaves out a "my" notification about a team's conversation, unless the subscriber's team row has its medium.
+	 * Notifies the members of a conversation's team through their team row instead of their "my" rows.
 	 *
-	 * @param bool         $filter_out   Whether an earlier filter already leaves it out.
-	 * @param Subscription $subscription The subscription to notify.
-	 * @param Thread       $thread       The thread the notification is about.
-	 * @return bool
+	 * @param Collection   $subscriptions The subscriptions to notify.
+	 * @param Conversation $conversation  The conversation the notification is about.
+	 * @param int[]        $events        The events that happened.
+	 * @return Collection
 	 */
-	public static function filter_out( bool $filter_out, Subscription $subscription, Thread $thread ): bool {
-		if ( $filter_out || ! in_array( (int) $subscription->event, self::ASSIGNED_EVENTS, true ) ) {
-			return $filter_out;
+	public static function subscriptions( Collection $subscriptions, Conversation $conversation, array $events ): Collection {
+		$event    = current( array_intersect( self::ASSIGNED_EVENTS, array_map( 'intval', $events ) ) );
+		$assignee = $conversation->user;
+		if ( false === $event || ! $assignee instanceof User || ! Teams::is_team( $assignee ) ) {
+			return $subscriptions;
 		}
 
-		$assignee = $thread->conversation->user;
-		if ( ! $assignee instanceof User || ! Teams::is_team( $assignee ) ) {
-			return false;
-		}
+		$member_ids = array_intersect( Teams::member_ids( $assignee ), array_map( 'intval', $conversation->mailbox->userIdsHavingAccess() ) );
 
-		return ! Subscription::where( 'user_id', $subscription->user_id )
-			->where( 'medium', $subscription->medium )
+		// Standing in for the "my" event that happened, so core treats them as the assignee's.
+		$team_rows = Subscription::whereIn( 'user_id', $member_ids )
 			->where( 'event', self::EVENT )
-			->exists();
+			->get()
+			->each(
+				static function ( Subscription $subscription ) use ( $event ): void {
+					$subscription->event = $event;
+				}
+			);
+
+		return $subscriptions
+			->reject( static fn ( Subscription $subscription ): bool => in_array( (int) $subscription->event, self::ASSIGNED_EVENTS, true ) )
+			->merge( $team_rows );
 	}
 }

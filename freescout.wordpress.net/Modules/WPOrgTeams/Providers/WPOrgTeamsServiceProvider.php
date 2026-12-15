@@ -9,8 +9,7 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgTeams\Providers;
 
-use App\Subscription;
-use App\Thread;
+use App\Conversation;
 use App\User;
 use Illuminate\Support\ServiceProvider;
 use Modules\WPOrgTeams\Http\Middleware\TeamAccess;
@@ -185,18 +184,19 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// After the Teams module's, which adds the members' "my" rows.
 		\Eventy::addFilter(
-			'subscription.filter_out',
-			static function ( mixed $filter_out, Subscription $subscription, Thread $thread ): mixed {
+			'subscription.subscriptions',
+			static function ( mixed $subscriptions, Conversation $conversation, array $events ): mixed {
 				try {
-					return TeamNotifications::filter_out( (bool) $filter_out, $subscription, $thread );
+					return TeamNotifications::subscriptions( $subscriptions, $conversation, $events );
 				} catch ( \Throwable $e ) {
-					\Log::error( '[WPOrgTeams] Could not tell whether user ' . $subscription->user_id . ' gets notified about their team’s conversation: ' . $e->getMessage() );
+					\Log::error( '[WPOrgTeams] Could not find who gets notified about conversation ' . $conversation->id . ' of a team: ' . $e->getMessage() );
 
-					return $filter_out;
+					return $subscriptions;
 				}
 			},
-			20,
+			30,
 			3
 		);
 
