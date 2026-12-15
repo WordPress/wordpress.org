@@ -673,13 +673,6 @@ class Language_Pack extends WP_CLI_Command {
 			$wp_locale = $gp_locale->wp_locale;
 			if ( 'default' !== $set->slug && ! str_contains( $wp_locale, $set->slug ) ) {
 				$wp_locale = $wp_locale . '_' . $set->slug;
-
-				// Skip legacy variants if a dedicated locale already owns this wp_locale (e.g. ca/valencia vs. ca-val).
-				$dedicated_locale = GP_Locales::by_field( 'wp_locale', $wp_locale );
-				if ( $dedicated_locale && ! str_contains( $dedicated_locale->slug, '/' ) && $dedicated_locale->slug !== $set->locale ) {
-					WP_CLI::debug( "Skip {$set->locale}/{$set->slug}, superseded by {$dedicated_locale->slug} ({$wp_locale})." );
-					continue;
-				}
 			}
 
 			// Check if any current translations exist.
