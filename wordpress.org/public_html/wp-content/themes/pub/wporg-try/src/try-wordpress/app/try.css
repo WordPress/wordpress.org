@@ -1,0 +1,243 @@
+.try {
+	position: fixed;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--wp--preset--color--white);
+	font-family: var(--wp--preset--font-family--inter);
+}
+
+.try-stage {
+	position: relative;
+	flex: 1;
+	min-height: 0;
+}
+
+.try-frame,
+.try-frame__iframe {
+	display: block;
+	width: 100%;
+	height: 100%;
+	border: 0;
+}
+
+@keyframes try-fade-in {
+
+	from {
+		opacity: 0;
+	}
+}
+
+/* ---- Loader ---- */
+
+.try-loader {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: safe center;
+	overflow-y: auto;
+	gap: 16px;
+	padding: 24px;
+	background: var(--wp--preset--color--white);
+	text-align: center;
+}
+
+.try-loader > * {
+	flex-shrink: 0;
+}
+
+.try-loader__title {
+	margin: 0;
+	font-family: var(--wp--preset--font-family--eb-garamond);
+	font-size: var(--wp--preset--font-size--heading-4);
+	color: var(--wp--preset--color--charcoal-1);
+}
+
+.try-loader__bar {
+	width: min(360px, 100%);
+	height: 4px;
+	border-radius: 2px;
+	background: var(--wp--preset--color--light-grey-1);
+	overflow: hidden;
+}
+
+.try-loader__bar span {
+	display: block;
+	height: 100%;
+	background: var(--wp--preset--color--blueberry-1);
+	transition: width 0.3s ease;
+}
+
+.try-loader__caption {
+	margin: 0;
+	font-size: 14px;
+	color: var(--wp--preset--color--charcoal-4);
+}
+
+/* ---- Preview page without a preview (see TryPreview.tsx) ----
+ *
+ * A notice on a soft wash of wordpress.org's
+ * blueberry,
+ * sending the visitor to the demo.
+ */
+
+.try-notice {
+	--try-blue: var(--wp--preset--color--blueberry-1);
+	--try-blue-dark: var(--wp--preset--color--deep-blueberry);
+
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	padding: 24px;
+	overflow-y: auto;
+	background:
+		linear-gradient(160deg, rgb(56 88 233 / 0.1), rgb(56 88 233 / 0.02) 60%),
+		var(--wp--preset--color--white);
+	animation: try-fade-in 0.2s ease-out;
+}
+
+.try-notice__card {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	width: min(100%, 520px);
+	padding: 48px;
+	border-radius: 16px;
+	background: var(--wp--preset--color--white);
+	color: var(--wp--preset--color--charcoal-1);
+	box-shadow:
+		0 2px 6px rgb(0 0 0 / 0.04),
+		0 24px 64px rgb(56 88 233 / 0.14);
+}
+
+.try-notice__logo {
+	display: flex;
+	margin-bottom: 28px;
+	color: var(--try-blue);
+}
+
+.try-notice__card .try-body {
+	margin: 24px 0 32px;
+}
+
+/* The page's address, to copy by hand: one tap selects all of it. */
+.try-notice__url {
+	margin: 0;
+	font-size: 14px;
+	overflow-wrap: anywhere;
+	-webkit-user-select: all;
+	user-select: all;
+}
+
+.try-heading {
+	margin: 0;
+
+	/*
+	 * wordpress.org's global styles set headings in EB Garamond; the release
+	 * page uses Inter.
+	 */
+	font-family: var(--wp--preset--font-family--inter);
+	font-size: 40px;
+	font-weight: 300;
+	letter-spacing: -1.5px;
+	line-height: 1.05;
+}
+
+/*
+ * Inside a wordpress.org page, the theme gives every h2 and h3 room above it
+ * (`.wp-site-blocks h2:not(…)`), which outranks the rule above.
+ */
+.try .try-heading.try-heading {
+	margin-top: 0;
+}
+
+/*
+ * Larger than the words around it, as on the release page, which also makes it
+ * read bolder.
+ */
+.try-heading em {
+	font-family: var(--wp--preset--font-family--eb-garamond);
+	font-size: 1.25em;
+	font-style: italic;
+	font-weight: 500;
+	letter-spacing: -0.5px;
+	line-height: 0.9;
+	color: var(--try-blue);
+}
+
+.try-body {
+	margin: 20px 0 0;
+	font-size: 16px;
+	line-height: 28px;
+}
+
+/* Square buttons, like the release page's "Get WordPress 7.1". */
+.try-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-height: 52px;
+	padding: 0 32px;
+	border: 1px solid var(--try-blue);
+	border-radius: 2px;
+	background: var(--try-blue);
+	color: var(--wp--preset--color--white);
+	font: 600 16px/1 var(--wp--preset--font-family--inter);
+	text-decoration: none;
+	cursor: pointer;
+}
+
+.try-btn:hover {
+	border-color: var(--try-blue-dark);
+	background: var(--try-blue-dark);
+}
+
+.try-btn:focus-visible {
+	outline: 2px solid var(--try-blue);
+	outline-offset: 2px;
+}
+
+/* ---- High contrast ----
+ *
+ * Forced colors (Windows High Contrast) drop shadows and replace backgrounds,
+ * which is
+ * all that draws these edges and states. Borders and outlines survive.
+ */
+
+@media (forced-colors: active) {
+
+	.try-notice__card,
+	.try-loader__bar {
+		border: 1px solid CanvasText;
+	}
+
+	.try-loader__bar span {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+}
+
+/* ---- Small screens ---- */
+
+@media (max-width: 600px) {
+
+	.try-notice {
+		padding: 16px;
+	}
+
+	.try-notice__card {
+		padding: 32px 24px;
+	}
+
+	.try-heading {
+		font-size: 32px;
+		letter-spacing: -1px;
+	}
+
+	.try-btn {
+		width: 100%;
+	}
+}
