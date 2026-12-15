@@ -11,7 +11,7 @@ export function TryWordPress() {
 	const [ ready, setReady ] = useState( false );
 	const [ status, setStatus ] = useState< BootStatus >( {
 		progress: 0,
-		caption: __( 'Starting WordPress', 'wporg' ),
+		caption: '',
 	} );
 	const [ failed, setFailed ] = useState( false );
 	const boot = useCallback( () => {
@@ -19,7 +19,7 @@ export function TryWordPress() {
 		setFailed( false );
 		setStatus( {
 			progress: 0,
-			caption: __( 'Starting a fresh site', 'wporg' ),
+			caption: '',
 		} );
 		setSession( ( current ) => current + 1 );
 	}, [] );
@@ -40,11 +40,12 @@ export function TryWordPress() {
 		return <UnsupportedNotice />;
 	}
 
+	const loadingTitle = __( 'Starting WordPress…', 'wporg' );
 	let announcement = '';
 	if ( ! failed ) {
 		announcement = ready
-			? __( 'Your WordPress playground is ready.', 'wporg' )
-			: __( 'Setting up your WordPress playground.', 'wporg' );
+			? __( 'WordPress is ready.', 'wporg' )
+			: loadingTitle;
 	}
 
 	return (
@@ -92,16 +93,15 @@ export function TryWordPress() {
 									id="try-loader-title"
 									className="try-loader__title"
 								>
-									{ __(
-										'Setting up your WordPress playground',
-										'wporg'
-									) }
+									{ loadingTitle }
 								</p>
 								<div
 									className="try-loader__bar"
 									role="progressbar"
 									aria-labelledby="try-loader-title"
-									aria-valuetext={ status.caption }
+									aria-valuetext={
+										status.caption || undefined
+									}
 									aria-valuemin={ 0 }
 									aria-valuemax={ 100 }
 									aria-valuenow={ Math.round(
@@ -114,9 +114,11 @@ export function TryWordPress() {
 										} }
 									/>
 								</div>
-								<p className="try-loader__caption">
-									{ status.caption }
-								</p>
+								{ status.caption && (
+									<p className="try-loader__caption">
+										{ status.caption }
+									</p>
+								) }
 								<p className="try-loader__caption">
 									{ __(
 										'This site is temporary. Changes are lost when you reload or close this tab.',
