@@ -21,7 +21,7 @@ A hidden field tells the save that the permissions were on the form, so a form w
 
 ## Notifications about team conversations
 
-The Teams module treats team conversations as each member’s own, for notifications too. Here, **A conversation is assigned to one of my teams**, on the Notifications page and in Manage » Settings » Alerts, decides by medium whether they notify: being assigned to the team, and customer and user replies to its conversations. The “assigned to me” rows then cover only conversations assigned to the agent personally. The row starts unchecked for new agents. Agents still hear about team conversations they follow, which replying to one does.
+The Teams module treats team conversations as each member’s own, for notifications too. Here, **A conversation is assigned to one of my teams**, on the Notifications page and in Manage » Settings » Alerts, decides by medium whether they notify: being assigned to the team, and customer and user replies to its conversations. The “assigned to me” rows then cover only conversations assigned to the agent personally. Agents still hear about team conversations they follow, which replying to one does.
 
 ## Without the Teams module
 

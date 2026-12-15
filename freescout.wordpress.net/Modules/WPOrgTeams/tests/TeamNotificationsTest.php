@@ -19,11 +19,9 @@ use Modules\WPOrgTeams\Services\Teams;
 use WordPressdotorg\FreeScout\Tests\TestCase;
 
 require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_14_000000_start_team_notifications.php';
-require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_15_000000_leave_team_notifications_off_for_new_users.php';
-require_once dirname( __DIR__ ) . '/Database/Migrations/2026_12_15_000001_limit_team_notifications_to_what_users_got.php';
 
 /**
- * Covers the team row's filter and the migrations that start it.
+ * Covers the team row's filter and the migration that starts it.
  */
 final class TeamNotificationsTest extends TestCase {
 
@@ -99,59 +97,6 @@ final class TeamNotificationsTest extends TestCase {
 			'customer reply, followed by the user' => array( 'team', array( Subscription::EVENT_FOLLOWED_CONVERSATION_UPDATED, Subscription::EVENT_CUSTOMER_REPLIED_TO_MY, Subscription::EVENT_CUSTOMER_REPLIED_TO_ASSIGNED ), '1:13 2:3' ),
 			'the user’s own conversation'          => array( 'user', array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, Subscription::EVENT_CONVERSATION_ASSIGNED ), '1:2' ),
 		);
-	}
-
-	/**
-	 * New users start with the team row unchecked; existing users keep theirs.
-	 *
-	 * @return void
-	 */
-	public function test_new_users_start_without_team_notifications(): void {
-		$user = $this->create_user( User::ROLE_USER );
-		Subscription::saveFromArray( array( Subscription::MEDIUM_EMAIL => array( TeamNotifications::EVENT ) ), $user->id );
-		Option::set(
-			'subscription_defaults',
-			array(
-				'1' => array( '2', '13', TeamNotifications::EVENT ),
-				'2' => array( '3', TeamNotifications::EVENT ),
-			)
-		);
-		Option::$cache = array();
-
-		( new \LeaveTeamNotificationsOffForNewUsers() )->up();
-
-		$this->assertEquals(
-			array(
-				1 => array( '2', '13' ),
-				2 => array( '3' ),
-			),
-			Option::get( 'subscription_defaults', false, true, false )
-		);
-		$this->assertTrue( Subscription::where( 'user_id', $user->id )->where( 'event', TeamNotifications::EVENT )->exists() );
-	}
-
-	/**
-	 * Existing users keep the team row only in mediums where all of the "my" rows are checked.
-	 *
-	 * @return void
-	 */
-	public function test_team_notifications_stay_within_what_users_got(): void {
-		$user = $this->create_user( User::ROLE_USER );
-		Subscription::saveFromArray(
-			array(
-				Subscription::MEDIUM_EMAIL   => array_merge( TeamNotifications::ASSIGNED_EVENTS, array( TeamNotifications::EVENT ) ),
-				Subscription::MEDIUM_BROWSER => array( Subscription::EVENT_CONVERSATION_ASSIGNED_TO_ME, TeamNotifications::EVENT ),
-			),
-			$user->id
-		);
-
-		( new \LimitTeamNotificationsToWhatUsersGot() )->up();
-
-		$this->assertSame(
-			array( Subscription::MEDIUM_EMAIL ),
-			Subscription::where( 'user_id', $user->id )->where( 'event', TeamNotifications::EVENT )->pluck( 'medium' )->map( 'intval' )->all()
-		);
-		$this->assertSame( 4, Subscription::where( 'user_id', $user->id )->where( 'medium', Subscription::MEDIUM_EMAIL )->count() );
 	}
 
 	/**
