@@ -28,7 +28,7 @@ final class MergeConversations {
 
 	/**
 	 * Merges a conversation into another, as core does: every thread moves, both get a "merged" line item, the
-	 * merged one goes to Deleted, and the status of the other one is what core's merge leaves it.
+	 * merged one goes to Deleted, and the other one keeps its status, unless newer core reopens it for an active one.
 	 *
 	 * Both conversations are locked and read again before the checks, in one transaction with the merge. A change
 	 * made before, like a move to another mailbox or another request merging the same conversation, is seen by the
