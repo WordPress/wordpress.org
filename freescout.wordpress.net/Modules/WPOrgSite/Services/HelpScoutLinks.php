@@ -35,17 +35,6 @@ final class HelpScoutLinks {
 	public const IMPORTER_TABLE = 'wporghelpscoutimport_conversations';
 
 	/**
-	 * Records the conversation a HelpScout conversation was imported as.
-	 *
-	 * @param int $helpscout_id    HelpScout's conversation ID.
-	 * @param int $conversation_id FreeScout's conversation ID.
-	 * @return void
-	 */
-	public static function record( int $helpscout_id, int $conversation_id ): void {
-		\DB::table( self::TABLE )->updateOrInsert( array( 'helpscout_id' => $helpscout_id ), array( 'conversation_id' => $conversation_id ) );
-	}
-
-	/**
 	 * Copies the IDs the importer has recorded so far into the new table.
 	 *
 	 * @return void
