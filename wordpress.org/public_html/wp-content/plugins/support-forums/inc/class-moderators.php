@@ -632,11 +632,16 @@ class Moderators {
 	 * @param int $topic_id Topic ID.
 	 */
 	public function archive_topic_replies( $topic_id ) {
+		$archived_replies = array();
+
 		foreach ( bbp_get_public_child_ids( $topic_id, bbp_get_reply_post_type() ) as $reply_id ) {
-			// Recorded one at a time, so a topic too large to finish can still be unarchived.
 			if ( $this->archive_post( $reply_id ) ) {
-				add_post_meta( $topic_id, self::ARCHIVED_REPLIES_META, $reply_id );
+				$archived_replies[] = $reply_id;
 			}
+		}
+
+		if ( $archived_replies ) {
+			update_post_meta( $topic_id, self::ARCHIVED_REPLIES_META, $archived_replies );
 		}
 	}
 
@@ -646,8 +651,13 @@ class Moderators {
 	 * @param int $topic_id Topic ID.
 	 */
 	public function unarchive_topic_replies( $topic_id ) {
-		foreach ( get_post_meta( $topic_id, self::ARCHIVED_REPLIES_META, false ) as $reply_id ) {
-			$this->unarchive_post( (int) $reply_id );
+		$archived_replies = get_post_meta( $topic_id, self::ARCHIVED_REPLIES_META, true );
+		if ( ! $archived_replies ) {
+			return;
+		}
+
+		foreach ( (array) $archived_replies as $reply_id ) {
+			$this->unarchive_post( $reply_id );
 		}
 
 		delete_post_meta( $topic_id, self::ARCHIVED_REPLIES_META );
