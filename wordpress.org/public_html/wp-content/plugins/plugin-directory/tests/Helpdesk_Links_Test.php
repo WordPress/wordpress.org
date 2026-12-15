@@ -51,7 +51,6 @@ class Helpdesk_Links_Test extends TestCase {
 		};
 		add_filter( 'wporg_plugins_freescout_mailbox_id', $this->mailbox_filter );
 
-		$this->assertTrue( Helpdesk::is_freescout() );
 		$this->assertSame( 'FreeScout', Helpdesk::name() );
 		$this->assertSame( 'https://freescout.wordpress.net/search?q=jane%40example.org&f%5Bmailbox%5D=3', Helpdesk::search_url( 'jane@example.org' ) );
 		$this->assertSame( 'https://freescout.wordpress.net/conversation/42', Helpdesk::conversation_url( 42, 12345, true ) );

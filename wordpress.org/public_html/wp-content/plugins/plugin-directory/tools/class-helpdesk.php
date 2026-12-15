@@ -47,15 +47,6 @@ class Helpdesk {
 	}
 
 	/**
-	 * Whether FreeScout's Plugins mailbox is configured.
-	 *
-	 * @return bool
-	 */
-	public static function is_freescout(): bool {
-		return self::freescout_mailbox_id() > 0;
-	}
-
-	/**
 	 * The helpdesk's name.
 	 *
 	 * @return string

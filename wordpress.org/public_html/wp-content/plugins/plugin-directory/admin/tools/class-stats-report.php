@@ -154,30 +154,28 @@ class Stats_Report {
 		);
 
 		// Break down the plugins in the queue by whom we're waiting on, from WordPress.org's copy of the conversations.
-		if ( Helpdesk::is_freescout() ) {
-			$stats['in_queue_pending_why'] = $wpdb->get_row( $wpdb->prepare(
-				'SELECT
-					SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
-					SUM( IF( active > 0, 1, 0 ) ) AS `reviewer`,
-					SUM( IF( active = 0 AND closed = 0, 1, 0 ) ) AS `noemail`
-				FROM (
-					SELECT
-						p.post_name,
-						SUM( IF( emails.status = "closed", 1, 0 ) ) AS `closed`,
-						SUM( IF( emails.status = "active", 1, 0 ) ) AS `active`
-					FROM %i p
-						LEFT JOIN %i meta ON meta.meta_key = "plugins" AND meta.meta_value = p.post_name
-						LEFT JOIN %i emails ON meta.helpscout_id = emails.id
-					WHERE p.post_status = "pending"
-					GROUP BY p.ID
-				) subquery',
-				$wpdb->posts,
-				"{$wpdb->base_prefix}helpscout_meta",
-				"{$wpdb->base_prefix}helpscout",
-			), ARRAY_A );
+		$stats['in_queue_pending_why'] = $wpdb->get_row( $wpdb->prepare(
+			'SELECT
+				SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
+				SUM( IF( active > 0, 1, 0 ) ) AS `reviewer`,
+				SUM( IF( active = 0 AND closed = 0, 1, 0 ) ) AS `noemail`
+			FROM (
+				SELECT
+					p.post_name,
+					SUM( IF( emails.status = "closed", 1, 0 ) ) AS `closed`,
+					SUM( IF( emails.status = "active", 1, 0 ) ) AS `active`
+				FROM %i p
+					LEFT JOIN %i meta ON meta.meta_key = "plugins" AND meta.meta_value = p.post_name
+					LEFT JOIN %i emails ON meta.helpscout_id = emails.id
+				WHERE p.post_status = "pending"
+				GROUP BY p.ID
+			) subquery',
+			$wpdb->posts,
+			"{$wpdb->base_prefix}helpscout_meta",
+			"{$wpdb->base_prefix}helpscout",
+		), ARRAY_A );
 
-			$stats['in_queue_pending_why'] = array_map( 'intval', $stats['in_queue_pending_why'] ?? [] );
-		}
+		$stats['in_queue_pending_why'] = array_map( 'intval', $stats['in_queue_pending_why'] ?? [] );
 
 		// # of plugins currently in the queue (new + pending)
 		$stats['in_queue'] = $stats['in_queue_new'] + $stats['in_queue_pending'];
@@ -201,9 +199,7 @@ class Stats_Report {
 		// Email Queue
 		// --------------
 
-		if ( Helpdesk::is_freescout() ) {
-			$stats = array_merge( $stats, $this->get_freescout_queue_stats( $args ) );
-		}
+		$stats = array_merge( $stats, $this->get_freescout_queue_stats( $args ) );
 
 		return $stats;
 	}
