@@ -316,7 +316,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 
 	/*
 	 * Open over the page; after a moment, so passing over it on the way elsewhere doesn't. Not while it's held shut by
-	 * the button that just collapsed it, which the pointer or keyboard is still on.
+	 * the button that was just clicked to collapse it, which the pointer is still on.
 	 */
 	.wporgsite-sidebar-collapsed .sidebar-2col:not( .wporgsite-sidebar-held ):is( :hover, :has( :focus-visible ), :has( .open ) ) {
 		box-shadow: 4px 0 16px rgba( 0, 0, 0, 0.12 );
@@ -394,17 +394,17 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	}
 
 	/* Collapsed and closed: only the icons, and the title's initial. Hidden things keep their space, so nothing moves as it opens. */
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li > a,
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-title {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-menu > li > a,
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-title {
 		color: transparent !important;
 	}
 
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-title > *,
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .btn-sidebar:not( :has( .glyphicon ) ) {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-title > *,
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .btn-sidebar:not( :has( .glyphicon ) ) {
 		opacity: 0;
 	}
 
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-title[data-wporgsite-initial]::before {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-title[data-wporgsite-initial]::before {
 		transform: scale( 1 );
 	}
 
@@ -412,20 +412,20 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	 * FreeScout's design with color modes highlights the current folder with a rounded tile: just around its icon. On
 	 * its link, as clipping the folder would clip a divider below it too.
 	 */
-	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active {
+	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-menu > li.active {
 		background-color: transparent;
 	}
 
-	html[data-fs-mode]:not( .dm ).wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active > a {
+	html[data-fs-mode]:not( .dm ).wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-menu > li.active > a {
 		background-color: var( --fs-accent-soft );
 	}
 
-	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-menu > li.active > a {
+	html[data-fs-mode].wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-menu > li.active > a {
 		clip-path: inset( 0 calc( 100% - 44px ) 0 0 round 8px );
 	}
 
 	/* The mailbox's buttons, settings and new conversation, one above the other. */
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons {
 		display: flex;
 		flex-direction: column;
 		gap: 6px;
@@ -433,9 +433,9 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		padding-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
 	}
 
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons > .btn,
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons > .btn-group,
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons .btn {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons > .btn,
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons > .btn-group,
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons .btn {
 		width: 40px;
 		border-radius: 14px;
 	}
@@ -444,7 +444,7 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	 * Their icons centered, each with its whole border: side by side, core leaves out the settings button's right one,
 	 * and Bootstrap overlaps the next button's left one on it.
 	 */
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons .btn {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons .btn {
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -454,16 +454,16 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 		border: 1px solid var( --fs-border-strong, #d3dae0 );
 	}
 
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons .btn .glyphicon {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons .btn .glyphicon {
 		top: 0;
 	}
 
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-buttons .caret {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-buttons .caret {
 		display: none;
 	}
 
 	/* Buttons with an icon, like Open Mailbox, show only it. */
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .btn-sidebar {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .btn-sidebar {
 		max-width: 40px;
 		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
 		overflow: hidden;
@@ -473,12 +473,12 @@ html[data-fs-mode]:not( .dm ) .navbar-brand img {
 	}
 
 	/* Newer FreeScout labels these buttons next to their icons; hidden without display: none, which shows them before the sidebar opens. */
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) :is( .sidebar-btn-label, .sidebar-new-conv > span ) {
 		position: absolute;
 		opacity: 0;
 	}
 
-	.wporgsite-sidebar-collapsed .sidebar-2col:not( :hover, :has( :focus-visible ), :has( .open ) ) .sidebar-new-conv {
+	.wporgsite-sidebar-collapsed .sidebar-2col:is( .wporgsite-sidebar-held, :not( :hover, :has( :focus-visible ), :has( .open ) ) ) .sidebar-new-conv {
 		width: 40px;
 		margin-left: calc( ( var( --wporgsite-sidebar-collapsed ) - 40px ) / 2 );
 		padding-right: 0;

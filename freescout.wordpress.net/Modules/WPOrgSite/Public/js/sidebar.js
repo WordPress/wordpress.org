@@ -218,7 +218,11 @@
 		$button.on( 'click', () => {
 			document.documentElement.classList.add( ANIMATE );
 			document.documentElement.classList.toggle( COLLAPSED );
-			$sidebar.toggleClass( HELD, isCollapsed() );
+			// Not from the keyboard: the sidebar stays open around the focused button, which sits past its icons.
+			$sidebar.toggleClass(
+				HELD,
+				isCollapsed() && ! $button.get( 0 ).matches( ':focus-visible' )
+			);
 			remember( isCollapsed() );
 			updateButton( $button );
 
