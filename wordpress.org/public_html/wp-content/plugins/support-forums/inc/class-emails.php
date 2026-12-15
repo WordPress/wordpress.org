@@ -45,7 +45,7 @@ class Emails {
 		// Give topic subscribers a link to unsubscribe from the topic.
 		add_action( 'bbp_pre_notify_subscribers', [ $this, 'start_topic_unsubscribe_links' ], 10, 2 );
 		add_action( 'bbp_post_notify_subscribers', [ $this, 'stop_topic_unsubscribe_links' ] );
-		add_action( 'bbp_template_redirect', [ $this, 'topic_unsubscribe_handler' ] );
+		add_action( 'bbp_template_redirect', array( $this, 'topic_unsubscribe_handler' ), 0 ); // Before private and hidden forums 404.
 
 		// Before any subscription notification for an approved or unspammed topic/reply goes out.
 		add_action( 'bbp_deferred_topic_published', [ $this, 'init_compat_for_deferred_topic' ], 5 );
