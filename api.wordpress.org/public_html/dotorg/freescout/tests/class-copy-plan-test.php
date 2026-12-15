@@ -12,7 +12,7 @@ namespace WordPressdotorg\API\FreeScout;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Tests for get_replaced_ids(), needs_all_threads(), plan_copy_replacement(), and get_copy_mailbox_slug().
+ * Tests for get_replaced_ids(), needs_all_threads(), and get_copy_mailbox_slug().
  */
 class Copy_Plan_Test extends TestCase {
 
@@ -81,34 +81,6 @@ class Copy_Plan_Test extends TestCase {
 
 		$request->email->all_threads = true;
 		$this->assertFalse( needs_all_threads( $request, null, false ) );
-	}
-
-	/**
-	 * Pointing the copy at an imported conversation renames HelpScout's copy, or merges it into FreeScout's; one
-	 * deleted, or spam, goes; one already pointed at is left alone.
-	 *
-	 * @return void
-	 */
-	public function test_plans_replacing_a_copy(): void {
-		$copy = (object) array(
-			'helpscout_id' => self::HELPSCOUT_ID,
-			'id'           => self::ID,
-			'number'       => 1234,
-			'delete'       => false,
-		);
-
-		$this->assertSame( 'rename', plan_copy_replacement( $copy, true, false ) );
-		$this->assertSame( 'merge', plan_copy_replacement( $copy, true, true ) );
-		$this->assertSame( 'skip', plan_copy_replacement( $copy, false, true ) );
-		$this->assertSame( 'skip', plan_copy_replacement( $copy, false, false ) );
-
-		$copy->delete = true;
-		$this->assertSame( 'delete', plan_copy_replacement( $copy, true, false ) );
-		$this->assertSame( 'delete', plan_copy_replacement( $copy, false, true ) );
-		$this->assertSame( 'skip', plan_copy_replacement( $copy, false, false ) );
-
-		$copy->id = self::HELPSCOUT_ID;
-		$this->assertSame( 'skip', plan_copy_replacement( $copy, true, true ) );
 	}
 
 	/**

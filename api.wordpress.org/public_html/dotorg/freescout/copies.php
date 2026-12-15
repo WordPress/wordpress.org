@@ -1,7 +1,7 @@
 <?php
 /**
  * WordPress.org's copy of helpdesk conversations, `wporg_helpscout`, which the plugin directory reads: written from
- * FreeScout's events by webhook.php, and pointed at imported conversations by replace-copies.php.
+ * FreeScout's events by webhook.php.
  *
  * @package WordPressdotorg\API\FreeScout
  */
@@ -348,33 +348,6 @@ function delete_emails( array $ids ): void {
 	check_write( $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')', array_merge( array( "{$wpdb->base_prefix}helpscout" ), $ids ) ) ) );
 	check_write( $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE helpscout_id IN (' . implode( ',', array_fill( 0, count( $ids ), '%d' ) ) . ')', array_merge( array( "{$wpdb->base_prefix}helpscout_meta" ), $ids ) ) ) );
 	// phpcs:enable
-}
-
-/**
- * What switching an imported conversation does to its copy.
- *
- * @param object $copy          The imported conversation: helpscout_id, id, number, status, and delete.
- * @param bool   $has_helpscout Whether the copy has the HelpScout conversation.
- * @param bool   $has_freescout Whether it has the FreeScout one.
- * @return string `skip`; `delete` both copies (deleted or spam); `rename` the HelpScout copy to the FreeScout ID; or
- *                `merge` it into the FreeScout copy.
- */
-function plan_copy_replacement( object $copy, bool $has_helpscout, bool $has_freescout ): string {
-	$helpscout_id = (int) ( $copy->helpscout_id ?? 0 );
-	$id           = (int) ( $copy->id ?? 0 );
-	if ( $helpscout_id <= 0 || $id <= 0 || $helpscout_id === $id ) {
-		return 'skip';
-	}
-
-	if ( ! empty( $copy->delete ) ) {
-		return $has_helpscout || $has_freescout ? 'delete' : 'skip';
-	}
-
-	if ( ! $has_helpscout ) {
-		return 'skip';
-	}
-
-	return $has_freescout ? 'merge' : 'rename';
 }
 
 /**
