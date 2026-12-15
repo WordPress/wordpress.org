@@ -13,11 +13,11 @@ const notices = {
 	/** Someone came here directly, not from WordPress. */
 	direct: {
 		heading: __(
-			"Howdy! There's nothing to preview <em>yet</em>",
+			'Howdy! There’s nothing to preview <em>yet</em>',
 			'wporg'
 		),
 		body: __(
-			"This page shows previews from a WordPress site running in your browser. Start one and you'll have a real site to explore in a few seconds, with nothing to sign up for or install.",
+			'This page shows previews from a WordPress site running in your browser. Start one and you’ll have a real site to explore in a few seconds, with nothing to sign up for or install.',
 			'wporg'
 		),
 		action: __( 'Try WordPress', 'wporg' ),
@@ -33,16 +33,16 @@ const notices = {
 	},
 	/** The address isn't a page of a Playground site. */
 	unavailable: {
-		heading: __( "This preview isn't <em>available</em>", 'wporg' ),
+		heading: __( 'This preview isn’t <em>available</em>', 'wporg' ),
 		body: __(
-			"Previews only work for a WordPress site running in your browser, and this link doesn't lead to one. You can start a site of your own in a few seconds.",
+			'Previews only work for a WordPress site running in your browser, and this link doesn’t lead to one. You can start a site of your own in a few seconds.',
 			'wporg'
 		),
 		action: __( 'Try WordPress', 'wporg' ),
 	},
 	/** The address is fine, but the tab wasn't opened by the visitor's site. */
 	elsewhere: {
-		heading: __( "This preview can't open <em>here</em>", 'wporg' ),
+		heading: __( 'This preview can’t open <em>here</em>', 'wporg' ),
 		body: __(
 			'A preview only opens from the tab your WordPress site is running in. Go back to that tab and open it again, or start a fresh site here.',
 			'wporg'

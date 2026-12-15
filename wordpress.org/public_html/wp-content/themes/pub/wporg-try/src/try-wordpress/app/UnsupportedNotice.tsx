@@ -58,7 +58,7 @@ export function UnsupportedNotice() {
 								<>
 									<p className="try-body">
 										{ __(
-											"The link couldn't be copied. Select it here instead:",
+											'The link couldn’t be copied. Select it here instead:',
 											'wporg'
 										) }
 									</p>

@@ -6,7 +6,7 @@
   "title": "Try WordPress",
   "category": "design",
   "icon": "wordpress",
-  "description": "A live WordPress site in the visitor's browser, powered by WordPress Playground.",
+  "description": "A live WordPress site in the visitor’s browser, powered by WordPress Playground.",
   "textdomain": "wporg",
   "attributes": {
     "view": {
