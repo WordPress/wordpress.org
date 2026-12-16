@@ -1236,7 +1236,6 @@ class Uploads {
 
 		return '1G';
 	}
-
 }
 
 add_action( 'plugins_loaded', [ __NAMESPACE__ . '\Uploads', 'init' ] );
