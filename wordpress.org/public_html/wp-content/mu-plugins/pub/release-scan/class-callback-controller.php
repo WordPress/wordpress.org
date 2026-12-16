@@ -83,7 +83,7 @@ abstract class Callback_Controller extends \WP_REST_Controller {
 		$constant = $this->scan::SECRET_CONSTANT;
 		$secret   = defined( $constant ) ? (string) constant( $constant ) : '';
 
-		if ( '' === $token || '' === $secret || ! hash_equals( $secret, $token ) ) {
+		if ( ! $token || ! $secret || ! hash_equals( $secret, $token ) ) {
 			return new \WP_Error( 'not_authorized', 'Sorry! You cannot do that.', array( 'status' => \WP_Http::UNAUTHORIZED ) );
 		}
 
