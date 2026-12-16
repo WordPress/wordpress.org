@@ -70,7 +70,7 @@ if ( 'live' == OPERATION_MODE ) {
 }
 
 
-if ( ! Helpdesk::is_freescout() || ! defined( 'FREESCOUT_API_KEY' ) ) {
+if ( ! Helpdesk::freescout_mailbox_id() || ! defined( 'FREESCOUT_API_KEY' ) ) {
 	fwrite( STDERR, "Error! Define FREESCOUT_PLUGINS_MAILBOX_ID and FREESCOUT_API_KEY first.\n" );
 	die();
 }

@@ -1706,6 +1706,45 @@ body.bbp-user-edit #bbp-user-wrapper #bbp-user-body {
 	list-style: none;
 }
 
+.sidebar .related-content-widget a {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.sidebar .related-content-widget a:focus-visible {
+	text-decoration: underline;
+}
+
+@media ( hover: none ) {
+	.sidebar .related-content-widget a {
+		overflow-wrap: anywhere;
+	}
+}
+
+/* Slide long Codex links by the difference between the row and link widths. */
+@media ( hover: hover ) and ( prefers-reduced-motion: no-preference ) {
+	@supports ( width: 1cqw ) and ( overflow: clip ) {
+		.sidebar .related-content-widget li {
+			container-type: inline-size;
+			overflow: clip;
+		}
+
+		.sidebar .related-content-widget a:hover,
+		.sidebar .related-content-widget a:focus-visible {
+			width: min-content;
+			min-width: 100%;
+			animation: codex-show-link-end 1.4s ease-in-out 0.18s forwards;
+		}
+	}
+}
+
+@keyframes codex-show-link-end {
+	to {
+		transform: translateX(calc(100cqw - 100%));
+	}
+}
+
 .sidebar .forum-info li:before,
 .sidebar .topic-info li:before,
 .sidebar div ul li a:before {

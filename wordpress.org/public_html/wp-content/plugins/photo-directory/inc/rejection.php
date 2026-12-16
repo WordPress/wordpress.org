@@ -24,6 +24,13 @@ class Rejection {
 	protected static $rejection_reasons = [];
 
 	/**
+	 * Pre-write status and refusal flag, keyed by photo ID and core save depth.
+	 *
+	 * @var array[]
+	 */
+	protected static $update_contexts = [];
+
+	/**
 	 * Initializes component.
 	 */
 	public static function init() {
@@ -88,13 +95,17 @@ class Rejection {
 				'label' => __( 'Privacy: Potentially violates privacy', 'wporg-photos' ),
 				'email' => __( 'The photo contained potentially privacy-violating material such as a home address, license plate, or other form of personal identification.', 'wporg-photos' ),
 			],
-			'submission-error' => [ // This specific key is referenced in code, so make related updates if renaming.
+			'submission-error'           => [ // This specific key is referenced in code, so make related updates if renaming.
 				'label' => __( 'Error: Submission error', 'wporg-photos' ),
 				/* translators: %s: URL to meta.trac to report bugs. */
 				'email' => sprintf(
 					__( 'There appears to have been an error with your submission and the photo never fully uploaded. This could be caused by a broken internet connection, network issues, or a glitch somewhere. Please retry your submission. If this is not your first notice regarding this image, try another. If you have anything to report in terms of errors encountered while uploading, please report them to us at %s.', 'wporg-photos' ),
 					'https://meta.trac.wordpress.org/newticket?component=Photo%20Directory'
 				),
+			],
+			Retraction::REJECTION_REASON => [
+				'label' => __( 'By user request: Removed at the request of the contributor', 'wporg-photos' ),
+				'email' => __( 'The photo was removed at your request.', 'wporg-photos' ),
 			],
 			'text'          => [
 				'label' => __( 'Text: Predominantly text', 'wporg-photos' ),
@@ -133,6 +144,10 @@ class Rejection {
 		// Prevent untrashing of post unless it was previously rejected.
 		add_filter( 'pre_untrash_post',                        [ __CLASS__, 'prevent_untrash' ], 10, 3 );
 
+		// Explain refused status changes instead of displaying an editor success message.
+		add_filter( 'redirect_post_location', [ __CLASS__, 'status_change_redirect' ], 10, 2 );
+		add_action( 'admin_notices', [ __CLASS__, 'status_change_notice' ] );
+
 		// Only allow untrashing of post to rejected status.
 		add_filter( 'wp_untrash_post_status',                  [ __CLASS__, 'untrash_post_status' ], 10, 3 );
 
@@ -140,7 +155,7 @@ class Rejection {
 		add_action( 'load-post.php',                           [ __CLASS__, 'set_post_status_on_rejection' ], 1 );
 
 		// Prevent republication once rejected or trashed.
-		add_filter( 'wp_insert_post_data',                     [ __CLASS__, 'prevent_undesired_post_status_changes' ], 10, 2 );
+		add_filter( 'wp_insert_post_data', [ __CLASS__, 'prevent_undesired_post_status_changes' ], PHP_INT_MAX, 2 );
 
 		// Add info regarding rejection (e.g. user, date) to post edit.
 		add_action( 'post_submitbox_misc_actions',             [ __CLASS__, 'show_rejection_info' ] );
@@ -662,6 +677,8 @@ class Rejection {
 	 * @return array
 	 */
 	public static function prevent_undesired_post_status_changes( $data, $postarr ) {
+		global $wpdb;
+
 		// Bail if post isn't being updated.
 		if ( empty( $postarr['ID'] ) ) {
 			return $data;
@@ -672,9 +689,34 @@ class Rejection {
 			return $data;
 		}
 
-		// Bail if post didn't have a previous status.
-		$previous_status = get_post_field( 'post_status', $postarr['ID'] );
-		if ( ! $previous_status ) {
+		$depth = self::get_update_depth();
+		unset( self::$update_contexts[ $postarr['ID'] ][ $depth ] );
+
+		// Bypass the object cache: another request may have moderated this photo since it was loaded.
+		// This narrows the race window, but does not make the check and subsequent write atomic.
+		// We accept that a concurrent retraction after this check can still be overwritten by
+		// core's publish update, potentially republishing a photo whose media was deleted.
+		// Eliminating that window would require conditional writes or serialization of competing
+		// updates; we deliberately retain core's write behavior rather than add that complexity.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		$current = $wpdb->get_row( $wpdb->prepare( "SELECT ID, post_status, post_author, post_type FROM {$wpdb->posts} WHERE ID = %d", $postarr['ID'] ) );
+		if ( ! $current ) {
+			return $data;
+		}
+
+		$previous_status = $current->post_status;
+
+		self::$update_contexts[ $postarr['ID'] ][ $depth ] = [
+			'status'    => $previous_status,
+			'prevented' => false,
+		];
+
+		if ( ! Retraction::validate_active_retraction( $current ) ) {
+			$data['post_status'] = $previous_status;
+			$data['post_author'] = $current->post_author;
+			$data['post_type']   = $current->post_type;
+
+			self::$update_contexts[ $postarr['ID'] ][ $depth ]['prevented'] = true;
 			return $data;
 		}
 
@@ -701,9 +743,97 @@ class Rejection {
 			}
 		}
 
+		if ( $data['post_status'] !== $new_status ) {
+			self::$update_contexts[ $postarr['ID'] ][ $depth ]['prevented'] = true;
+		}
 		$data['post_status'] = $new_status;
 
 		return $data;
+	}
+
+	/**
+	 * Identifies the active core save without relying on completion hooks.
+	 *
+	 * A failed write may return before post_updated or wp_after_insert_post, and
+	 * callers may disable the latter. Nesting depth therefore scopes contexts
+	 * without a push/pop stack that failed nested writes could leave unbalanced.
+	 * Each later save at the same depth replaces its slot before writing.
+	 *
+	 * @return int Save depth, 0 outside a save, or -1 for wp_publish_post(), which bypasses the guard.
+	 */
+	protected static function get_update_depth() {
+		$depth = 0;
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Identify nested core writes; no arguments are collected or logged.
+		foreach ( debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ) as $frame ) {
+			if ( 'wp_publish_post' === $frame['function'] && ! $depth ) {
+				return -1;
+			}
+			if ( 'wp_insert_post' === $frame['function'] ) {
+				++$depth;
+			}
+		}
+		return $depth;
+	}
+
+	/**
+	 * Gets the active save's context, or the outermost save's result after returning.
+	 *
+	 * @param int $post_id Photo ID.
+	 * @return array
+	 */
+	protected static function get_update_context( $post_id ) {
+		$contexts = self::$update_contexts[ $post_id ] ?? [];
+		$depth    = self::get_update_depth();
+		if ( 0 === $depth && $contexts ) {
+			// Editor redirects occur outside the save and must report the outer update.
+			$depth = min( array_keys( $contexts ) );
+		}
+		return $contexts[ $depth ] ?? [];
+	}
+
+	/**
+	 * Returns the status observed by the pre-write guard, falling back to WordPress's snapshot.
+	 *
+	 * @param WP_Post $post_before Post before the update.
+	 * @return string
+	 */
+	public static function get_status_before_update( $post_before ) {
+		return self::get_update_context( $post_before->ID )['status'] ?? $post_before->post_status;
+	}
+
+	/**
+	 * Determines whether the latest update's requested status change was prevented.
+	 *
+	 * @param int $post_id Photo post ID.
+	 * @return bool
+	 */
+	public static function was_status_change_prevented( $post_id ) {
+		return ! empty( self::get_update_context( $post_id )['prevented'] );
+	}
+
+	/**
+	 * Replaces the success message when an editor's requested transition was refused.
+	 *
+	 * @param string $location Redirect URL.
+	 * @param int    $post_id  Updated post ID.
+	 * @return string
+	 */
+	public static function status_change_redirect( $location, $post_id ) {
+		if ( self::was_status_change_prevented( $post_id ) ) {
+			$location = add_query_arg( 'photo-status-change-prevented', 1, remove_query_arg( 'message', $location ) );
+		}
+		return $location;
+	}
+
+	/**
+	 * Explains why an editor's requested status change was refused.
+	 */
+	public static function status_change_notice() {
+		$screen = get_current_screen();
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only notice after an edit.
+		if ( ! empty( $_GET['photo-status-change-prevented'] ) && $screen && 'post' === $screen->base && Registrations::get_post_type() === $screen->post_type ) {
+			echo '<div class="notice notice-warning"><p>' . esc_html__( 'The requested status change was not applied because this photo has already been rejected or trashed. It cannot be published. Other edits may have been saved.', 'wporg-photos' ) . '</p></div>';
+		}
 	}
 
 	/**
@@ -865,7 +995,9 @@ class Rejection {
 		$rejection_date = self::get_rejection_date( $post, 'Y-m-d H:i:s' );
 
 		if ( ! $rejection_user ) {
-			$rejection_user = __( 'unknown', 'wporg-photos' );
+			$rejection_user = Retraction::is_self_retraction( $post )
+				? __( 'contributor (self-retracted)', 'wporg-photos' )
+				: __( 'unknown', 'wporg-photos' );
 		}
 
 		if ( ! $rejection_date ) {
@@ -878,6 +1010,12 @@ class Rejection {
 		echo '<br>';
 		/* translators: %s: Rejection date. */
 		printf( esc_html__( 'Rejected on: %s', 'wporg-photos' ), '<b>' . esc_html( $rejection_date ) . '</b>' );
+		$retracted_from = Retraction::get_retracted_from( $post );
+		if ( $retracted_from ) {
+			echo '<br>';
+			/* translators: %s: Status of the photo when it was retracted, e.g. "Awaiting moderation" or "Published". */
+			printf( esc_html__( 'Retracted while: %s', 'wporg-photos' ), '<b>' . esc_html( Retraction::get_retracted_from_label( $retracted_from ) ) . '</b>' );
+		}
 		echo '</div>';
 	}
 
@@ -1080,6 +1218,11 @@ JS;
 	 * @param WP_Post $post    Post object.
 	 */
 	public static function save_post_meta( $post_id, $post ) {
+		// A stale moderator form must not overwrite the reason for a concurrent rejection.
+		if ( self::was_status_change_prevented( $post_id ) ) {
+			return;
+		}
+
 		// Bail if doing an autosave.
 		if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
 			return;
@@ -1119,6 +1262,18 @@ JS;
 				continue;
 			}
 
+			// A stale Reject form can submit disabled fields even when the status stays rejected.
+			// Use the status before this write so the initial rejection can still save its fields.
+			if ( in_array( self::get_status_before_update( $post ), [ self::get_post_status(), 'trash' ], true )
+				&& in_array( $meta_key, [ 'rejected_reason', 'moderator_note_to_user', 'moderator_note_to_user_on_publish' ], true )
+			) {
+				continue;
+			}
+
+			// Disabled fields are omitted by the editor. Preserve them; only submitted values may change.
+			if ( ! array_key_exists( $meta_key, $_POST ) ) {
+				continue;
+			}
 			$value = $_POST[ $meta_key ] ?? '';
 
 			if ( $value ) {
@@ -1147,7 +1302,7 @@ JS;
 			return;
 		}
 
-		$old_status = $post_before->post_status;
+		$old_status = self::get_status_before_update( $post_before );
 		$new_status = $post_after->post_status;
 
 		// Bail if status is not changing.
@@ -1163,7 +1318,7 @@ JS;
 		if ( 'publish' === $new_status ) {
 			do_action( 'wporg_photos_approve_post', $post_after );
 		} elseif ( self::get_post_status() === $new_status ) {
-			do_action( 'wporg_photos_reject_post', $post_after );
+			do_action( 'wporg_photos_reject_post', $post_after, $old_status );
 		}
 	}
 
@@ -1201,7 +1356,11 @@ JS;
 	public static function custom_rejection_columns( $column_name, $post_id ) {
 		switch ( $column_name ) {
 			case 'rejected_by':
-				echo wp_kses_post( self::get_rejection_user( $post_id, 'link' ) );
+				$rejection_user = self::get_rejection_user( $post_id, 'link' );
+				if ( ! $rejection_user && Retraction::is_self_retraction( $post_id ) ) {
+					$rejection_user = esc_html__( 'contributor (self-retracted)', 'wporg-photos' );
+				}
+				echo wp_kses_post( $rejection_user );
 				break;
 			case 'rejected_on':
 				echo esc_html( self::get_rejection_date( $post_id ) );
@@ -1268,8 +1427,10 @@ JS;
 	 * @param WP_Post $post Post object.
 	 */
 	public static function log_rejection( $post ) {
-		// Can only save rejecting user ID if one can be obtained.
-		if ( $current_user_id = get_current_user_id() ) {
+		// Can only save rejecting user ID if one can be obtained. A contributor
+		// retracting their own photo must not be recorded as its moderator.
+		$current_user_id = get_current_user_id();
+		if ( $current_user_id && $current_user_id !== (int) $post->post_author ) {
 			update_post_meta( $post->ID, 'rejected_by', $current_user_id );
 		}
 
@@ -1283,7 +1444,10 @@ JS;
 	 * @param WP_Post $post Post object.
 	 */
 	public static function delete_associated_photo_media( $post ) {
-		Posts::delete_attachments( $post->ID, $post );
+		if ( ! Retraction::has_recovery_context( $post->ID ) ) {
+			return;
+		}
+		Media_Cleanup::run( $post->ID, true );
 	}
 
 	/**
@@ -1364,9 +1528,11 @@ JS;
 		ksort( $rejection_reasons );
 		$rejection_reasons_counts = self::count_rejections_per_reason();
 
-		// Omit submission errors since they aren't true rejections.
-		unset( $rejection_reasons['submission-error'] );
-		unset( $rejection_reasons_counts['submission-error'] );
+		// Omit submission errors and retractions since they aren't true rejections.
+		foreach ( [ 'submission-error', Retraction::REJECTION_REASON ] as $omitted_reason ) {
+			unset( $rejection_reasons[ $omitted_reason ] );
+			unset( $rejection_reasons_counts[ $omitted_reason ] );
+		}
 
 		echo '<table id="dashboard-photo-rejection-stats" class="wp-list-table widefat fixed striped table-view-list">';
 		echo '<thead><tr>';

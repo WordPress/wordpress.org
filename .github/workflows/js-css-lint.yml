@@ -7,6 +7,7 @@ on:
     - 'wordpress.org/public_html/wp-content/themes/pub/wporg-documentation-2022/**'
     - 'wordpress.org/public_html/wp-content/themes/pub/wporg-plugins-2024/**'
     - 'wordpress.org/public_html/wp-content/themes/pub/wporg-support-2024/**'
+    - 'wordpress.org/public_html/wp-content/themes/pub/wporg-try/**'
     - .github/workflows/js-css-lint.yml
   push:
     branches: [trunk]
@@ -15,6 +16,7 @@ on:
     - 'wordpress.org/public_html/wp-content/themes/pub/wporg-documentation-2022/**'
     - 'wordpress.org/public_html/wp-content/themes/pub/wporg-plugins-2024/**'
     - 'wordpress.org/public_html/wp-content/themes/pub/wporg-support-2024/**'
+    - 'wordpress.org/public_html/wp-content/themes/pub/wporg-try/**'
     - .github/workflows/js-css-lint.yml
 
 # Cancel superseded PR runs; trunk pushes get per-commit groups so queued mirrored commits aren't cancelled.
@@ -44,6 +46,8 @@ jobs:
           dir: wordpress.org/public_html/wp-content/themes/pub/wporg-plugins-2024
         - name: Support Theme
           dir: wordpress.org/public_html/wp-content/themes/pub/wporg-support-2024
+        - name: Try WordPress Theme
+          dir: wordpress.org/public_html/wp-content/themes/pub/wporg-try
 
     defaults:
       run:
@@ -69,6 +73,9 @@ jobs:
 
     - name: Lint CSS
       run: npm run lint:css --if-present
+
+    - name: Run unit tests
+      run: npm run test --if-present
 
     - name: Check formatting
       if: matrix.prettier

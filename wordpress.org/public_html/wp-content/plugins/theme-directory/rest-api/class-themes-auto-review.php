@@ -70,7 +70,7 @@ class Auto_Review_Controller extends WP_REST_Controller {
 		) {
 			return new \WP_Error(
 				'not_authorized',
-				__( 'Sorry! You cannot do that.', 'wporg-plugins' ),
+				__( 'Sorry! You cannot do that.', 'wporg-themes' ),
 				array( 'status' => \WP_Http::UNAUTHORIZED )
 			);
 		}

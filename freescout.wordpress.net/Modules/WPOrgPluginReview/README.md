@@ -38,13 +38,13 @@ While an agent writes a reply, a warning shows above it when the reply has a Rev
 
 ## My Reviews and My Cases
 
-The plugins team's mailbox gets two folders, right after Unassigned and before Mine, set apart from the folders after them, for the same agents as the panel: **My Reviews**, of the open and pending conversations assigned to the Plugin Reviews team, and **My Cases**, of the Plugin Admins team's: questions, guideline reports, replies to rejections, sockpuppets, adoptions, and the like. Each has three sections:
+The plugins team’s mailbox gets two folders, right after Unassigned and before Mine, set apart from the folders after them, for the same agents as the panel: **My Reviews**, of the open and pending conversations assigned to the Plugin Reviews team, and **My Cases**, of the Plugin Admins team’s: questions, guideline reports, replies to rejections, sockpuppets, adoptions, and the like. Each has three sections, in this order:
 
-- **Reviews (or Cases) I'm participating in**: ones the agent sent a reply to. Notes and drafts don't count.
-- **Reviews (or Cases) I'm mentioned in**: ones with a note that mentions the agent, with the Mentions module's `@` mentions. Mentions of a team the agent is in don't count.
-- **Reviews that need a reviewer**, or **Cases that need a volunteer**: ones with `PRTRN` in a note, and ones no member replied to yet: no member of the plugins team's teams, as they are now, so replies from other agents, workflows, and former members don't count. Without the Teams module, any agent's reply does.
+- **Reviews that need a reviewer**, or **Cases that need a volunteer**: ones with `PRTRN` in a note, and ones no member replied to yet: no member of the plugins team’s teams, as they are now, so replies from other agents, workflows, and former members don’t count. Without the Teams module, any agent’s reply does. Only shown when it has any.
+- **Reviews (or Cases) I’m mentioned in**: ones with a note that mentions the agent, with the Mentions module’s `@` mentions. Mentions of a team the agent is in don’t count. Only shown when it has any.
+- **Reviews (or Cases) I’m participating in**: ones the agent sent a reply to. Notes and drafts don’t count. Always shown.
 
-Each conversation shows only in the first section it belongs to, the longest waiting first, with its tags and how many threads it has, as FreeScout counts them: emails, not notes. Every one shows, without pages. The reviewer or volunteer at the top switches to another member of the plugins team's teams, to see theirs, and My Cases can be filtered by a tag its conversations have. Agents who may only see the conversations assigned to them see only those here too.
+Each conversation shows only in one section, the first it belongs to of participating, mentioned, and needing someone, whichever order the page shows them in; the longest waiting first, with its tags and how many threads it has, as FreeScout counts them: emails, not notes. Every one shows, without pages. The reviewer or volunteer at the top switches to another member of the plugins team’s teams, to see theirs, and My Cases can be filtered by a tag its conversations have. Agents who may only see the conversations assigned to them see only those here too.
 
 Conversations someone is participating in can be selected, and changed together with FreeScout's bulk actions: status, assignee, and deleting, and the Tags and Workflows modules' tags and manual workflows.
 
@@ -56,18 +56,32 @@ Their definitions, like the team and what the sections are called, are in `Servi
 
 ### Opening conversations
 
-Next to the participating section's heading, two buttons open its active conversations in new tabs: up to 25 at a time, or as many as the agent chooses under **Conversations to open** in their profile, up to 100. Neither opens a conversation whose sender has waited less than 12 hours, since its latest reply, as Waiting Since shows. Hovering or focusing a button marks the conversations it would open, numbered in order.
+Next to the heading of the section the agent is participating in, two buttons open its active conversations in new tabs, and next to the heading of the section that needs someone, **Open Oldest First** opens its own: up to 25 at a time, or as many as the agent chooses under **Conversations to open** in their profile, up to 100. None opens a conversation whose sender has waited less than 12 hours, since its latest reply, as Waiting Since shows. Hovering or focusing a button marks the conversations it would open, numbered in order.
 
 - **Open Oldest First**: the longest waiting first.
 - **Open Progress Based**: the longest waiting first, after each has waited as long as the team's replies to it make it: the more replies, the worse the review went, and the longer the others go first. The team's emails count, its first one included when the team wrote it, and notes don't. 1 or 2 replies wait at least a day, 3 or 4 two days, 5 or 6 four, 7 or 8 five, 9 or 10 six, and more, eight. The `sockpuppet` and `sockpuppeting` tags add four days. A conversation that has waited that long is ahead of one that waited longer but has to wait more: they go by how long they've waited beyond it.
 
-The waits are `OpenOrder::WAIT_DAYS` and `OpenOrder::TAG_WAIT_DAYS`, in `Services/OpenOrder.php`. Browsers open the first tab and block the rest unless the site may open pop-ups; the page says how many were blocked, so the agent can allow them once. Each conversation opens with `wporg_open_batch`, when the button was clicked, and `wporg_open_order`, its position, which keep their download URLs in that order.
+Each button ends in **+1** and **+2**, which open the next groups in the same order, as many each, so they can be reviewed in parallel: +1 the ones after the button’s own, and +2 the ones after those. They’re disabled when there are no more. Their download URLs are copied on their own (see below).
+
+Clicking a button, or its +1 or +2, also copies the download URLs of the conversations it opened, as the header’s buttons do (see below), once their tabs have all loaded them, whether the header has them as reviews or cases. It doesn’t wait for the tabs the browser blocked, nor for the ones closed in the meantime, whose URLs it leaves out as the header does, nor for the ones that turn out to have no URL: their plugin is approved or rejected, they have no Plugin Review panel, or the panel couldn’t get the plugin from WordPress.org. It waits for up to 160 seconds, a little longer than the panel takes to ask again when WordPress.org refuses it, and then copies the ones that loaded. Nothing on the page says it copied; when none has a URL, the clipboard stays as it was.
+
+The click starts the copy before the tabs take the focus away, and the browser finishes it once the URLs are known: `downloads.js` writes a `text/plain` `ClipboardItem` whose content is a promise. Browsers without `ClipboardItem` don’t copy, and the header’s buttons still do. Opening another group before the first has loaded copies that one too, and the last to finish is what stays in the clipboard.
+
+The waits are `OpenOrder::WAIT_DAYS` and `OpenOrder::TAG_WAIT_DAYS`, and how many groups there are `OpenOrder::GROUPS`, in `Services/OpenOrder.php`. Browsers open the first tab and block the rest unless the site may open pop-ups; the page says how many were blocked, so the agent can allow them once. Each conversation opens with `wporg_open_batch`, when the button was clicked, and `wporg_open_order`, its position, which keep their download URLs in that order; the ones +1 and +2 open also get `wporg_open_group`, 1 or 2.
 
 ## Copying download URLs
 
-For reviewing plugins in bulk with a local tool, the header has a **Copy X URLs** button, for the same agents as the panel, once they have open conversations whose panel knows the plugin's download URL. It copies them as `"<URL1>|<URL2>|…"`: in quotes, separated by pipes, each once, in the order the agent opened them. The ones the Open buttons opened go by their batch and position, whichever tab loaded first; the others by when they loaded. The trash bin next to it forgets them all.
+For reviewing plugins in bulk with a local tool, the Open buttons copy the download URLs of the conversations they open (see above), and the header has buttons that copy the download URLs of the plugins the agent has open, for the same agents as the panel, once they have open conversations whose panel knows the plugin’s download URL, however they opened them. They copy them as `"<URL1>|<URL2>|…"`: in quotes, separated by pipes, each once, in the order the agent opened them. The ones the Open buttons opened go by their batch and position, whichever tab loaded first; the others by when they loaded. The trash bin after them forgets them all.
 
-In the sidebar's **Plugins & Themes** panel, each plugin's download link has a button after it: **+** adds its URL to them, after the others, and **−**, once it's there, removes it, however it got there. URLs added this way stay until they're removed, as no page holds them. WPOrgSidebar triggers `wporgsidebar:panel` on a panel once it's loaded, which is when the buttons are added.
+The plugin’s status, as WordPress.org tells the panel, says where its URL goes:
+
+- **Review URLs**, with My Reviews’ icon: plugins in review, `new` or `pending`. Their URL is the latest ZIP uploaded for review.
+- **Case URLs**, with My Cases’ icon: every other status, like `publish`, `closed`, or `disabled`. Their URL is the latest release’s ZIP. Both carry the review info the review tools read.
+- Neither: `approved` plugins, which wait for their author to release them, and `rejected` ones, which have no ZIP.
+
+Each shows once it has URLs, followed by a small button for each group that has any, which says how many it copies: the first for the conversations the Open buttons opened, and for all the others; **(+1)** and **(+2)** for the ones the Open buttons’ +1 and +2 opened, so each group goes to the local tool on its own. A reload keeps the page’s group, even once the URL lost its parameters.
+
+In the sidebar’s **Plugins & Themes** panel, each plugin’s download link has a button after it: **+** adds its URL to them, after the others of the page’s group, and **−**, once it’s there, removes it, however it got there. The sidebar doesn’t say the plugin’s status, so a release’s ZIP (from `downloads.wordpress.org`) goes to Cases, and an upload to Reviews. URLs added this way stay until they’re removed, as no page holds them. WPOrgSidebar triggers `wporgsidebar:panel` on a panel once it’s loaded, which is when the buttons are added.
 
 The URLs are only in the agent's browser: each conversation's page keeps its own, in `localStorage`, as soon as WordPress.org tells the panel the plugin, and removes it as it closes. It also holds a [Web Lock](https://developer.mozilla.org/docs/Web/API/Web_Locks_API) of the same name while it's open, which the browser lets go of however the page ends, even when it crashes or closes without saying so; the URLs of pages that don't hold theirs anymore are left out, and removed. A reload keeps the page's place.
 
@@ -85,7 +99,7 @@ Issues are listed by the short names the team uses, in `Services/IssueNames.php`
 
 The module keeps the table `wporgpluginreview_reviews`: which replies are review emails or follow-ups, of what type, and about which plugin (the plugin ID between `P0TDX` and `HGN`, or 0 when the line names none), from their Review ID lines. Replies are indexed as they're published, changed (including when merging moves them to another conversation), and deleted, and a conversation's again when it moves to another mailbox, as that doesn't change its replies. Conversations deleted for good leave the index. The sidebar reads the latest review from the index; it reads a conversation in full, and indexes it again, when the latest rows' replies changed without their events, and reads the newer replies that may hold a Review ID but aren't indexed.
 
-Switching the module on for the first time runs its migration, which queues indexing the review emails FreeScout already has. The HelpScout import writes replies, and moves conversations between mailboxes, without their events; it fires `wporghelpscoutimport.conversation_imported` for each conversation instead, which indexes it again. After the module was switched off for a while, index them again with `php artisan wporgpluginreview:index` (`--now` to do it in the command rather than on the queue).
+Switching the module on for the first time runs its migration, which queues indexing the review emails FreeScout already has. After the module was switched off for a while, index them again with `php artisan wporgpluginreview:index` (`--now` to do it in the command rather than on the queue).
 
 ### Looking up a plugin's conversations
 

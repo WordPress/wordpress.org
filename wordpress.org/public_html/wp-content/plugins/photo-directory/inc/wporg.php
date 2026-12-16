@@ -27,7 +27,7 @@ class WPorg {
 	 * the site:
 	 * - Caped superusers
 	 * - Anyone explicitly added as a user (of any role) on the site
-	 * - Anyhow explicitly allowed via the 'wporg_photos_can_user_access_site'
+	 * - Anyone explicitly allowed via the 'wporg_photos_can_user_access_site'
 	 *   filter
 	 *
 	 * @return bool True if the current user can access the site, else false.
@@ -56,7 +56,7 @@ class WPorg {
 			// Allow anyone explicitly allowed.
 			/**
 			 * Filters whether a given user should be allowed to access the site
-			 * (if they are't already allowed by virtue of being a caped user or
+			 * (if they aren't already allowed by virtue of being a caped user or
 			 * a member of the site).
 			 *
 			 * @param bool $can_access Can the user access the site? Default false.

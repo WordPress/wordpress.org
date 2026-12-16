@@ -25,7 +25,8 @@ use Illuminate\Support\Collection;
  *
  * My Reviews is the Plugin Reviews team's, and My Cases the Plugin Admins team's, which can also be filtered by tag.
  * Each conversation is only in the first section it belongs to. One query tells, for every conversation, which
- * sections it belongs to, through the threads' index on conversation and type.
+ * sections it belongs to, through the threads' index on conversation and type. The page shows them in another order,
+ * the ones that need someone first.
  */
 final class Worklist {
 
@@ -42,6 +43,30 @@ final class Worklist {
 	 * @var string[]
 	 */
 	public const SECTIONS = array( 'participating', 'mentioned', 'needs' );
+
+	/**
+	 * The sections in the order the page shows them, and whether each shows when it's empty: the ones that need
+	 * someone first, then the ones the member is mentioned in, only when they have any, and last the ones they're
+	 * participating in, always.
+	 *
+	 * @var array<string, bool>
+	 */
+	public const PAGE_SECTIONS = array(
+		'needs'         => false,
+		'mentioned'     => false,
+		'participating' => true,
+	);
+
+	/**
+	 * The sections whose active conversations the page's Open buttons open, and in which orders: the ones that need
+	 * someone only the longest waiting first, and the ones the member is participating in by progress too.
+	 *
+	 * @var array<string, string[]>
+	 */
+	public const OPENABLE_SECTIONS = array(
+		'needs'         => array( 'oldest' ),
+		'participating' => array( 'oldest', 'progress' ),
+	);
 
 	/**
 	 * How long the members' counts are kept at most, in minutes; changes to conversations forget them before that.
@@ -224,6 +249,34 @@ final class Worklist {
 	 */
 	public function empty_text(): string {
 		return 'cases' === $this->key ? __( 'No cases.' ) : __( 'No reviews.' );
+	}
+
+	/**
+	 * What the header's buttons that copy the download URLs of its kind of plugins say: reviews', of the plugins in
+	 * review, and cases', of the others, apart from approved and rejected ones, which downloads.js leaves out.
+	 *
+	 * @return array{name: string, title: string, one: string, many: string, one_group: string, many_group: string}
+	 */
+	public function copy_strings(): array {
+		if ( 'cases' === $this->key ) {
+			return array(
+				'name'       => __( 'Case URLs' ),
+				'title'      => __( 'The download URLs of the published, closed, disabled, and other released plugins you have open, in the order you opened them' ),
+				'one'        => __( 'Copy 1 Case URL' ),
+				'many'       => __( 'Copy :count Case URLs' ),
+				'one_group'  => __( 'Copy 1 Case URL (+:group)' ),
+				'many_group' => __( 'Copy :count Case URLs (+:group)' ),
+			);
+		}
+
+		return array(
+			'name'       => __( 'Review URLs' ),
+			'title'      => __( 'The download URLs of the plugins in review, new or pending, you have open, in the order you opened them' ),
+			'one'        => __( 'Copy 1 Review URL' ),
+			'many'       => __( 'Copy :count Review URLs' ),
+			'one_group'  => __( 'Copy 1 Review URL (+:group)' ),
+			'many_group' => __( 'Copy :count Review URLs (+:group)' ),
+		);
 	}
 
 	/**
@@ -577,6 +630,23 @@ final class Worklist {
 			},
 			$ids
 		);
+	}
+
+	/**
+	 * The sections the page shows, in its order, leaving out the empty ones that only show when they have any.
+	 *
+	 * @param array<string, array> $sections Conversations, or their IDs, by section.
+	 * @return array<string, array> The same, in the page's order.
+	 */
+	public static function page_sections( array $sections ): array {
+		$shown = array();
+		foreach ( self::PAGE_SECTIONS as $section => $always ) {
+			if ( $always || $sections[ $section ] ) {
+				$shown[ $section ] = $sections[ $section ];
+			}
+		}
+
+		return $shown;
 	}
 
 	/**

@@ -47,13 +47,22 @@ function manually_load_plugin(): void {
 	if ( ! defined( 'WPORG_PHOTO_DIRECTORY_DIRECTORY' ) ) {
 		define( 'WPORG_PHOTO_DIRECTORY_DIRECTORY', dirname( __DIR__ ) );
 	}
+	require_once dirname( __DIR__ ) . '/inc/activity.php';
 	require_once dirname( __DIR__ ) . '/inc/registrations.php';
 	require_once dirname( __DIR__ ) . '/inc/photo.php';
 	require_once dirname( __DIR__ ) . '/inc/favorites.php';
 	require_once dirname( __DIR__ ) . '/inc/user.php';
 	require_once dirname( __DIR__ ) . '/inc/uploads.php';
 	require_once dirname( __DIR__ ) . '/inc/google-vision-api.php';
+	require_once dirname( __DIR__ ) . '/inc/flagged.php';
+	require_once dirname( __DIR__ ) . '/inc/moderation.php';
+	require_once dirname( __DIR__ ) . '/inc/posts.php';
+	require_once dirname( __DIR__ ) . '/inc/media-cleanup.php';
+	require_once dirname( __DIR__ ) . '/inc/google-cloud-storage.php';
+	require_once dirname( __DIR__ ) . '/inc/rejection.php';
+	require_once dirname( __DIR__ ) . '/inc/retraction.php';
 }
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugin' );
 
+require_once __DIR__ . '/includes/Helpers.php';
 require $_tests_dir . '/includes/bootstrap.php';

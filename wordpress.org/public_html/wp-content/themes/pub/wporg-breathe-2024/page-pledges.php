@@ -456,7 +456,7 @@ if ( ! $current_user_id ) {
 						<div class="pledges-howitworks-body">
 							<strong><?php esc_html_e( 'How this page works', 'wporg-5ftf' ); ?></strong>
 							<p>
-								<?php esc_html_e( 'Contributors are ranked by recent contribution impact, not by pledged hours. Activity is tracked from release credits in Trac and GitHub work (merged PRs, pushes, closed issues), sorted into high, medium, and low impact. Low-impact contributions (typo fixes, whitespace) don\'t factor into the ranking. Inactive contributors gradually drop down the list.', 'wporg-5ftf' ); ?>
+								<?php esc_html_e( 'Contributors are ranked by recent contribution impact, not by pledged hours. Activity is tracked from release credits in Trac, GitHub work (merged PRs, pushes, closed issues), and contributions specific to each team, sorted into high, medium, and low impact. Low-impact contributions (typo fixes, whitespace) don’t factor into the ranking. Inactive contributors gradually drop down the list.', 'wporg-5ftf' ); ?>
 							</p>
 						</div>
 						<button type="button" class="pledges-howitworks-dismiss" aria-label="<?php esc_attr_e( 'Dismiss', 'wporg-5ftf' ); ?>">&times;</button>

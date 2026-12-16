@@ -256,6 +256,77 @@ final class TeamAccessTest extends TestCase {
 	}
 
 	/**
+	 * A mailbox's Permissions page lists its teams instead of every user, and saving it gives each member the settings
+	 * of all their teams.
+	 *
+	 * @return void
+	 */
+	public function test_mailbox_permissions_give_members_their_teams_settings(): void {
+		$mailbox   = $this->create_mailbox();
+		$reviewer  = $this->create_user( User::ROLE_USER );
+		$both      = $this->create_user( User::ROLE_USER );
+		$outsider  = $this->create_user( User::ROLE_USER );
+		$reviewers = $this->create_team( 'Reviewers', array( (int) $reviewer->id, (int) $both->id ), array( $mailbox ), array() );
+		$security  = $this->create_team( 'Security', array( (int) $both->id ), array( $mailbox ), array() );
+		app( Pending::class )->flush();
+
+		$admin = $this->create_user( User::ROLE_ADMIN );
+		$page  = $this->actingAs( $admin )->get( route( 'mailboxes.permissions', array( 'id' => $mailbox->id ) ) );
+		$page->assertStatus( 200 );
+		$this->assertStringContainsString( 'name="managers[' . $security->id . '][access][edit]"', $page->getContent() );
+		$this->assertStringNotContainsString( 'name="users[]"', $page->getContent() );
+
+		$this->actingAs( $admin )
+			->post(
+				route( 'mailboxes.permissions.save', array( 'id' => $mailbox->id ) ),
+				array(
+					'managers' => array(
+						$reviewers->id => array( 'access' => array( 'sig' => 'sig' ) ),
+						$security->id  => array( 'access' => array( 'edit' => 'edit' ) ),
+						$admin->id     => array( 'hide' => '1' ),
+					),
+				)
+			)
+			->assertRedirect();
+
+		$this->assertSame( array( 'sig' ), $this->access( $reviewer, $mailbox ) );
+		$this->assertSame( array( 'edit', 'sig' ), $this->access( $both, $mailbox ) );
+		$this->assertSame( array(), $this->mailbox_ids( $outsider ) );
+		$this->assertSame( 1, (int) \DB::table( 'mailbox_user' )->where( 'user_id', $admin->id )->where( 'mailbox_id', $mailbox->id )->value( 'hide' ) );
+	}
+
+	/**
+	 * Someone who isn't an administrator can change the settings of other teams on a mailbox, but not of their own.
+	 *
+	 * @return void
+	 */
+	public function test_mailbox_permissions_keep_own_teams_settings(): void {
+		$mailbox  = $this->create_mailbox();
+		$manager  = $this->create_user( User::ROLE_USER );
+		$member   = $this->create_user( User::ROLE_USER );
+		$managers = $this->create_team( 'Managers', array( (int) $manager->id ), array( $mailbox ), array() );
+		$others   = $this->create_team( 'Others', array( (int) $member->id ), array( $mailbox ), array() );
+		$managers->mailboxes()->updateExistingPivot( $mailbox->id, array( 'access' => json_encode( array( 'perm' ) ) ) );
+		app( Pending::class )->add( array( (int) $manager->id ) );
+		app( Pending::class )->flush();
+
+		$this->actingAs( $manager->fresh() )
+			->post(
+				route( 'mailboxes.permissions.save', array( 'id' => $mailbox->id ) ),
+				array(
+					'managers' => array(
+						$managers->id => array( 'access' => array( 'edit' => 'edit' ) ),
+						$others->id   => array( 'access' => array( 'auto' => 'auto' ) ),
+					),
+				)
+			)
+			->assertRedirect();
+
+		$this->assertSame( array( 'perm' ), $this->access( $manager, $mailbox ) );
+		$this->assertSame( array( 'auto' ), $this->access( $member, $mailbox ) );
+	}
+
+	/**
 	 * The users checked on the New Mailbox form get no access to it; its teams give that.
 	 *
 	 * @return void
@@ -331,6 +402,17 @@ final class TeamAccessTest extends TestCase {
 		$team->save();
 
 		return $team;
+	}
+
+	/**
+	 * A user's access settings for a mailbox.
+	 *
+	 * @param User    $user    User.
+	 * @param Mailbox $mailbox Mailbox.
+	 * @return string[]
+	 */
+	private function access( User $user, Mailbox $mailbox ): array {
+		return Teams::access_from_json( \DB::table( 'mailbox_user' )->where( 'user_id', $user->id )->where( 'mailbox_id', $mailbox->id )->value( 'access' ) );
 	}
 
 	/**

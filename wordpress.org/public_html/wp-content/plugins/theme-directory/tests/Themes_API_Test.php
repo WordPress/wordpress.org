@@ -228,6 +228,38 @@ class Themes_API_Test extends TestCase {
 	}
 
 	/**
+	 * Retired layout tags are replaced by their current slugs, including when
+	 * the retired tag is the first, or the only, tag of the request.
+	 *
+	 * @dataProvider data_legacy_tags
+	 *
+	 * @param string|array $tags     Requested tags.
+	 * @param array        $expected Expected tags after the replacement.
+	 */
+	public function test_legacy_tags_are_replaced( $tags, $expected ) {
+		$api = $this->make_api( array( 'tag' => $tags ), 'query_themes' );
+		$api->perform_wp_query();
+
+		$this->assertSame( $expected, array_values( $api->request->tag ) );
+	}
+
+	/**
+	 * Data provider for test_legacy_tags_are_replaced().
+	 *
+	 * @return array
+	 */
+	public static function data_legacy_tags() {
+		return array(
+			'only fixed-width'           => array( 'fixed-width', array( 'fixed-layout' ) ),
+			'only flexible-width'        => array( 'flexible-width', array( 'fluid-layout' ) ),
+			'first of two'               => array( array( 'fixed-width', 'blue' ), array( 'fixed-layout', 'blue' ) ),
+			'second of two'              => array( array( 'blue', 'fixed-width' ), array( 'blue', 'fixed-layout' ) ),
+			'both legacy tags'           => array( array( 'fixed-width', 'flexible-width' ), array( 'fixed-layout', 'fluid-layout' ) ),
+			'current tag is not changed' => array( 'fixed-layout', array( 'fixed-layout' ) ),
+		);
+	}
+
+	/**
 	 * A list that normalises to nothing is dropped entirely and flagged,
 	 * rather than being left as an empty filter.
 	 */

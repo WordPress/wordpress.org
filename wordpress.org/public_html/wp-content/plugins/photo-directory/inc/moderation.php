@@ -93,7 +93,7 @@ class Moderation {
 	/**
 	 * Returns all capabilities for photos-related roles.
 	 *
-	 * @param bool $for_photos_admin Optional. Should capabilites include those
+	 * @param bool $for_photos_admin Optional. Should capabilities include those
 	 *                               exclusive to Photo Admins?
 	 *                               Default false.
 	 * @return array
@@ -164,7 +164,7 @@ class Moderation {
 			$admin_caps
 		);
 
-		// Add capabilites to administrator role.
+		// Add capabilities to administrator role.
 		$admin = get_role( 'administrator' );
 		if ( $admin ) {
 			foreach ( $admin_caps as $cap => $val ) {
@@ -184,7 +184,7 @@ class Moderation {
 		remove_role( 'photos_moderator' );
 		remove_role( 'photos_administrator' );
 
-		// Remove added capabilites from administrator role.
+		// Remove added capabilities from administrator role.
 		$admin = get_role( 'administrator' );
 		foreach ( self::get_photos_caps( true ) as $cap => $val ) {
 			// Only remove photos-specific caps.
@@ -536,10 +536,19 @@ https://wordpress.org/photos/
 				return;
 			}
 
+			if ( Retraction::REJECTION_REASON === $rejection_reason ) {
+				Retraction::send_retraction_email( $post );
+				return;
+			}
+
 			$reason_explanation = Rejection::get_rejection_reasons( $rejection_reason, 'email' );
 			if ( $reason_explanation ) {
 				$rejection_message .= "\n" . $reason_explanation . "\n";
 			}
+		}
+
+		if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+			$rejection_message .= "\n" . __( 'Deletion of the image files is not yet complete; moderator attention is required.', 'wporg-photos' ) . "\n";
 		}
 
 		// Check for moderator's note to user.
@@ -618,6 +627,10 @@ https://wordpress.org/photos/
 			if ( $reason_explanation ) {
 				$rejection_message .= "\n" . $reason_explanation . "\n";
 			}
+		}
+
+		if ( ! Media_Cleanup::is_complete( $post->ID ) ) {
+			$rejection_message .= "\n" . __( 'Deletion of the image files is not yet complete; moderator attention is required.', 'wporg-photos' ) . "\n";
 		}
 
 		// Check for moderator's note to user.
@@ -723,6 +736,11 @@ https://wordpress.org/photos/
 		$copyright = Photo::get_exif( $post->ID, 'copyright' );
 		if ( $copyright && ! preg_match( '/\bCC[\s-]?0\b|public domain/i', $copyright['copyright']['value'] ) ) {
 			$flags[ __( 'copyright notice in metadata', 'wporg-photos' ) ] = 'likely';
+		}
+
+		// Flag if user has retracted too many submissions recently.
+		if ( Retraction::has_reached_retraction_limit( $post->post_author ) ) {
+			$flags['retraction limit reached'] = 'likely';
 		}
 
 		$user = get_user_by( 'id', $post->post_author );

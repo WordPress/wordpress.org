@@ -399,6 +399,35 @@ final class WorklistTest extends TestCase {
 	}
 
 	/**
+	 * The page shows the reviews that need a reviewer first, then the ones the agent is mentioned in, and the ones
+	 * they're participating in last: the first two only when they have any, and the last always.
+	 *
+	 * @return void
+	 */
+	public function test_page_shows_the_sections_in_order(): void {
+		$html = $this->actingAs( $this->reviewer )->get( $this->url() )->getContent();
+
+		$this->assertStringContainsString( 'data-section="participating"', $html );
+		$this->assertStringContainsString( 'No reviews.', $html );
+		$this->assertStringNotContainsString( 'data-section="mentioned"', $html );
+		$this->assertStringNotContainsString( 'data-section="needs"', $html );
+
+		$this->conversation( array( array( Thread::TYPE_MESSAGE, $this->reviewer, 'Review sent.' ) ) );
+		$this->conversation( array( array( Thread::TYPE_NOTE, $this->colleague, $this->mention( $this->reviewer ) . ' could you look?' ) ) );
+		$this->conversation( array( array( Thread::TYPE_NOTE, $this->colleague, 'PRTRN' ) ) );
+
+		$html          = $this->actingAs( $this->reviewer )->get( $this->url() )->getContent();
+		$needs         = strpos( $html, 'data-section="needs"' );
+		$mentioned     = strpos( $html, 'data-section="mentioned"' );
+		$participating = strpos( $html, 'data-section="participating"' );
+
+		$this->assertNotFalse( $needs );
+		$this->assertGreaterThan( $needs, $mentioned );
+		$this->assertGreaterThan( $mentioned, $participating );
+		$this->assertStringNotContainsString( 'No reviews.', $html );
+	}
+
+	/**
 	 * Reviews someone is participating in can be selected, for FreeScout's bulk actions; the others can't.
 	 *
 	 * @return void
@@ -516,7 +545,8 @@ final class WorklistTest extends TestCase {
 		$html = $this->actingAs( $this->reviewer )->get( $url )->getContent();
 
 		$this->assertStringContainsString( 'Cases I’m participating in', $html );
-		$this->assertStringContainsString( 'Cases that need a volunteer', $html );
+		// Every case has the reviewer's reply, so none needs a volunteer, and that section is left out.
+		$this->assertStringNotContainsString( 'Cases that need a volunteer', $html );
 		$this->assertStringContainsString( '>Volunteer</label>', $html );
 		$this->assertStringContainsString( '<title>(3) My Cases - Plugins', $html );
 		$this->assertStringContainsString( '>guidelines (1)</option>', $html );

@@ -5,7 +5,7 @@ use WordPressdotorg\Plugin_Directory\API\Base;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\Template;
 use WordPressdotorg\Plugin_Directory\Tools;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 use WordPressdotorg\Plugin_Directory\Admin\Metabox\Reviewer;
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\Shortcodes\Upload_Handler;
@@ -172,7 +172,8 @@ class Plugin_Review extends Base {
 				],
 				admin_url( 'post.php' )
 			),
-			'helpscout'   => null, // Most recent email details.
+			'email'       => null, // Most recent email details.
+			'helpscout'   => null, // Old name of `email`, until the Plugins team's tools read that.
 			'submitter'   => [
 				'user_login' => $submitter->user_login,
 				'user_email' => $submitter->user_email,
@@ -187,10 +188,11 @@ class Plugin_Review extends Base {
 		if ( in_array( $post->post_status, [ 'new', 'pending', 'approved' ], true ) ) {
 			$details['download_link'] = null;
 			$details['preview_link']  = null;
-			$details['helpscout']     = Helpscout::get_review_emails( $post, [ 'limit' => 1 ] );
+			$details['email']         = Helpdesk_Emails::get_review_emails( $post, [ 'limit' => 1 ] );
 		} else {
-			$details['helpscout'] = Helpscout::get_emails( $post, [ 'limit' => 1 ] );
+			$details['email'] = Helpdesk_Emails::get_emails( $post, [ 'limit' => 1 ] );
 		}
+		$details['helpscout'] = $details['email'];
 
 		$attachments = get_attached_media( 'application/zip', $post );
 		if ( $attachments ) {
