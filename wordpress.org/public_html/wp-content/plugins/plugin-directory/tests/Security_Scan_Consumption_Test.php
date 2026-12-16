@@ -285,4 +285,41 @@ class Security_Scan_Consumption_Test extends TestCase {
 		wp_cache_delete( 'gandalf-scan-callback-' . $this->plugin->ID, 'plugin-scans' );
 		$this->assertTrue( Plugin_Scan_Gandalf::handle_callback( $this->plugin, $this->completed_callback() ) );
 	}
+
+	/**
+	 * A callback whose body carries no scan ID is rejected as an unknown scan.
+	 */
+	public function test_callback_without_scan_id_is_rejected(): void {
+		$callback = $this->completed_callback();
+		unset( $callback['scan_id'] );
+
+		$result = Plugin_Scan_Gandalf::handle_callback( $this->plugin, $callback );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'unknown_gandalf_scan', $result->get_error_code() );
+	}
+
+	/**
+	 * A scan dispatched while a callback is being processed keeps its pending entry.
+	 */
+	public function test_scan_dispatched_during_a_callback_stays_pending(): void {
+		$other_scan_id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+
+		// The threshold filter runs while the verdict is acted on, which is when a concurrent dispatch would write.
+		$dispatch = function ( float $threshold ) use ( $other_scan_id ): float {
+			$this->add_pending_scan( $other_scan_id );
+
+			return $threshold;
+		};
+		add_filter( 'wporg_plugins_security_scan_block_risk_score', $dispatch );
+
+		try {
+			$this->assertTrue( Plugin_Scan_Gandalf::handle_callback( $this->plugin, $this->completed_callback() ) );
+		} finally {
+			remove_filter( 'wporg_plugins_security_scan_block_risk_score', $dispatch );
+		}
+
+		$pending = get_post_meta( $this->plugin->ID, Plugin_Scan_Gandalf::PENDING_META_KEY, true );
+		$this->assertSame( array( $other_scan_id ), array_keys( $pending ) );
+	}
 }
