@@ -83,6 +83,8 @@ class Svn_Import_Version_Status_Test extends TestCase {
 		remove_filter( 'wporg_themes_release_cooldown_delay', $this->cooldown_callback );
 		$this->cooldown_callback = null;
 
+		wp_unschedule_hook( 'theme_directory_release_scan' );
+
 		if ( $this->upload ) {
 			remove_filter( 'override_load_textdomain', array( $this->upload, 'block_upload_textdomain' ), 10 );
 			remove_action( 'shutdown', array( $this->upload, 'remove_files' ), 10 );
@@ -278,6 +280,9 @@ class Svn_Import_Version_Status_Test extends TestCase {
 	 */
 	public function test_svn_import_lands_in_the_upload_status( array $status, bool $ticket_open, string $version, string $expected ): void {
 		$this->assertSame( $expected, $this->import_from_svn( $status, $ticket_open, $version ) );
+
+		// Only a version approved without a human review is queued for a scan.
+		$this->assertSame( 'approved' === $expected, (bool) wp_next_scheduled( 'theme_directory_release_scan', array( $this->post_id, $version ) ) );
 	}
 
 	/**

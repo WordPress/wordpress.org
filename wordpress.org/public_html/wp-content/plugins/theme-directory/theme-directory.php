@@ -34,6 +34,7 @@ include __DIR__ . '/lib/class-exec-with-logging.php';
 include __DIR__ . '/jobs/class-manager.php';
 include __DIR__ . '/jobs/class-trac-sync.php';
 include __DIR__ . '/jobs/class-svn-import.php';
+include __DIR__ . '/jobs/class-release-scan.php';
 new WordPressdotorg\Theme_Directory\Jobs\Manager();
 
 // Load the Rest API Endpoints.
