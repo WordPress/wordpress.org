@@ -419,7 +419,7 @@ add_action( 'init', function() {
 		return;
 	}
 
-	$path = wp_parse_url( wp_strip_all_tags( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), PHP_URL_PATH );
+	$path = wp_parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized, WordPress.Security.ValidatedSanitizedInput.MissingUnslash -- Matched as sent; stripping tags would let a `<` change which path is checked.
 	if ( str_ends_with( $path, '/wp-activate.php' ) ) {
 		die_bad_request( 'Invalid request to wp-activate.php' );
 	}
