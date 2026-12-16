@@ -58,7 +58,12 @@ final class HelpScoutRepliesTest extends TestCase {
 		$conversation  = $this->create_conversation( $this->mailbox, $this->create_sender( 'author@example.org' ) );
 		$this->review  = $this->create_thread( $conversation, Thread::TYPE_MESSAGE, 'Review in Progress', $this->create_user(), '2026-11-23 17:00:05' );
 
-		\DB::table( HelpScoutLinks::TABLE )->insert( array( 'helpscout_id' => 3523254804, 'conversation_id' => $conversation->id ) );
+		\DB::table( HelpScoutLinks::TABLE )->insert(
+			array(
+				'helpscout_id'    => 3523254804,
+				'conversation_id' => $conversation->id,
+			)
+		);
 	}
 
 	/**

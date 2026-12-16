@@ -88,12 +88,6 @@ if ( 'webhook.php' === $endpoint ) {
 	respond( 200, new \stdClass() );
 }
 
-if ( 'replace-copies.php' === $endpoint ) {
-	$copies = (array) ( $request->copies ?? array() );
-	file_put_contents( 'php://stderr', sprintf( "[replace-copies] %d conversations\n", count( $copies ) ) );
-	respond( 200, array( 'replaced' => count( $copies ) ) );
-}
-
 /*
  * Like plugin-review.php: any plugin ID is a plugin in review, in the plugins team's mailbox, but for the sample cases'
  * plugins, which are released, closed, disabled, approved, or rejected, as cases' are.
