@@ -24,13 +24,18 @@ function api_send_json( $data ) {
 		header( 'Access-Control-Allow-Credentials: true' ); // Allow cookies to be used.
 	}
 
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The callback name doesn't change any state; the actions below verify a nonce.
-	$callback = isset( $_GET['callback'] ) ? sanitize_text_field( wp_unslash( $_GET['callback'] ) ) : '';
-
 	// A callback that is not a valid JavaScript identifier falls back to plain JSON.
-	if ( ! preg_match( '/^[a-z_][a-z0-9_]*\z/i', $callback ) ) {
-		$callback = false;
-	}
+	$callback = filter_var(
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The callback name doesn't change any state; the actions below verify a nonce.
+		wp_unslash( $_GET['callback'] ?? '' ),
+		FILTER_VALIDATE_REGEXP,
+		array(
+			'options' => array(
+				'regexp'  => '/^[a-z_][a-z0-9_]*\z/i',
+				'default' => false,
+			),
+		)
+	);
 
 	$json = wp_json_encode( $data );
 
