@@ -67,6 +67,7 @@ class Code_Import extends I18n_Import {
 			foreach ( $valid->get_error_codes() as $code ) {
 				$warnings[ $code ] = array(
 					'branch'   => $branch,
+					'tag'      => $tag,
 					'requires' => $valid->get_error_data( $code ),
 				);
 			}
@@ -124,6 +125,7 @@ class Code_Import extends I18n_Import {
 		if ( $stripped['count'] ) {
 			$warnings['non_utf8_strings'] = array(
 				'branch' => $branch,
+				'tag'    => $tag,
 				'count'  => $stripped['count'],
 				'files'  => $stripped['files'],
 			);

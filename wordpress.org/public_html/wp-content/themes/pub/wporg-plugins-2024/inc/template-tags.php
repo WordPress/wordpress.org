@@ -809,6 +809,11 @@ function the_author_notice( $post = null ) {
 	if ( $i18n_import_warnings ) {
 		foreach ( $i18n_import_warnings as $branch_warnings ) {
 			foreach ( $branch_warnings as $error_code => $error_data ) {
+				// A new stable tag isn't always imported, so problems found in an earlier one can be stale.
+				if ( 'stable' === $error_data['branch'] && $error_data['tag'] !== $post->stable_tag ) {
+					continue;
+				}
+
 				$import_warnings[] = Readme_Validator::instance()->translate_code_to_message( $error_code, $error_data );
 			}
 		}
