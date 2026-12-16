@@ -131,16 +131,11 @@ class Release_Scan_Test extends TestCase {
 	}
 
 	/**
-	 * An update is compared against the live version, and its result is accepted where the scanner was told to report it.
+	 * Reports one finding for a dispatched scan to the callback URL the scanner was given.
+	 *
+	 * @param array $scan The scan request the scanner received.
 	 */
-	public function test_update_is_scanned_against_the_live_version_and_its_result_accepted(): void {
-		$scan = $this->dispatch_scan();
-
-		$this->assertSame( 'theme', $scan['subject_type'] );
-		$this->assertSame( 'https://downloads.wordpress.org/theme/fixture-release-scan.1.1.zip', $scan['current_zip_url'] );
-		$this->assertSame( '1.0', $scan['previous_version'] );
-		$this->assertSame( 'https://downloads.wordpress.org/theme/fixture-release-scan.1.0.zip', $scan['previous_zip_url'] );
-
+	protected function report_finding( array $scan ): void {
 		$request = new \WP_REST_Request( 'POST', substr( $scan['callback_url'], strlen( rest_url() ) - 1 ) );
 		$request->set_header( 'Content-Type', 'application/json' );
 		$request->set_header( 'Authorization', 'Bearer ' . WP_GANDALF_SCAN_SHARED_SECRET );
@@ -179,7 +174,39 @@ class Release_Scan_Test extends TestCase {
 
 		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
 		$this->assertSame( array(), get_post_meta( $this->post_id, Release_Scan::PENDING_META_KEY, true ) );
+	}
+
+	/**
+	 * An update is compared against the live version, and its findings are announced once the scanner reports them.
+	 */
+	public function test_update_is_scanned_against_the_live_version_and_its_findings_announced(): void {
+		$scan = $this->dispatch_scan();
+
+		$this->assertSame( 'theme', $scan['subject_type'] );
+		$this->assertSame( 'https://downloads.wordpress.org/theme/fixture-release-scan.1.1.zip', $scan['current_zip_url'] );
+		$this->assertSame( '1.0', $scan['previous_version'] );
+		$this->assertSame( 'https://downloads.wordpress.org/theme/fixture-release-scan.1.0.zip', $scan['previous_zip_url'] );
+
+		$this->report_finding( $scan );
+
 		$this->assertArrayHasKey( '18c5a24a9bfd7b3245ed2c23e49a0c88', get_post_meta( $this->post_id, Release_Scan::NOTIFIED_META_KEY, true ) );
+	}
+
+	/**
+	 * A theme that was never live is scanned as a whole, and its findings are recorded without an announcement.
+	 */
+	public function test_new_theme_is_scanned_whole_and_its_findings_not_announced(): void {
+		update_post_meta( $this->post_id, '_status', array( '1.1' => 'new' ) );
+		delete_post_meta( $this->post_id, '_live_version' );
+
+		$scan = $this->dispatch_scan();
+
+		$this->assertNull( $scan['previous_version'] );
+		$this->assertNull( $scan['previous_zip_url'] );
+
+		$this->report_finding( $scan );
+
+		$this->assertSame( '', get_post_meta( $this->post_id, Release_Scan::NOTIFIED_META_KEY, true ) );
 	}
 
 	/**

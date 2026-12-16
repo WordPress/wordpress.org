@@ -32,7 +32,7 @@ class Manager {
 		add_action( 'theme_directory_svn_import_watcher', [ __NAMESPACE__ . '\SVN_Import', 'watcher_trigger' ] );
 		add_action( 'theme_directory_svn_import', [ __NAMESPACE__ . '\SVN_Import', 'import_trigger' ] );
 
-		// Scans of updates that were approved without a human review.
+		// Scans of uploaded versions.
 		add_action( 'theme_upload', array( __NAMESPACE__ . '\Release_Scan', 'queue' ), 10, 2 );
 		add_action( 'theme_directory_release_scan', array( __NAMESPACE__ . '\Release_Scan', 'cron_trigger' ), 10, 2 );
 	}

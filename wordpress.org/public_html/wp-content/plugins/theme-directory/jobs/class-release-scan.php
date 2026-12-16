@@ -14,7 +14,7 @@ use WordPressdotorg\Release_Scan\Scan;
 require_once WPMU_PLUGIN_DIR . '/pub/release-scan/class-scan.php';
 
 /**
- * Sends theme updates that were approved without a human review to the scanner, and alerts reviewers to findings.
+ * Sends uploaded theme versions to the scanner, and alerts reviewers to findings in updates.
  *
  * @package WordPressdotorg\Theme_Directory\Jobs
  */
@@ -30,21 +30,17 @@ class Release_Scan extends Scan {
 	const ACTIVE_INSTALLS_META_KEY = '_active_installs';
 
 	/**
-	 * Queue a scan of an uploaded version that was approved without a human review.
+	 * Queue a scan of an uploaded version.
 	 *
 	 * @param \WP_Theme $theme The uploaded theme.
 	 * @param \WP_Post  $post  The theme post.
 	 */
 	public static function queue( \WP_Theme $theme, \WP_Post $post ): void {
-		$version = (string) $theme->get( 'Version' );
-
-		if ( in_array( wporg_themes_get_version_status( $post->ID, $version ), array( 'approved', 'live' ), true ) ) {
-			wp_schedule_single_event( time(), 'theme_directory_release_scan', array( $post->ID, $version ) );
-		}
+		wp_schedule_single_event( time(), 'theme_directory_release_scan', array( $post->ID, (string) $theme->get( 'Version' ) ) );
 	}
 
 	/**
-	 * Send a queued version to the scanner, to be compared against the version it replaces.
+	 * Send a queued version to the scanner, to be compared against the version it replaces, if any.
 	 *
 	 * @param int    $post_id The theme post ID.
 	 * @param string $version The version to scan.
@@ -53,12 +49,7 @@ class Release_Scan extends Scan {
 	public static function cron_trigger( int $post_id, string $version ): bool {
 		$post     = get_post( $post_id );
 		$zip_url  = 'https://downloads.wordpress.org/theme/%s.%s.zip';
-		$previous = (string) get_post_meta( $post_id, '_live_version', true );
-
-		// Once the scanned version is live itself, the version it replaced is the baseline.
-		if ( $previous === $version ) {
-			$previous = (string) get_post_meta( $post_id, '_last_live_version', true );
-		}
+		$previous = self::replaced_version( $post, $version );
 
 		return self::dispatch(
 			$post,
@@ -79,13 +70,31 @@ class Release_Scan extends Scan {
 	}
 
 	/**
-	 * Alert reviewers to a completed scan's findings.
+	 * Return the live version a version replaces.
+	 *
+	 * @param \WP_Post $post    The theme post.
+	 * @param string   $version The version that replaces it.
+	 * @return string The replaced version, or an empty string for a theme's first version.
+	 */
+	protected static function replaced_version( \WP_Post $post, string $version ): string {
+		$live = (string) get_post_meta( $post->ID, '_live_version', true );
+
+		// Once the version is live itself, the one it replaced is the last live version.
+		if ( $live === $version ) {
+			$live = (string) get_post_meta( $post->ID, '_last_live_version', true );
+		}
+
+		return $live;
+	}
+
+	/**
+	 * Alert reviewers to the findings in an update; a new theme's findings are only recorded.
 	 *
 	 * @param \WP_Post $post   The theme post.
 	 * @param array    $record The completed scan record.
 	 */
 	protected static function act_on_verdict( \WP_Post $post, array $record ): void {
-		if ( $record['findings_count'] > 0 ) {
+		if ( $record['findings_count'] > 0 && self::replaced_version( $post, $record['version'] ) ) {
 			self::notify_slack( $post, $record );
 		}
 	}
