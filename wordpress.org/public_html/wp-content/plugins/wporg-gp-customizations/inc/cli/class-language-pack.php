@@ -660,6 +660,35 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
+	 * Marks the language packs of a version inactive.
+	 *
+	 * @param string $type     Type of the language pack.
+	 * @param string $domain   Slug of the theme/plugin.
+	 * @param string $language Language the language pack is for.
+	 * @param string $version  Version of the theme/plugin.
+	 */
+	private function deactivate_language_pack( $type, $domain, $language, $version ) {
+		global $wpdb;
+
+		$wpdb->query(
+			$wpdb->prepare(
+				'UPDATE language_packs SET active = 0, date_modified = %s WHERE type = %s AND domain = %s AND language = %s AND version = %s AND active = 1',
+				current_time( 'mysql', 1 ),
+				$type,
+				$domain,
+				$language,
+				$version
+			)
+		);
+
+		// Clear the API's translation caches, as insert_language_pack() does.
+		wp_cache_add_global_groups( array( 'update-check-translations', 'translations-query' ) );
+		wp_cache_delete( "{$type}:{$language}:{$domain}", 'update-check-translations' );
+		wp_cache_delete( "{$type}:{$domain}:{$version}", 'translations-query' );
+		wp_cache_delete( "{$type}:{$domain}", 'translations-query' );
+	}
+
+	/**
 	 * Calculates the percent translated of a set for a given number of translations.
 	 *
 	 * Same as `GP_Translation_Set::percent_translated()`, which only counts current translations.
@@ -724,7 +753,13 @@ class Language_Pack extends WP_CLI_Command {
 			// Check if any current translations exist.
 			$translated_count = null === $entries ? $set->current_count() : count( $entries );
 			if ( 0 === $translated_count ) {
-				WP_CLI::log( "Skip {$wp_locale}, no translations." );
+				// A pack left over from rejected or removed publisher translations must stop shipping.
+				if ( isset( $existing_packs[ $wp_locale ] ) ) {
+					$this->deactivate_language_pack( $data->type, $data->domain, $wp_locale, $data->version );
+					WP_CLI::log( "Deactivated {$wp_locale}, no translations left." );
+				} else {
+					WP_CLI::log( "Skip {$wp_locale}, no translations." );
+				}
 				continue;
 			}
 
