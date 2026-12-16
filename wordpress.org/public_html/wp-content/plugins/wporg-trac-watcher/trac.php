@@ -1,18 +1,27 @@
 <?php
+/**
+ * Imports Trac timeline activity into the Trac tables.
+ *
+ * @package WordPressdotorg\Trac\Watcher
+ */
+
 namespace WordPressdotorg\Trac\Watcher\Trac;
-use function WordPressdotorg\Trac\Watcher\SVN\get_svns;
+
 use SimpleXmlElement;
+use function WordPressdotorg\Trac\Watcher\SVN\get_svns;
 
-add_action( 'import_trac_feeds', function() {
+add_action(
+	'import_trac_feeds',
+	function () {
+		foreach ( get_svns() as $svn ) {
+			if ( empty( $svn['trac'] ) || empty( $svn['trac_table'] ) ) {
+				continue;
+			}
 
-	foreach ( get_svns() as $svn ) {
-		if ( empty( $svn['trac'] ) || empty( $svn['trac_table'] ) ) {
-			continue;
+			import_trac_feed( $svn );
 		}
-
-		import_trac_feed( $svn );
 	}
-} );
+);
 
 /**
  * How many timeline items to ask Trac for, in order.
@@ -23,6 +32,11 @@ add_action( 'import_trac_feeds', function() {
  */
 const FEED_LIMITS = [ 50, 250, 1000 ];
 
+/**
+ * Imports the timeline items of a Trac that aren't in its table yet.
+ *
+ * @param array $svn The SVN details, from get_svns().
+ */
 function import_trac_feed( $svn ) {
 	global $wpdb;
 
@@ -113,12 +127,14 @@ function fetch_trac_feed( $trac, $limit ) {
  * @return array
  */
 function parse_trac_feed_item( $item, $svn ) {
-	$dc     = $item->children( 'http://purl.org/dc/elements/1.1/' );
-	$md5_id = md5( strip_tags( $item->title . $dc->creator . $item->pubDate ) ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- RSS element name.
+	$dc = $item->children( 'http://purl.org/dc/elements/1.1/' );
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags, WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Must hash exactly as stored rows were; pubDate is the RSS element name.
+	$md5_id = md5( strip_tags( $item->title . $dc->creator . $item->pubDate ) );
 
 	$description = (string) $item->description;
 	// Trac RSS feeds include a `…` in the changes list..
 	$description = str_replace( '<li>…</li>', '', $description );
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Keeps links, which wp_strip_all_tags() can't.
 	$description = trim( strip_tags( $description, '<a><strike>' ) );
 
 	$fields = [
@@ -140,6 +156,12 @@ function parse_trac_feed_item( $item, $svn ) {
 	return $fields;
 }
 
+/**
+ * Converts a Trac commit message or comment to HTML.
+ *
+ * @param string $message The Trac markup.
+ * @return string The HTML.
+ */
 function format_trac_markup( $message ) {
 	$message = esc_html( $message );
 
