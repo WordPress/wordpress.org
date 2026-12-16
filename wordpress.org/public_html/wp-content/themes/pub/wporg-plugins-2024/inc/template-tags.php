@@ -800,8 +800,22 @@ function the_author_notice( $post = null ) {
 		} else {
 			// back-compat; previously this was an array of numeric indexed human-readable strings.
 		}
+	} else {
+		$import_warnings = array();
+	}
 
-		$import_warnings  = '<ul><li>' . implode( '</li><li>', $import_warnings ) . '</li></ul>';
+	// Kept apart from the import warnings, so they stay until a translation import of the same branch succeeds.
+	$i18n_import_warnings = get_post_meta( $post->ID, '_i18n_import_warnings', true );
+	if ( $i18n_import_warnings ) {
+		foreach ( $i18n_import_warnings as $branch_warnings ) {
+			foreach ( $branch_warnings as $error_code => $error_data ) {
+				$import_warnings[] = Readme_Validator::instance()->translate_code_to_message( $error_code, $error_data );
+			}
+		}
+	}
+
+	if ( $import_warnings ) {
+		$import_warnings = '<ul><li><p>' . implode( '</p></li><li><p>', $import_warnings ) . '</p></li></ul>';
 		printf(
 			'<div class="notice notice-error notice-alt">%s</div>',
 			'<p><strong>' . esc_html__( 'During the last import of your plugin the following warnings were encountered. This message is visible only to the plugin authors &amp; committers.', 'wporg-plugins' ) . '</strong></p>' .

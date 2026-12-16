@@ -48,6 +48,8 @@ class Code_Import extends I18n_Import {
 
 		$tmp_directory    = Filesystem::temp_directory( $this->plugin . '-code-' . $tag );
 		$export_directory = $tmp_directory . '/export';
+		$branch           = ( 'trunk' === $tag ) ? 'dev' : 'stable';
+		$plugin_post_id   = Plugin_Directory::get_plugin_post( $this->plugin )->ID;
 
 		$res = SVN::export( $svn_url, $export_directory, [ 'ignore-externals' ] );
 		if ( ! $res['result'] ) {
@@ -56,6 +58,15 @@ class Code_Import extends I18n_Import {
 
 		$valid = $this->is_plugin_valid( $export_directory );
 		if ( is_wp_error( $valid ) ) {
+			$warnings = array();
+			foreach ( $valid->get_error_codes() as $code ) {
+				$warnings[ $code ] = array(
+					'branch'   => $branch,
+					'requires' => $valid->get_error_data( $code ),
+				);
+			}
+			self::save_author_warnings( $plugin_post_id, $branch, $warnings );
+
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI context, callers write the message to STDERR.
 			throw new Exception( 'Plugin is not compatible with language packs: ' . $valid->get_error_message() );
 		}
@@ -102,8 +113,17 @@ class Code_Import extends I18n_Import {
 			throw new Exception( $result->get_error_message() );
 		}
 
-		$branch = ( 'trunk' === $tag ) ? 'dev' : 'stable';
 		$this->import_pot_to_glotpress_project( $this->plugin, $branch, $pot_file );
+
+		$warnings = array();
+		if ( $stripped['count'] ) {
+			$warnings['non_utf8_strings'] = array(
+				'branch' => $branch,
+				'count'  => $stripped['count'],
+				'files'  => $stripped['files'],
+			);
+		}
+		self::save_author_warnings( $plugin_post_id, $branch, $warnings );
 
 		// Import translations on initial import.
 		if ( 'created' === $result ) {
@@ -123,6 +143,32 @@ class Code_Import extends I18n_Import {
 	 */
 	public function get_non_utf8_entries(): array {
 		return $this->non_utf8_entries;
+	}
+
+	/**
+	 * Stores the problems with a branch's code import that the plugin author can fix, replacing that branch's previous ones.
+	 *
+	 * They're kept apart from the import warnings, which every plugin import overwrites,
+	 * so they stay on the plugin page until an import of the same branch succeeds.
+	 *
+	 * @param int    $post_id  Plugin post ID.
+	 * @param string $branch   GlotPress branch, stable or dev.
+	 * @param array  $warnings Problems found, as error code => error data. Empty when the import succeeded.
+	 */
+	public static function save_author_warnings( int $post_id, string $branch, array $warnings ): void {
+		$all_warnings = get_post_meta( $post_id, '_i18n_import_warnings', true );
+		if ( ! $all_warnings ) {
+			$all_warnings = array();
+		}
+
+		$all_warnings[ $branch ] = $warnings;
+		$all_warnings            = array_filter( $all_warnings );
+
+		if ( $all_warnings ) {
+			update_post_meta( $post_id, '_i18n_import_warnings', $all_warnings );
+		} else {
+			delete_post_meta( $post_id, '_i18n_import_warnings' );
+		}
 	}
 
 	/**
@@ -215,14 +261,14 @@ class Code_Import extends I18n_Import {
 				$has_slug_as_textdomain_header = shell_exec( 'grep -r -i --include "*.php" "Text Domain:[[:blank:]]*' . trim( escapeshellarg( $this->plugin ), '\'' ) . '" ' . $esc_export_directory );
 
 				if ( ! $has_slug_as_textdomain_header ) {
-					$error->add( 'wrong_textdomain', 'Requires WordPress ' . ( $requires ?: 'n/a' ) . '; wrong text domain in header, expected `' . $this->plugin . '`.' );
+					$error->add( 'wrong_textdomain', 'Requires WordPress ' . ( $requires ? $requires : 'n/a' ) . '; wrong text domain in header, expected `' . $this->plugin . '`.', $requires );
 				}
 			} else {
-				$error->add( 'missing_textdomain', 'Requires WordPress ' .  ( $requires ?: 'n/a' ) . '; missing text domain in header.' );
+				$error->add( 'missing_textdomain', 'Requires WordPress ' . ( $requires ? $requires : 'n/a' ) . '; missing text domain in header.', $requires );
 			}
 
 			if ( ! $has_load_plugin_textdomain ) {
-				$error->add( 'missing_load_plugin_textdomain', 'Requires WordPress ' .  ( $requires ?: 'n/a' ) . '; missing load_plugin_textdomain() call.' );
+				$error->add( 'missing_load_plugin_textdomain', 'Requires WordPress ' . ( $requires ? $requires : 'n/a' ) . '; missing load_plugin_textdomain() call.', $requires );
 			}
 
 			if ( $error->get_error_codes() ) {

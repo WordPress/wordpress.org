@@ -68,4 +68,63 @@ class Readme_Validator_Message_Test extends TestCase {
 			'raw double quote'   => array( 'WordPress" onmouseover="x', 'WordPress&quot; onmouseover=&quot;x' ),
 		);
 	}
+
+	/**
+	 * Translation import problems name the affected branch and the fix the author can make.
+	 *
+	 * @dataProvider i18n_import_warning_provider
+	 *
+	 * @param string $error_code The error code stored by the code import.
+	 * @param array  $data       The error data stored by the code import.
+	 * @param string $expected   The expected message.
+	 * @return void
+	 */
+	#[DataProvider( 'i18n_import_warning_provider' )]
+	public function test_i18n_import_warning_message( string $error_code, array $data, string $expected ): void {
+		$this->assertSame( $expected, Validator::instance()->translate_code_to_message( $error_code, $data ) );
+	}
+
+	/**
+	 * Supplies translation import problems and the message each should produce.
+	 *
+	 * @return array<string, array<int, mixed>>
+	 */
+	public static function i18n_import_warning_provider(): array {
+		return array(
+			'stable, requires set'      => array(
+				'missing_load_plugin_textdomain',
+				array(
+					'branch'   => 'stable',
+					'requires' => '3.0.1',
+				),
+				'The stable version of your plugin can’t be imported for translation. Its <code>Requires at least</code> version is <code>3.0.1</code>, and plugins that support WordPress versions before 4.6 have to load their own translations. It doesn’t call <code>load_plugin_textdomain()</code>. Add the call, or raise <code>Requires at least</code> to 4.6 or higher in the readme or the main plugin file header. The change has to be in the stable tag, not only in trunk.',
+			),
+			'dev, requires not set'     => array(
+				'missing_textdomain',
+				array(
+					'branch'   => 'dev',
+					'requires' => null,
+				),
+				'The development version (trunk) of your plugin can’t be imported for translation. It doesn’t set a <code>Requires at least</code> version, and plugins that support WordPress versions before 4.6 have to load their own translations. Its <code>Text Domain</code> header is missing. Add one, or raise <code>Requires at least</code> to 4.6 or higher in the readme or the main plugin file header.',
+			),
+			'stable, non-UTF-8 strings' => array(
+				'non_utf8_strings',
+				array(
+					'branch' => 'stable',
+					'count'  => 3,
+					'files'  => array( 'states/states-01.php', 'inc/<b>.php' ),
+				),
+				'3 strings in the stable version of your plugin weren’t imported for translation, because they aren’t valid UTF-8. Save the files they come from as UTF-8: <code>states/states-01.php</code>, <code>inc/&lt;b&gt;.php</code>. The change has to be in the stable tag, not only in trunk.',
+			),
+			'dev, one non-UTF-8 string' => array(
+				'non_utf8_strings',
+				array(
+					'branch' => 'dev',
+					'count'  => 1,
+					'files'  => array( 'plugin.php' ),
+				),
+				'1 string in the development version (trunk) of your plugin wasn’t imported for translation, because it isn’t valid UTF-8. Save the files it comes from as UTF-8: <code>plugin.php</code>.',
+			),
+		);
+	}
 }
