@@ -49,11 +49,11 @@ class Code_Import extends I18n_Import {
 		$tmp_directory    = Filesystem::temp_directory( $this->plugin . '-code-' . $tag );
 		$export_directory = $tmp_directory . '/export';
 		$branch           = ( 'trunk' === $tag ) ? 'dev' : 'stable';
-		$plugin_post_id   = Plugin_Directory::get_plugin_post( $this->plugin )->ID;
+		$plugin_post      = Plugin_Directory::get_plugin_post( $this->plugin );
 
 		// With trunk as the stable tag, the stable branch isn't imported anymore, so its problems would never clear.
-		if ( 'trunk' === Plugin_Directory::get_plugin_post( $this->plugin )->stable_tag ) {
-			self::save_author_warnings( $plugin_post_id, 'stable', array() );
+		if ( 'trunk' === $plugin_post->stable_tag ) {
+			self::save_author_warnings( $plugin_post->ID, 'stable', array() );
 		}
 
 		$res = SVN::export( $svn_url, $export_directory, [ 'ignore-externals' ] );
@@ -70,7 +70,7 @@ class Code_Import extends I18n_Import {
 					'requires' => $valid->get_error_data( $code ),
 				);
 			}
-			self::save_author_warnings( $plugin_post_id, $branch, $warnings );
+			self::save_author_warnings( $plugin_post->ID, $branch, $warnings );
 
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI context, callers write the message to STDERR.
 			throw new Exception( 'Plugin is not compatible with language packs: ' . $valid->get_error_message() );
@@ -128,7 +128,7 @@ class Code_Import extends I18n_Import {
 				'files'  => $stripped['files'],
 			);
 		}
-		self::save_author_warnings( $plugin_post_id, $branch, $warnings );
+		self::save_author_warnings( $plugin_post->ID, $branch, $warnings );
 
 		// Import translations on initial import.
 		if ( 'created' === $result ) {

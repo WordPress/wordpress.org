@@ -590,21 +590,21 @@ class Validator {
 				if ( 'missing_textdomain' === $error_code ) {
 					$messages[] = sprintf(
 						/* translators: 1: Text Domain header name, 2: Requires at least header name */
-						__( 'Its %1$s header is missing. Add one, or raise %2$s to 4.6 or higher in the readme or the main plugin file header.', 'wporg-plugins' ),
+						__( 'Its %1$s header is missing. Add one, or raise %2$s to 4.6 or higher in the main plugin file header and the readme.', 'wporg-plugins' ),
 						'<code>Text Domain</code>',
 						'<code>Requires at least</code>'
 					);
 				} elseif ( 'wrong_textdomain' === $error_code ) {
 					$messages[] = sprintf(
 						/* translators: 1: Text Domain header name, 2: Requires at least header name */
-						__( 'Its %1$s header doesn’t match the plugin’s slug. Change it to the slug, or raise %2$s to 4.6 or higher in the readme or the main plugin file header.', 'wporg-plugins' ),
+						__( 'Its %1$s header doesn’t match the plugin’s slug. Change it to the slug, or raise %2$s to 4.6 or higher in the main plugin file header and the readme.', 'wporg-plugins' ),
 						'<code>Text Domain</code>',
 						'<code>Requires at least</code>'
 					);
 				} else {
 					$messages[] = sprintf(
 						/* translators: 1: load_plugin_textdomain function name, 2: Requires at least header name */
-						__( 'It doesn’t call %1$s. Add the call, or raise %2$s to 4.6 or higher in the readme or the main plugin file header.', 'wporg-plugins' ),
+						__( 'It doesn’t call %1$s. Add the call, or raise %2$s to 4.6 or higher in the main plugin file header and the readme.', 'wporg-plugins' ),
 						'<code>load_plugin_textdomain()</code>',
 						'<code>Requires at least</code>'
 					);

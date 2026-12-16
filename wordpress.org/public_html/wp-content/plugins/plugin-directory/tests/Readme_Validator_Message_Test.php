@@ -97,7 +97,7 @@ class Readme_Validator_Message_Test extends TestCase {
 					'branch'   => 'stable',
 					'requires' => '3.0.1',
 				),
-				'The stable version of your plugin can’t be imported for translation. Its <code>Requires at least</code> version is <code>3.0.1</code>, and plugins that support WordPress versions before 4.6 have to load their own translations. It doesn’t call <code>load_plugin_textdomain()</code>. Add the call, or raise <code>Requires at least</code> to 4.6 or higher in the readme or the main plugin file header. The change has to be in the stable tag, not only in trunk.',
+				'The stable version of your plugin can’t be imported for translation. Its <code>Requires at least</code> version is <code>3.0.1</code>, and plugins that support WordPress versions before 4.6 have to load their own translations. It doesn’t call <code>load_plugin_textdomain()</code>. Add the call, or raise <code>Requires at least</code> to 4.6 or higher in the main plugin file header and the readme. The change has to be in the stable tag, not only in trunk.',
 			),
 			'dev, requires not set'     => array(
 				'missing_textdomain',
@@ -105,7 +105,7 @@ class Readme_Validator_Message_Test extends TestCase {
 					'branch'   => 'dev',
 					'requires' => null,
 				),
-				'The development version (trunk) of your plugin can’t be imported for translation. It doesn’t set a <code>Requires at least</code> version, and plugins that support WordPress versions before 4.6 have to load their own translations. Its <code>Text Domain</code> header is missing. Add one, or raise <code>Requires at least</code> to 4.6 or higher in the readme or the main plugin file header.',
+				'The development version (trunk) of your plugin can’t be imported for translation. It doesn’t set a <code>Requires at least</code> version, and plugins that support WordPress versions before 4.6 have to load their own translations. Its <code>Text Domain</code> header is missing. Add one, or raise <code>Requires at least</code> to 4.6 or higher in the main plugin file header and the readme.',
 			),
 			'stable, non-UTF-8 strings' => array(
 				'non_utf8_strings',
