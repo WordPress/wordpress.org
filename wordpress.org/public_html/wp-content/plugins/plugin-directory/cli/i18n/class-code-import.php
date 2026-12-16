@@ -51,11 +51,6 @@ class Code_Import extends I18n_Import {
 		$branch           = ( 'trunk' === $tag ) ? 'dev' : 'stable';
 		$plugin_post      = Plugin_Directory::get_plugin_post( $this->plugin );
 
-		// With trunk as the stable tag, the stable branch isn't imported anymore, so its problems would never clear.
-		if ( 'trunk' === $plugin_post->stable_tag ) {
-			self::save_author_warnings( $plugin_post->ID, 'stable', array() );
-		}
-
 		$res = SVN::export( $svn_url, $export_directory, [ 'ignore-externals' ] );
 		if ( ! $res['result'] ) {
 			throw new Exception( 'Plugin export failed.' );
