@@ -54,7 +54,7 @@ abstract class Callback_Controller extends \WP_REST_Controller {
 			array(
 				'args'   => array(
 					'package' => array(
-						'description'       => __( 'The slug of the scanned plugin or theme.', 'wporg' ),
+						'description'       => 'The slug of the scanned plugin or theme.',
 						'type'              => 'string',
 						'validate_callback' => function ( mixed $value ): bool {
 							return is_string( $value ) && '' !== $value && null !== $this->get_package( $value );
@@ -84,7 +84,7 @@ abstract class Callback_Controller extends \WP_REST_Controller {
 		$secret   = defined( $constant ) ? (string) constant( $constant ) : '';
 
 		if ( '' === $token || '' === $secret || ! hash_equals( $secret, $token ) ) {
-			return new \WP_Error( 'not_authorized', __( 'Sorry! You cannot do that.', 'wporg' ), array( 'status' => \WP_Http::UNAUTHORIZED ) );
+			return new \WP_Error( 'not_authorized', 'Sorry! You cannot do that.', array( 'status' => \WP_Http::UNAUTHORIZED ) );
 		}
 
 		return true;
@@ -337,8 +337,7 @@ abstract class Callback_Controller extends \WP_REST_Controller {
 			if ( null === $request->get_param( $field ) ) {
 				return new \WP_Error(
 					'rest_missing_callback_param',
-					/* translators: 1: Field name, 2: Callback status. */
-					sprintf( __( '%1$s is required for a %2$s security scan callback.', 'wporg' ), $field, $value ),
+					sprintf( '%s is required for a %s security scan callback.', $field, $value ),
 					array( 'status' => \WP_Http::BAD_REQUEST )
 				);
 			}
