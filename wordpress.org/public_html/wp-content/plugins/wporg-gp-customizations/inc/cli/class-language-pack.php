@@ -684,6 +684,7 @@ class Language_Pack extends WP_CLI_Command {
 		$existing_packs = $this->get_active_language_packs( $data->type, $data->domain, $data->version );
 		$svn_command    = $this->get_svn_command();
 		$publisher_ids  = Translation_Publishers::get_user_ids( $data->gp_project );
+		$publishers_mod = Translation_Publishers::get_date_modified( $data->gp_project );
 
 		foreach ( $data->translation_sets as $set ) {
 			// Get WP locale.
@@ -701,20 +702,22 @@ class Language_Pack extends WP_CLI_Command {
 
 			// Translations from Translation Publishers count as translated, so they're picked up front.
 			$entries   = null;
-			$pack_date = null;
+			$pack_date = $publishers_mod ? max( $set->last_modified(), $publishers_mod ) : null;
 			if ( $publisher_ids ) {
-				$entries = Translation_Publishers::pick_for_language_pack(
-					GP::$translation->for_export( $data->gp_project, $set, [ 'status' => 'current_or_waiting' ] ),
-					$publisher_ids
-				);
-
 				// Any change to a publisher's translation counts, so a rejected one leaves the pack in a newer build that sites download.
 				$pack_date = max(
+					$pack_date,
 					$set->last_modified(),
 					GP::$translation->value(
 						'SELECT MAX(date_modified) FROM ' . GP::$translation->table . ' WHERE translation_set_id = %d AND user_id IN (' . implode( ',', $publisher_ids ) . ')',
 						$set->id
 					)
+				);
+
+				// Picked after dating the pack, so a translation added meanwhile still triggers the next build.
+				$entries = Translation_Publishers::pick_for_language_pack(
+					GP::$translation->for_export( $data->gp_project, $set, array( 'status' => 'current_or_waiting' ) ),
+					$publisher_ids
 				);
 			}
 
@@ -738,7 +741,7 @@ class Language_Pack extends WP_CLI_Command {
 			// Check if new translations are available since last build.
 			if ( ! $this->force && isset( $existing_packs[ $wp_locale ] ) ) {
 				$pack_time = strtotime( $existing_packs[ $wp_locale ]->updated );
-				$glotpress_time = strtotime( null === $entries ? $set->last_modified() : $pack_date );
+				$glotpress_time = strtotime( $pack_date ?? $set->last_modified() );
 
 				if ( $pack_time >= $glotpress_time ) {
 					WP_CLI::log( "Skip {$wp_locale}, no new translations." );

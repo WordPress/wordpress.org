@@ -32,6 +32,7 @@ class Build_Trigger {
 		add_action( 'gp_translation_created', [ $this, 'queue_project_on_translation_edit' ] );
 		add_action( 'gp_translation_saved', [ $this, 'queue_project_on_translation_edit' ] );
 		add_action( 'gp_originals_imported', [ $this, 'queue_project_on_originals_import' ], 10, 5 );
+		add_action( 'wporg_translate_translation_publishers_updated', array( $this, 'queue_project_on_publishers_update' ) );
 
 		add_filter( 'schedule_event', [ $this, 'limit_duplicate_events' ] );
 
@@ -96,6 +97,17 @@ class Build_Trigger {
 
 		if ( isset( $project_parts[1] ) ) {
 			$this->queue[ $project_parts[1] ] = true;
+		}
+	}
+
+	/**
+	 * Adds a project to a queue when its Translation Publishers change.
+	 *
+	 * @param \GP_Project $project Top-level theme project.
+	 */
+	public function queue_project_on_publishers_update( $project ) {
+		if ( Plugin::project_is_theme( $project->path ) ) {
+			$this->queue[ explode( '/', $project->path )[1] ] = true;
 		}
 	}
 

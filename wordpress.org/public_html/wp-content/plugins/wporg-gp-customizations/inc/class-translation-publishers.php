@@ -31,6 +31,11 @@ class Translation_Publishers {
 	const META_KEY = 'translation_publishers';
 
 	/**
+	 * Meta key on the top-level project holding when its publishers last changed.
+	 */
+	const DATE_META_KEY = 'translation_publishers_modified';
+
+	/**
 	 * Admin page slug.
 	 */
 	const PAGE_SLUG = 'translation-publishers';
@@ -116,6 +121,27 @@ class Translation_Publishers {
 		} else {
 			gp_delete_meta( $root->id, self::META_KEY, null, 'project' );
 		}
+
+		gp_update_meta( $root->id, self::DATE_META_KEY, gmdate( 'Y-m-d H:i:s' ), 'project' );
+
+		/**
+		 * Fires after the Translation Publishers of a plugin or theme changed.
+		 *
+		 * @param \GP_Project $root Top-level plugin or theme project.
+		 */
+		do_action( 'wporg_translate_translation_publishers_updated', $root );
+	}
+
+	/**
+	 * Returns when the publishers of a plugin or theme last changed.
+	 *
+	 * @param \GP_Project $project Any project of a plugin or theme.
+	 * @return string|false Date in MySQL format, false if they never changed.
+	 */
+	public static function get_date_modified( $project ) {
+		$root = self::get_root_project( $project );
+
+		return $root ? gp_get_meta( 'project', $root->id, self::DATE_META_KEY ) : false;
 	}
 
 	/**
