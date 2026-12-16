@@ -2,7 +2,6 @@
 namespace WordPressdotorg\Plugin_Directory\Admin\Tools;
 use WordPressdotorg\Plugin_Directory\Template;
 use WordPressdotorg\MU_Plugins\Utilities\FreeScout;
-use WordPressdotorg\Plugin_Directory\Clients\HelpScout;
 use WordPressdotorg\Plugin_Directory\Tools\Helpdesk;
 
 /**
@@ -89,7 +88,6 @@ class Stats_Report {
 	 *     @type string $email_queue_busiest_day           The busiest day in the helpdesk's queue.
 	 *     @type int    $email_queue_messages_received     The number of emails received.
 	 *     @type int    $email_queue_replies_sent          The number of replies sent to emails.
-	 *     @type int    $email_queue_emails_created        The number of new outgoing conversations created; Help Scout only.
 	 * }
 	 */
 	public function get_stats( $args = array() ) {
@@ -155,9 +153,9 @@ class Stats_Report {
 			"SELECT COUNT(*) FROM $wpdb->posts WHERE `post_type` = 'plugin' AND `post_status` = 'pending'"
 		);
 
-		// Break down the plugins in the queue by whom we're waiting on; needs the helpscout tables, which either helpdesk fills.
-		if ( Helpdesk::is_freescout() || defined( 'HELPSCOUT_PLUGINS_MAILBOXID' ) ) {
-			$stats['in_queue_pending_why'] = $wpdb->get_row( $wpdb->prepare(
+		// Break down the plugins in the queue by whom we're waiting on, from WordPress.org's copy of the conversations.
+		$stats['in_queue_pending_why'] = $wpdb->get_row(
+			$wpdb->prepare(
 				'SELECT
 					SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
 					SUM( IF( active > 0, 1, 0 ) ) AS `reviewer`,
@@ -175,11 +173,12 @@ class Stats_Report {
 				) subquery',
 				$wpdb->posts,
 				"{$wpdb->base_prefix}helpscout_meta",
-				"{$wpdb->base_prefix}helpscout",
-			), ARRAY_A );
+				"{$wpdb->base_prefix}helpscout"
+			),
+			ARRAY_A
+		);
 
-			$stats['in_queue_pending_why'] = array_map( 'intval', $stats['in_queue_pending_why'] ?? [] );
-		}
+		$stats['in_queue_pending_why'] = array_map( 'intval', $stats['in_queue_pending_why'] ?? [] );
 
 		// # of plugins currently in the queue (new + pending)
 		$stats['in_queue'] = $stats['in_queue_new'] + $stats['in_queue_pending'];
@@ -203,46 +202,13 @@ class Stats_Report {
 		// Email Queue
 		// --------------
 
-		if ( Helpdesk::is_freescout() ) {
-			$stats = array_merge( $stats, $this->get_freescout_queue_stats( $args ) );
-		} elseif ( defined( 'HELPSCOUT_PLUGINS_MAILBOXID' ) ) {
-			$start_datetime = gmdate( 'Y-m-d\T00:00:00\Z', strtotime( $args['date'] ) - ( $args['num_days'] * DAY_IN_SECONDS ) );
-			$end_datetime   = gmdate( 'Y-m-d\T23:59:59\Z', strtotime( $args['date'] ) );
-
-			$api_payload = [
-				'start'     => $start_datetime,
-				'end'       => $end_datetime,
-				'mailboxes' => HELPSCOUT_PLUGINS_MAILBOXID,
-			];
-
-			$company_report  = HelpScout::api( '/v2/reports/company', $api_payload );
-			$mailbox_overall = HelpScout::api( '/v2/reports/conversations', $api_payload );
-			$email_report    = HelpScout::api( '/v2/reports/email', $api_payload );
-
-			// If any of the API's are unavailable, make it obvious that the requests have failed, but returning 0's for everything.
-			if ( ! $company_report || ! $mailbox_overall || ! $email_report ) {
-				$company_report = $mailbox_overall = $email_report = false;
-			}
-
-			// phpcs:disable WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- Help Scout's API.
-			$stats['email_queue_total_conversations']   = $mailbox_overall->current->totalConversations ?? 0;
-			$stats['email_queue_new_conversations']     = $mailbox_overall->current->newConversations ?? 0;
-			$stats['email_queue_customers']             = $mailbox_overall->current->customers ?? 0;
-			$stats['email_queue_conversations_per_day'] = $mailbox_overall->current->conversationsPerDay ?? 0;
-			$stats['email_queue_busiest_day']           = gmdate( 'l', strtotime( 'Sunday +' . ( $mailbox_overall->busiestDay->day ?? 0 ) . ' days' ) ); // Hacky? but works.
-			$stats['email_queue_messages_received']     = $mailbox_overall->current->messagesReceived ?? 0;
-			$stats['email_queue_replies_sent']          = $company_report->current->totalReplies;
-			$stats['email_queue_emails_created']        = $email_report->current->volume->emailsCreated ?? 0;
-			// phpcs:enable
-		}
+		$stats = array_merge( $stats, $this->get_freescout_queue_stats( $args ) );
 
 		return $stats;
 	}
 
 	/**
 	 * Gets the Plugins mailbox's queue stats from FreeScout's Reports module, through its API.
-	 *
-	 * FreeScout has no count of outgoing conversations, so there's no `email_queue_emails_created`.
 	 *
 	 * @param array $args The stats' date, and number of days before it.
 	 * @return array The queue stats, see get_stats(); zeros if FreeScout's reports couldn't be fetched.
@@ -690,16 +656,6 @@ class Stats_Report {
 				);
 			?>
 			</li>
-			<?php if ( isset( $stats['email_queue_emails_created'] ) ) : ?>
-				<li>
-				<?php
-					printf(
-						'Emails Created: %d',
-						esc_html( $stats['email_queue_emails_created'] )
-					);
-				?>
-				</li>
-			<?php endif; ?>
 		</ul>
 		<?php endif; ?>
 

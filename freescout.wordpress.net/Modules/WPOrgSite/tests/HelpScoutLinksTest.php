@@ -46,7 +46,12 @@ final class HelpScoutLinksTest extends TestCase {
 		$this->app['router']->getRoutes()->refreshNameLookups();
 
 		$this->conversation = $this->create_conversation( $this->create_mailbox(), $this->create_sender() );
-		\DB::table( HelpScoutLinks::TABLE )->insert( array( 'helpscout_id' => self::HELPSCOUT_ID, 'conversation_id' => $this->conversation->id ) );
+		\DB::table( HelpScoutLinks::TABLE )->insert(
+			array(
+				'helpscout_id'    => self::HELPSCOUT_ID,
+				'conversation_id' => $this->conversation->id,
+			)
+		);
 	}
 
 	/**
@@ -82,7 +87,12 @@ final class HelpScoutLinksTest extends TestCase {
 	 */
 	public function test_leaves_freescout_conversations_alone(): void {
 		$other = $this->create_conversation( $this->create_mailbox( 'Data' ), $this->create_sender() );
-		\DB::table( HelpScoutLinks::TABLE )->insert( array( 'helpscout_id' => $this->conversation->id, 'conversation_id' => $other->id ) );
+		\DB::table( HelpScoutLinks::TABLE )->insert(
+			array(
+				'helpscout_id'    => $this->conversation->id,
+				'conversation_id' => $other->id,
+			)
+		);
 		$this->actingAs( $this->create_user() );
 
 		\DB::enableQueryLog();

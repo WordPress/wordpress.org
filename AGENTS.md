@@ -89,10 +89,8 @@ Because this Git repository is a read-only mirror of the `meta.svn.wordpress.org
     - Standard references: `#1234` (4+ digits), `Ticket 1234`
 *   **Default Trac:** Assumes the `meta` Trac for the `WordPress/wordpress.org` repository, and `core` Trac for `WordPress/wordpress-develop`.
 
-### 2. HelpScout Sidebar Applications (`api.wordpress.org/public_html/dotorg/helpscout/`)
-*   Provides dynamic JSON endpoints integrated as custom sidebar apps in HelpScout.
-*   Retrieves database information about directories, plugins, themes, and user registration dates to provide customer service teams with immediate context when answering support/review tickets.
-*   Being replaced by FreeScout, whose endpoints live in `api.wordpress.org/public_html/dotorg/freescout/` and are called by the modules in `freescout.wordpress.net/`. Keep the two directories separate so `helpscout/` can be deleted once HelpScout is retired.
+### 2. FreeScout Endpoints (`api.wordpress.org/public_html/dotorg/freescout/`)
+*   Endpoints the modules in `freescout.wordpress.net/` call: details about plugins, themes, and accounts for the conversation sidebar, and the events that keep WordPress.org's copy of conversations (the `wporg_helpscout` tables, named for the helpdesk before FreeScout) up to date.
 
 ### 3. "Gandalf" Security Scanner (`wordpress.org/public_html/wp-content/plugins/plugin-directory/jobs/`)
 *   **Class `Plugin_Scan_Gandalf`:** Integrates with `https://gandalf.wordpress.org/scan` to automatically scan newly uploaded plugin zip archives.
