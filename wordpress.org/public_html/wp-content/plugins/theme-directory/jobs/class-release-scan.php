@@ -90,7 +90,7 @@ class Release_Scan extends Scan {
 	}
 
 	/**
-	 * Alert reviewers to the findings in an update; a new theme's findings are only recorded.
+	 * Alert reviewers to the findings in an update; a new theme's stay in the scanner's report.
 	 *
 	 * @param \WP_Post $post   The theme post.
 	 * @param array    $record The completed scan record.

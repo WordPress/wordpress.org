@@ -193,7 +193,7 @@ class Release_Scan_Test extends TestCase {
 	}
 
 	/**
-	 * A theme that was never live is scanned as a whole, and its findings are recorded without an announcement.
+	 * A theme that was never live is scanned as a whole, and its findings are not announced.
 	 */
 	public function test_new_theme_is_scanned_whole_and_its_findings_not_announced(): void {
 		update_post_meta( $this->post_id, '_status', array( '1.1' => 'new' ) );
