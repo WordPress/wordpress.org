@@ -1,10 +1,19 @@
 <?php
+/**
+ * Looks up a plugin's conversations in WordPress.org's copy of the helpdesk.
+ *
+ * @package WordPressdotorg\Plugin_Directory
+ */
+
 namespace WordPressdotorg\Plugin_Directory\Tools;
 
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 
-class Helpscout {
+/**
+ * Looks up a plugin's conversations in the copy of the helpdesk that WordPress.org keeps.
+ */
+class Helpdesk_Emails {
 
 	/**
 	 * Fetch the slug a post's emails may also be recorded against.
@@ -32,15 +41,16 @@ class Helpscout {
 	}
 
 	/**
-	 * Fetch the list of known Helpscout emails for a given post.
+	 * Fetch the list of known helpdesk emails for a given post.
 	 *
 	 * These are the conversations that mention the plugin, in their subject or any message, whoever wrote it. That
 	 * doesn't make them the plugin's: use get_review_emails() for anything shown or sent to its author.
 	 *
-	 * @param \WP_Post $post The post to fetch emails for.
-	 * @return array
+	 * @param \WP_Post $post    The post to fetch emails for.
+	 * @param array    $filters Optional. A `limit`, a `user_id`, and columns to match with LIKE.
+	 * @return array|object|false The conversations; with a limit of 1, the newest, or false.
 	 */
-	public static function get_emails( $post, $filters = [] ) {
+	public static function get_emails( $post, $filters = array() ) {
 		global $wpdb;
 
 		$limit = 999;
@@ -63,22 +73,26 @@ class Helpscout {
 		 * Newest first. An imported conversation shares `created` with its lingering HelpScout copy, so FreeScout's comes
 		 * first, then the higher ID.
 		 */
-		$emails = $wpdb->get_results( $wpdb->prepare(
-			"SELECT emails.*,
-					EXISTS( SELECT 1 FROM %i helpdesk WHERE helpdesk.helpscout_id = emails.id AND helpdesk.meta_key = 'helpdesk' AND helpdesk.meta_value = 'freescout' ) AS freescout
-				FROM %i emails
-					JOIN %i meta ON emails.id = meta.helpscout_id
-				WHERE meta.meta_key = 'plugins' AND meta.meta_value IN( %s, %s )
-					$wheres
-				ORDER BY emails.`created` DESC, `freescout` DESC, emails.`id` DESC
-				LIMIT %d",
-			"{$wpdb->base_prefix}helpscout_meta",
-			"{$wpdb->base_prefix}helpscout",
-			"{$wpdb->base_prefix}helpscout_meta",
-			$slug,
-			$post->post_name,
-			$limit
-		) );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Its own table; each condition in $wheres is prepared.
+		$emails = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT emails.*,
+						EXISTS( SELECT 1 FROM %i helpdesk WHERE helpdesk.helpscout_id = emails.id AND helpdesk.meta_key = 'helpdesk' AND helpdesk.meta_value = 'freescout' ) AS freescout
+					FROM %i emails
+						JOIN %i meta ON emails.id = meta.helpscout_id
+					WHERE meta.meta_key = 'plugins' AND meta.meta_value IN( %s, %s )
+						$wheres
+					ORDER BY emails.`created` DESC, `freescout` DESC, emails.`id` DESC
+					LIMIT %d",
+				"{$wpdb->base_prefix}helpscout_meta",
+				"{$wpdb->base_prefix}helpscout",
+				"{$wpdb->base_prefix}helpscout_meta",
+				$slug,
+				$post->post_name,
+				$limit
+			)
+		);
+		// phpcs:enable
 
 		foreach ( $emails as &$email ) {
 			$email->freescout = (bool) $email->freescout;
@@ -99,28 +113,27 @@ class Helpscout {
 	 * @param array    $filters Further filters, as for get_emails(); the subject and the author can't be changed.
 	 * @return array|object|false The conversations; with a limit of 1, the newest, or false.
 	 */
-	public static function get_review_emails( $post, $filters = [] ) {
+	public static function get_review_emails( $post, $filters = array() ) {
 		// Conversations whose sender has no account are recorded with a user ID of 0.
 		if ( ! (int) $post->post_author ) {
-			return 1 === absint( $filters['limit'] ?? 999 ) ? false : [];
+			return 1 === absint( $filters['limit'] ?? 999 ) ? false : array();
 		}
 
 		return self::get_emails(
 			$post,
-			[
+			array(
 				'subject' => 'Review in Progress:',
 				'user_id' => (int) $post->post_author,
-			] + $filters
+			) + $filters
 		);
 	}
 
 	/**
-	 * Monitors post updates for a slug change, and updates the associated HelpScout email meta to match the new slug.
+	 * Monitors post updates for a slug change, and updates the associated helpdesk email meta to match the new slug.
 	 *
-	 * @param int $post_id The ID of the post being updated.
-	 * @param WP_Post $post_after The post object after the update.
-	 * @param WP_Post $post_before The post object before the update.
-	 * @return void
+	 * @param int      $post_id     The ID of the post being updated.
+	 * @param \WP_Post $post_after  The post object after the update.
+	 * @param \WP_Post $post_before The post object before the update.
 	 */
 	public static function post_updated( $post_id, $post_after, $post_before ) {
 		global $wpdb;
@@ -134,24 +147,27 @@ class Helpscout {
 		$new_slug = $post_after->post_name;
 		$old_slug = self::get_unwrapped_slug( $post_before->post_name, $post_id );
 
-		$wpdb->query( $wpdb->prepare(
-			"UPDATE %i meta
-				SET meta.meta_value = %s
-				WHERE meta.meta_key = 'plugins' AND meta.meta_value IN( %s, %s )",
-			"{$wpdb->base_prefix}helpscout_meta",
-			$new_slug,
-			$old_slug,
-			$post_before->post_name
-		) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- WordPress.org's copy of the helpdesk is its own table.
+		$wpdb->query(
+			$wpdb->prepare(
+				"UPDATE %i meta
+					SET meta.meta_value = %s
+					WHERE meta.meta_key = 'plugins' AND meta.meta_value IN( %s, %s )",
+				"{$wpdb->base_prefix}helpscout_meta",
+				$new_slug,
+				$old_slug,
+				$post_before->post_name
+			)
+		);
 	}
 
 	/**
-	 * Display the Helpscout emails in the admin metabox.
+	 * Display the helpdesk emails in the admin metabox.
 	 */
 	public static function admin_metabox_display() {
 		$post = get_post();
 
-		// If the slug is not set, we can't query HelpScout.
+		// If the slug is not set, we can't look up its emails.
 		if ( ! $post->post_name ) {
 			echo 'Invalid Slug, cannot query emails.';
 			return;
@@ -159,7 +175,7 @@ class Helpscout {
 
 		$emails = self::get_emails( $post );
 
-		echo '<table class="widefat striped helpscout-emails">';
+		echo '<table class="widefat striped helpdesk-emails">';
 		echo '<thead>
 			<tr>
 				<th>Subject</th>

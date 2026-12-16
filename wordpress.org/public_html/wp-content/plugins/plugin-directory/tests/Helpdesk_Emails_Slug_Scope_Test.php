@@ -3,7 +3,7 @@
  * Tests that the rejected-slug namespace stays tied to the plugin that owns it.
  *
  * A rejected plugin's slug is wrapped as `rejected-{slug}-rejected` to free up the
- * original slug for another submission. `Helpscout` unwraps it again to find the
+ * original slug for another submission. `Helpdesk_Emails` unwraps it again to find the
  * emails recorded before the rename, which is only the right slug for as long as the
  * original is still unclaimed.
  *
@@ -16,15 +16,15 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Plugin_Directory\Shortcodes\Upload_Handler;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 
 /**
- * Tests for `Helpscout::get_unwrapped_slug()` and `Upload_Handler::has_reserved_slug()`.
+ * Tests for `Helpdesk_Emails::get_unwrapped_slug()` and `Upload_Handler::has_reserved_slug()`.
  *
  * @group plugin-directory
  */
 #[Group( 'plugin-directory' )]
-class Helpscout_Slug_Scope_Test extends TestCase {
+class Helpdesk_Emails_Slug_Scope_Test extends TestCase {
 
 	/**
 	 * IDs of posts created during a test, deleted again on teardown.
@@ -74,14 +74,14 @@ class Helpscout_Slug_Scope_Test extends TestCase {
 	}
 
 	/**
-	 * Asks `Helpscout` which slug a post's emails may also be recorded against.
+	 * Asks `Helpdesk_Emails` which slug a post's emails may also be recorded against.
 	 *
 	 * @param string $post_name The post slug.
 	 * @param int    $post_id   The post ID.
 	 * @return string
 	 */
 	protected function unwrap( string $post_name, int $post_id ): string {
-		$method = new ReflectionMethod( Helpscout::class, 'get_unwrapped_slug' );
+		$method = new ReflectionMethod( Helpdesk_Emails::class, 'get_unwrapped_slug' );
 
 		return $method->invoke( null, $post_name, $post_id );
 	}
