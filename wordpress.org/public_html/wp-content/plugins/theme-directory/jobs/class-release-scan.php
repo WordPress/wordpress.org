@@ -48,8 +48,10 @@ class Release_Scan extends Scan {
 	 */
 	public static function cron_trigger( int $post_id, string $version ): bool {
 		$post     = get_post( $post_id );
-		$zip_url  = 'https://downloads.wordpress.org/theme/%s.%s.zip';
 		$previous = self::replaced_version( $post, $version );
+
+		// No query string: the scanner only accepts the plain download URL.
+		$zip_url = 'https://downloads.wordpress.org/theme/%s.%s.zip';
 
 		return self::dispatch(
 			$post,
