@@ -48,8 +48,6 @@ class Release_Scan_Test extends TestCase {
 	 *
 	 * The pre_http_request filter replaces the POST to the scanner's endpoint; the
 	 * answer has the shape of the scanner's acknowledgment of a queued scan.
-	 *
-	 * @return void
 	 */
 	protected function setUp(): void {
 		parent::setUp();
@@ -99,8 +97,6 @@ class Release_Scan_Test extends TestCase {
 
 	/**
 	 * Removes the filter and the theme post the test created.
-	 *
-	 * @return void
 	 */
 	protected function tearDown(): void {
 		remove_filter( 'pre_http_request', $this->http_callback, 10 );
@@ -136,8 +132,6 @@ class Release_Scan_Test extends TestCase {
 
 	/**
 	 * An update is compared against the live version, and its result is accepted where the scanner was told to report it.
-	 *
-	 * @return void
 	 */
 	public function test_update_is_scanned_against_the_live_version_and_its_result_accepted(): void {
 		$scan = $this->dispatch_scan();
@@ -190,8 +184,6 @@ class Release_Scan_Test extends TestCase {
 
 	/**
 	 * A version that is live by the time it is scanned is compared against the version it replaced.
-	 *
-	 * @return void
 	 */
 	public function test_live_version_is_scanned_against_the_version_it_replaced(): void {
 		update_post_meta( $this->post_id, '_last_live_version', '1.0' );
