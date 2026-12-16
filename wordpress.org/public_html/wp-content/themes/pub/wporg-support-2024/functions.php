@@ -1273,12 +1273,6 @@ function bb_base_single_topic_description() {
 	$voice_count = sprintf( _n( '%s participant', '%s participants', $voice_count, 'wporg-forums' ), bbp_number_format( $voice_count ) );
 	$last_reply  = bbp_get_topic_last_active_id( $topic_id );
 
-	// WP version
-	$wp_version = '';
-	if ( function_exists( 'WordPressdotorg\Forums\Version_Dropdown\get_topic_version' ) ) {
-		$wp_version = WordPressdotorg\Forums\Version_Dropdown\get_topic_version( $topic_id );
-	}
-
 	$forum_hidden = false;
 	if ( class_exists( 'WordPressdotorg\Forums\Support_Compat' ) ) {
 		$forum_hidden = in_array( bbp_get_topic_forum_id(), WordPressdotorg\Forums\Support_Compat::HIDDEN_FORUMS, true );
@@ -1326,9 +1320,6 @@ function bb_base_single_topic_description() {
 			/* translators: %s: date/time link to the latest post */
 			printf( esc_html__( 'Last activity: %s', 'wporg-forums' ), wp_kses_post( $time_since ) );
 		?></li>
-	<?php endif; ?>
-	<?php if ( ! empty( $wp_version ) ) : ?>
-		<li class="wp-version"><?php echo esc_html( $wp_version ); ?></li>
 	<?php endif; ?>
 	<?php if ( function_exists( 'WordPressdotorg\Forums\Topic_Resolution\get_topic_resolution_form' ) ) : ?>
 		<?php if ( WordPressdotorg\Forums\Topic_Resolution\Plugin::get_instance()->is_enabled_on_forum() && ( bbp_is_single_topic() || bbp_is_topic_edit() ) ) : ?>
