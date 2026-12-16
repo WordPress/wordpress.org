@@ -154,26 +154,29 @@ class Stats_Report {
 		);
 
 		// Break down the plugins in the queue by whom we're waiting on, from WordPress.org's copy of the conversations.
-		$stats['in_queue_pending_why'] = $wpdb->get_row( $wpdb->prepare(
-			'SELECT
-				SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
-				SUM( IF( active > 0, 1, 0 ) ) AS `reviewer`,
-				SUM( IF( active = 0 AND closed = 0, 1, 0 ) ) AS `noemail`
-			FROM (
-				SELECT
-					p.post_name,
-					SUM( IF( emails.status = "closed", 1, 0 ) ) AS `closed`,
-					SUM( IF( emails.status = "active", 1, 0 ) ) AS `active`
-				FROM %i p
-					LEFT JOIN %i meta ON meta.meta_key = "plugins" AND meta.meta_value = p.post_name
-					LEFT JOIN %i emails ON meta.helpscout_id = emails.id
-				WHERE p.post_status = "pending"
-				GROUP BY p.ID
-			) subquery',
-			$wpdb->posts,
-			"{$wpdb->base_prefix}helpscout_meta",
-			"{$wpdb->base_prefix}helpscout",
-		), ARRAY_A );
+		$stats['in_queue_pending_why'] = $wpdb->get_row(
+			$wpdb->prepare(
+				'SELECT
+					SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
+					SUM( IF( active > 0, 1, 0 ) ) AS `reviewer`,
+					SUM( IF( active = 0 AND closed = 0, 1, 0 ) ) AS `noemail`
+				FROM (
+					SELECT
+						p.post_name,
+						SUM( IF( emails.status = "closed", 1, 0 ) ) AS `closed`,
+						SUM( IF( emails.status = "active", 1, 0 ) ) AS `active`
+					FROM %i p
+						LEFT JOIN %i meta ON meta.meta_key = "plugins" AND meta.meta_value = p.post_name
+						LEFT JOIN %i emails ON meta.helpscout_id = emails.id
+					WHERE p.post_status = "pending"
+					GROUP BY p.ID
+				) subquery',
+				$wpdb->posts,
+				"{$wpdb->base_prefix}helpscout_meta",
+				"{$wpdb->base_prefix}helpscout"
+			),
+			ARRAY_A
+		);
 
 		$stats['in_queue_pending_why'] = array_map( 'intval', $stats['in_queue_pending_why'] ?? [] );
 
