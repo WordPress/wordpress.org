@@ -14,7 +14,7 @@ use WordPressdotorg\MU_Plugins\Utilities\FreeScout as FreeScout_Client;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\Shortcodes\Upload_Handler;
 use WordPressdotorg\Plugin_Directory\Template;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -240,7 +240,7 @@ class Get_Plugin_Status extends Ability_Base {
 	 * @return array
 	 */
 	private static function get_feedback( \WP_Post $post, bool $full_history = false ): array {
-		if ( ! class_exists( Helpscout::class ) || ! class_exists( FreeScout_Client::class ) ) {
+		if ( ! class_exists( Helpdesk_Emails::class ) || ! class_exists( FreeScout_Client::class ) ) {
 			return array();
 		}
 
@@ -249,7 +249,7 @@ class Get_Plugin_Status extends Ability_Base {
 			return array();
 		}
 
-		$emails = Helpscout::get_review_emails( $post );
+		$emails = Helpdesk_Emails::get_review_emails( $post );
 
 		if ( ! $emails ) {
 			return array();

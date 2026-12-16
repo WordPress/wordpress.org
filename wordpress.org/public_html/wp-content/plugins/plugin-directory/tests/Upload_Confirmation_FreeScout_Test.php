@@ -10,7 +10,7 @@ declare( strict_types = 1 );
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Plugin_Directory\Shortcodes\Upload_Handler;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 
 /**
  * Tests for `Upload_Handler::update_review_email()` with FreeScout.
@@ -246,7 +246,7 @@ class Upload_Confirmation_FreeScout_Test extends TestCase {
 			)
 		);
 
-		$emails = Helpscout::get_emails( $plugin );
+		$emails = Helpdesk_Emails::get_emails( $plugin );
 		$this->assertSame( array( self::CONVERSATION_ID, self::HELPSCOUT_ID ), array_map( 'intval', wp_list_pluck( $emails, 'id' ) ) );
 
 		$this->assertTrue( Upload_Handler::update_review_email( $plugin, $attachment ) );

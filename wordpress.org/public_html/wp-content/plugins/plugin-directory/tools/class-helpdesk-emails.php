@@ -4,7 +4,10 @@ namespace WordPressdotorg\Plugin_Directory\Tools;
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 
-class Helpscout {
+/**
+ * Looks up a plugin's conversations in the copy of the helpdesk that WordPress.org keeps.
+ */
+class Helpdesk_Emails {
 
 	/**
 	 * Fetch the slug a post's emails may also be recorded against.
@@ -32,7 +35,7 @@ class Helpscout {
 	}
 
 	/**
-	 * Fetch the list of known Helpscout emails for a given post.
+	 * Fetch the list of known helpdesk emails for a given post.
 	 *
 	 * These are the conversations that mention the plugin, in their subject or any message, whoever wrote it. That
 	 * doesn't make them the plugin's: use get_review_emails() for anything shown or sent to its author.
@@ -115,7 +118,7 @@ class Helpscout {
 	}
 
 	/**
-	 * Monitors post updates for a slug change, and updates the associated HelpScout email meta to match the new slug.
+	 * Monitors post updates for a slug change, and updates the associated helpdesk email meta to match the new slug.
 	 *
 	 * @param int $post_id The ID of the post being updated.
 	 * @param WP_Post $post_after The post object after the update.
@@ -146,12 +149,12 @@ class Helpscout {
 	}
 
 	/**
-	 * Display the Helpscout emails in the admin metabox.
+	 * Display the helpdesk emails in the admin metabox.
 	 */
 	public static function admin_metabox_display() {
 		$post = get_post();
 
-		// If the slug is not set, we can't query HelpScout.
+		// If the slug is not set, we can't look up its emails.
 		if ( ! $post->post_name ) {
 			echo 'Invalid Slug, cannot query emails.';
 			return;
@@ -159,7 +162,7 @@ class Helpscout {
 
 		$emails = self::get_emails( $post );
 
-		echo '<table class="widefat striped helpscout-emails">';
+		echo '<table class="widefat striped helpdesk-emails">';
 		echo '<thead>
 			<tr>
 				<th>Subject</th>

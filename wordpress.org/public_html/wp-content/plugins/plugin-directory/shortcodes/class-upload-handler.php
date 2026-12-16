@@ -10,7 +10,7 @@ use WordPressdotorg\Plugin_Directory\Readme\Validator as Readme_Validator;
 use WordPressdotorg\Plugin_Directory\Tools;
 use WordPressdotorg\Plugin_Directory\Tools\Filesystem;
 use WordPressdotorg\Plugin_Directory\Tools\Helpdesk;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 use WordPressdotorg\Plugin_Directory\Trademarks;
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\Admin\Tools\Upload_Token;
@@ -1011,7 +1011,7 @@ class Upload_Handler {
 	}
 
 	/**
-	 * Locate the HelpScout review email and it's status.
+	 * Locate the review email and its status.
 	 *
 	 * @param WP_Post $post The plugin post.
 	 *
@@ -1022,7 +1022,7 @@ class Upload_Handler {
 			return false;
 		}
 
-		return Helpscout::get_review_emails( $post, [ 'limit' => 1 ] );
+		return Helpdesk_Emails::get_review_emails( $post, [ 'limit' => 1 ] );
 	}
 
 	/**
@@ -1041,7 +1041,7 @@ class Upload_Handler {
 		}
 
 		// Each is a request to FreeScout; the newest is usually the team's.
-		foreach ( Helpscout::get_review_emails( $post ) as $review_email ) {
+		foreach ( Helpdesk_Emails::get_review_emails( $post ) as $review_email ) {
 			// Help Scout's conversations that were never imported can't be replied to any more.
 			if ( ! $review_email->freescout ) {
 				continue;
