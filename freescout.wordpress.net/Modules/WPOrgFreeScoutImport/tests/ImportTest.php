@@ -320,6 +320,44 @@ final class ImportTest extends ImportTestCase {
 	}
 
 	/**
+	 * An import that finds nothing still lists on the page, as one page of no conversations, like the API reports it.
+	 *
+	 * @return void
+	 */
+	public function test_an_import_that_finds_nothing_still_lists(): void {
+		$this->remote->json(
+			'api/mailboxes',
+			self::page(
+				'mailboxes',
+				array(
+					array(
+						'id'    => self::SOURCE_MAILBOX_ID,
+						'name'  => 'WordCamp US',
+						'email' => 'us@wordcamp.org',
+					),
+				)
+			)
+		);
+		$empty                       = self::page( 'conversations', array() );
+		$empty['page']['totalPages'] = 1;
+		$this->remote->json( 'api/conversations', $empty, 1 );
+
+		$admin = $this->create_user();
+		$this->actingAs( $admin )->post(
+			route( 'wporgfreescoutimport.start' ),
+			array(
+				'remote_mailbox' => $this->source->id . ':' . self::SOURCE_MAILBOX_ID,
+				'mailbox_id'     => $this->mailbox->id,
+			)
+		);
+
+		$this->actingAs( $admin )
+			->get( route( 'wporgfreescoutimport.index' ) )
+			->assertOk()
+			->assertSee( '0 conversations' );
+	}
+
+	/**
 	 * A CSV connects users who'll work here: one an import created disabled is switched on, with access to its mailbox,
 	 * and someone new gets a user, disabled if they're deleted there; one who was here before, under another email than
 	 * the account's, isn't connected.
