@@ -596,11 +596,13 @@ class Language_Pack extends WP_CLI_Command {
 	 * @param string $working_directory The working directory.
 	 */
 	private function remove_working_directory( $working_directory ) {
-		$this->execute_command( sprintf(
-			'%s revert --quiet --recursive %s 2>/dev/null',
-			$this->get_svn_command(),
-			escapeshellarg( $working_directory )
-		) );
+		$this->execute_command(
+			sprintf(
+				'%s revert --quiet --recursive %s 2>/dev/null',
+				$this->get_svn_command(),
+				escapeshellarg( $working_directory )
+			)
+		);
 
 		$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
 	}
@@ -785,7 +787,7 @@ class Language_Pack extends WP_CLI_Command {
 			}
 
 			// Create ZIP file, reading the file names from a list so their number doesn't count against command length limits.
-			file_put_contents( $zip_list_file, implode( "\n", array_merge( [ $po_file, $mo_file ], $additional_files ) ) );
+			file_put_contents( $zip_list_file, implode( "\n", array_merge( array( $po_file, $mo_file ), $additional_files ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- WP-CLI command, WP_Filesystem isn't set up.
 			$result = $this->execute_command( sprintf(
 				'zip -9 -j %s -@ < %s 2>&1',
 				escapeshellarg( $zip_file ),
