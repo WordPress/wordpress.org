@@ -366,7 +366,7 @@ class Hooks {
 	/**
 	 * Redirect mixed-case forum, topic, topic tag and view URLs to their lowercase equivalent.
 	 *
-	 * Their slugs are always lowercase, and so are their canonical URLs.
+	 * Only ASCII letters are lowercased, since legacy slugs can hold percent-encoded uppercase non-ASCII characters.
 	 */
 	public function redirect_mixed_case_urls() {
 		if ( ! in_array( $_SERVER['REQUEST_METHOD'] ?? 'GET', array( 'GET', 'HEAD' ), true ) ) {
@@ -387,16 +387,20 @@ class Hooks {
 		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
 		$path        = explode( '?', $request_uri )[0];
 
-		// Compare decoded paths, so that uppercase percent-encoding doesn't cause a redirect loop.
-		$decoded_path   = rawurldecode( $path );
-		$lowercase_path = mb_strtolower( $decoded_path, 'UTF-8' );
+		// Leave %XX escapes alone: uppercase hex would loop, and stored legacy slugs keep encoded uppercase letters.
+		$lowercase_path = preg_replace_callback(
+			'/%[0-9a-fA-F]{2}|[A-Z]+/',
+			static function ( $matches ) {
+				return '%' === $matches[0][0] ? $matches[0] : strtolower( $matches[0] );
+			},
+			$path
+		);
 
-		if ( $decoded_path === $lowercase_path ) {
+		if ( ! is_string( $lowercase_path ) || $lowercase_path === $path ) {
 			return;
 		}
 
-		$url  = implode( '/', array_map( 'rawurlencode', explode( '/', $lowercase_path ) ) );
-		$url .= substr( $request_uri, strlen( $path ) );
+		$url = $lowercase_path . substr( $request_uri, strlen( $path ) );
 
 		wp_safe_redirect( $url, 301 );
 		exit;
