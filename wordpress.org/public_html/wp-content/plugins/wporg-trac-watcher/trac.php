@@ -10,18 +10,20 @@ namespace WordPressdotorg\Trac\Watcher\Trac;
 use SimpleXmlElement;
 use function WordPressdotorg\Trac\Watcher\SVN\get_svns;
 
-add_action(
-	'import_trac_feeds',
-	function () {
-		foreach ( get_svns() as $svn ) {
-			if ( empty( $svn['trac'] ) || empty( $svn['trac_table'] ) ) {
-				continue;
-			}
+add_action( 'import_trac_feeds', __NAMESPACE__ . '\import_trac_feeds' );
 
-			import_trac_feed( $svn );
+/**
+ * Imports the timeline of every Trac that has a table.
+ */
+function import_trac_feeds() {
+	foreach ( get_svns() as $svn ) {
+		if ( empty( $svn['trac'] ) || empty( $svn['trac_table'] ) ) {
+			continue;
 		}
+
+		import_trac_feed( $svn );
 	}
-);
+}
 
 /**
  * How many timeline items to ask Trac for, in order.

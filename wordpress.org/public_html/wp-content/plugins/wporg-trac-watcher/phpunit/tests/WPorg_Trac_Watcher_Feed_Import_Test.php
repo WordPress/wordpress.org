@@ -200,4 +200,11 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 		$this->assertSame( array( 50 ), $this->requests );
 		$this->assertSame( range( 1, 60 ), $this->imported() );
 	}
+
+	/**
+	 * The cron event runs the named import function.
+	 */
+	public function test_cron_hook_runs_import_trac_feeds(): void {
+		$this->assertSame( 10, has_action( 'import_trac_feeds', 'WordPressdotorg\\Trac\\Watcher\\Trac\\import_trac_feeds' ) );
+	}
 }
