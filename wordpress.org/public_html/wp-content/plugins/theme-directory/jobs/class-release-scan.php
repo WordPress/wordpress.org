@@ -36,7 +36,8 @@ class Release_Scan extends Scan {
 	 * @param \WP_Post  $post  The theme post.
 	 */
 	public static function queue( \WP_Theme $theme, \WP_Post $post ): void {
-		wp_schedule_single_event( time(), 'theme_directory_release_scan', array( $post->ID, (string) $theme->get( 'Version' ) ) );
+		// A short delay, so the ZIP is available by the time the scanner fetches it.
+		wp_schedule_single_event( time() + 5, 'theme_directory_release_scan', array( $post->ID, (string) $theme->get( 'Version' ) ) );
 	}
 
 	/**
