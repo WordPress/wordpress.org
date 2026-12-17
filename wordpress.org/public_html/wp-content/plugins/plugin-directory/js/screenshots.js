@@ -148,6 +148,20 @@
 
 		// Lock the transition start in pixels so the keyframe has a concrete `from`.
 		var startH         = gallery_wrap.getBoundingClientRect().height;
+
+		/*
+		 * Find the first figure the clip hides, before the wrap grows. Focus
+		 * continues there once the button is gone. The position is measured
+		 * inside the wrap (scrollTop included), so it does not matter if
+		 * keyboard focus already scrolled the clipped wrap.
+		 */
+		var wrapTop      = gallery_wrap.getBoundingClientRect().top - gallery_wrap.scrollTop;
+		var first_hidden = Array.prototype.find.call(
+			gallery_wrap.querySelectorAll( 'figure.wp-block-image' ),
+			function ( fig ) {
+				return fig.offsetHeight > 0 && fig.getBoundingClientRect().top - wrapTop >= startH;
+			}
+		);
 		var prevTransition = gallery_wrap.style.transition;
 		gallery_wrap.style.transition = 'none';
 		gallery_wrap.style.maxHeight  = startH + 'px';
@@ -184,7 +198,9 @@
 		 * (loginpress with 33 portrait screenshots ≈ 7000 px tall) shows
 		 * only the part that fits inside the estimate.
 		 */
-		var released = false;
+		var focus_target = null;
+		var show_focus   = false;
+		var released     = false;
 		var release  = function () {
 			if ( released ) {
 				return;
@@ -200,6 +216,11 @@
 			gallery_wrap.style.removeProperty( '--full-height' );
 			gallery_wrap.style.removeProperty( '--collapse-height' );
 			gallery_wrap.style.overflow = 'visible';
+
+			// Keyboard users only: a mouse click must not scroll the page. The clip is gone, so this cannot scroll the wrap.
+			if ( show_focus && document.activeElement === focus_target ) {
+				focus_target.scrollIntoView( { block: 'nearest' } );
+			}
 		};
 		var onEnd = function ( event ) {
 			if ( 'max-height' !== event.propertyName ) {
@@ -212,6 +233,26 @@
 		setTimeout( release, 1200 );
 
 		button.setAttribute( 'aria-expanded', 'true' );
+
+		/*
+		 * Keep keyboard focus in the gallery, otherwise it falls back to the
+		 * document when the button is removed. Move it now, not in the timeout
+		 * below: the CSS turns the button `visibility: hidden` after 200 ms,
+		 * and a hidden element loses focus on its own. Continue at the first
+		 * screenshot that was hidden (its Enlarge button), or at the wrap when
+		 * there is none.
+		 */
+		if ( document.activeElement === button ) {
+			show_focus   = button.matches( ':focus-visible' );
+			focus_target = first_hidden && first_hidden.querySelector( 'button, a[href]' );
+			if ( ! focus_target ) {
+				focus_target = gallery_wrap;
+				if ( ! focus_target.hasAttribute( 'tabindex' ) ) {
+					focus_target.setAttribute( 'tabindex', '-1' );
+				}
+			}
+			focus_target.focus( { preventScroll: true } );
+		}
 		// Detach the button after its opacity transition for a clean a11y tree.
 		setTimeout( function () {
 			button.remove();
