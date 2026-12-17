@@ -591,6 +591,21 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
+	 * Removes a working directory after reverting any SVN changes scheduled in it.
+	 *
+	 * @param string $working_directory The working directory.
+	 */
+	private function remove_working_directory( $working_directory ) {
+		$this->execute_command( sprintf(
+			'%s revert --quiet --recursive %s 2>/dev/null',
+			$this->get_svn_command(),
+			escapeshellarg( $working_directory )
+		) );
+
+		$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+	}
+
+	/**
 	 * Inserts a language pack into database.
 	 *
 	 * @param string $type     Type of the language pack.
@@ -718,6 +733,7 @@ class Language_Pack extends WP_CLI_Command {
 			$mo_file        = "{$export_directory}/{$filename}.mo";
 			$php_file       = "{$export_directory}/{$filename}.l10n.php";
 			$zip_file       = "{$export_directory}/{$filename}.zip";
+			$zip_list_file  = "{$zip_file}.list";
 			$build_zip_file = "{$build_directory}/{$wp_locale}.zip";
 			$build_sig_file = "{$build_zip_file}.sig";
 
@@ -746,7 +762,7 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( sprintf( "PO generation for {$wp_locale} failed: %s", $last_modified->get_error_message() ) );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
@@ -763,18 +779,17 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( "MO generation for {$wp_locale} failed." );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
 
-			// Create ZIP file.
+			// Create ZIP file, reading the file names from a list so their number doesn't count against command length limits.
+			file_put_contents( $zip_list_file, implode( "\n", array_merge( [ $po_file, $mo_file ], $additional_files ) ) );
 			$result = $this->execute_command( sprintf(
-				'zip -9 -j %s %s %s %s 2>&1',
+				'zip -9 -j %s -@ < %s 2>&1',
 				escapeshellarg( $zip_file ),
-				escapeshellarg( $po_file ),
-				escapeshellarg( $mo_file ),
-				implode( ' ', array_map( 'escapeshellarg', $additional_files ) )
+				escapeshellarg( $zip_list_file )
 			) );
 
 			if ( is_wp_error( $result ) ) {
@@ -782,7 +797,7 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( "ZIP generation for {$wp_locale} failed." );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
@@ -798,7 +813,7 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( "Creating build directories for {$wp_locale} failed." );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
@@ -815,7 +830,7 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( "Moving ZIP file for {$wp_locale} failed." );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
@@ -835,7 +850,7 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( sprintf( "Language pack for {$wp_locale} failed: %s", $result->get_error_message() ) );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
@@ -860,13 +875,13 @@ class Language_Pack extends WP_CLI_Command {
 				WP_CLI::warning( "SVN commit for {$wp_locale} failed." );
 
 				// Clean up.
-				$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+				$this->remove_working_directory( $working_directory );
 
 				continue;
 			}
 
 			// Clean up.
-			$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+			$this->remove_working_directory( $working_directory );
 
 			WP_CLI::success( "Language pack for {$wp_locale} generated." );
 		}
