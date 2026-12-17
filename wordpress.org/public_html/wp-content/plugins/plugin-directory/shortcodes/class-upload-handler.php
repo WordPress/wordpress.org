@@ -687,7 +687,13 @@ class Upload_Handler {
 				esc_html( $this->plugin['Name'] )
 			);
 
-			if ( 'pending' === $plugin_post->post_status ) {
+			/*
+			 * The review email goes to the plugin author, and update_review_email() only replies for the author.
+			 * A reviewer who adds a ZIP from the edit screen has no email to respond to.
+			 */
+			$reviewer_upload = current_user_can( 'plugin_approve' ) && get_current_user_id() !== (int) $plugin_post->post_author;
+
+			if ( 'pending' === $plugin_post->post_status && ! $reviewer_upload ) {
 				$message .= '<br>' . __( 'Please respond to the review email to let us know, and address any feedback that was given to you.', 'wporg-plugins' );
 			}
 

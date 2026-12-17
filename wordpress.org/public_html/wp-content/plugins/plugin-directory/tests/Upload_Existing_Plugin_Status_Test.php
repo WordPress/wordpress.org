@@ -42,6 +42,13 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 	protected int $author_id = 0;
 
 	/**
+	 * ID of a plugin reviewer who can approve and edit plugins, created by the tests that need one.
+	 *
+	 * @var int
+	 */
+	protected int $reviewer_id = 0;
+
+	/**
 	 * Path of the ZIP the author uploads.
 	 *
 	 * @var string
@@ -145,6 +152,10 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 
 		wp_set_current_user( 0 );
 		wp_delete_user( $this->author_id );
+		if ( $this->reviewer_id ) {
+			wp_delete_user( $this->reviewer_id );
+			$this->reviewer_id = 0;
+		}
 
 		parent::tearDown();
 	}
@@ -219,6 +230,82 @@ class Upload_Existing_Plugin_Status_Test extends TestCase {
 			'review started meanwhile' => array( 'new', null, 'pending' ),
 			'approved meanwhile'       => array( 'pending', 'already_submitted', 'approved' ),
 			'published meanwhile'      => array( 'pending', 'already_submitted', 'publish' ),
+		);
+	}
+
+	/**
+	 * The success message asks the plugin author to respond to the review email, and nobody else.
+	 *
+	 * The review email goes to the author. A reviewer who adds a ZIP from the edit screen has none to respond to.
+	 *
+	 * @dataProvider data_uploaders
+	 *
+	 * @param string $status   The plugin's status.
+	 * @param string $uploader Who uploads: 'author', 'reviewer', or 'approving author'.
+	 * @param bool   $asks     Whether the message asks the uploader to respond to the review email.
+	 * @return void
+	 */
+	#[DataProvider( 'data_uploaders' )]
+	public function test_only_the_author_is_asked_to_respond_to_the_review_email( string $status, string $uploader, bool $asks ): void {
+		$this->plugin_id = (int) wp_insert_post(
+			array(
+				'post_type'         => 'plugin',
+				'post_name'         => self::PLUGIN_SLUG,
+				'post_title'        => 'Upload Status Fixture',
+				'post_status'       => $status,
+				'post_author'       => $this->author_id,
+				'post_modified'     => current_time( 'mysql' ),
+				'post_modified_gmt' => current_time( 'mysql', 1 ),
+				'meta_input'        => array(
+					'version'    => '1.0',
+					'stable_tag' => '1.0',
+				),
+			)
+		);
+
+		if ( 'reviewer' === $uploader ) {
+			$this->reviewer_id = (int) wp_insert_user(
+				array(
+					'user_login' => 'upload-status-reviewer',
+					'user_pass'  => wp_generate_password( 24 ),
+					'user_email' => 'upload-status-reviewer@example.invalid',
+					'role'       => 'subscriber',
+				)
+			);
+			// What a reviewer on the edit screen can do: approve plugins, and edit other authors' plugins.
+			$reviewer = get_userdata( $this->reviewer_id );
+			foreach ( array( 'plugin_approve', 'plugin_edit', 'plugin_edit_others' ) as $cap ) {
+				$reviewer->add_cap( $cap );
+			}
+			wp_set_current_user( $this->reviewer_id );
+		} elseif ( 'approving author' === $uploader ) {
+			get_userdata( $this->author_id )->add_cap( 'plugin_approve' );
+			wp_set_current_user( $this->author_id );
+		}
+
+		$result = ( new Upload_Handler() )->process_upload( $this->plugin_id );
+
+		$this->assertIsString( $result );
+		$this->assertStringContainsString( 'uploaded for review', $result );
+		if ( $asks ) {
+			$this->assertStringContainsString( 'respond to the review email', $result );
+		} else {
+			$this->assertStringNotContainsString( 'respond to the review email', $result );
+		}
+	}
+
+	/**
+	 * Data provider for test_only_the_author_is_asked_to_respond_to_the_review_email().
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: bool}>
+	 */
+	public static function data_uploaders(): array {
+		return array(
+			'author, in review'           => array( 'pending', 'author', true ),
+			'reviewer, in review'         => array( 'pending', 'reviewer', false ),
+			'approving author, in review' => array( 'pending', 'approving author', true ),
+			'author, awaiting review'     => array( 'new', 'author', false ),
+			'reviewer, awaiting review'   => array( 'new', 'reviewer', false ),
 		);
 	}
 }
