@@ -83,15 +83,13 @@ abstract class Scan {
 	abstract protected static function slack_links( \WP_Post $post ): string;
 
 	/**
-	 * Return a Slack link to a finding's file in the directory's source browser.
+	 * Return the URL of a release's root in the directory's source browser.
 	 *
 	 * @param \WP_Post $post        The scanned release's post.
 	 * @param string   $release_ref The scanned release ref.
-	 * @param string   $file_path   The file path, relative to the release root.
-	 * @param int      $line        The line number, or 0 for none.
-	 * @return string The Slack-formatted link.
+	 * @return string The URL, without a trailing slash.
 	 */
-	abstract protected static function file_link( \WP_Post $post, string $release_ref, string $file_path, int $line ): string;
+	abstract protected static function source_url( \WP_Post $post, string $release_ref ): string;
 
 	/**
 	 * Return the secret shared with the scanner.
@@ -514,6 +512,30 @@ abstract class Scan {
 		foreach ( $channels as $channel ) {
 			slack_dm( $payload, $channel, true );
 		}
+	}
+
+	/**
+	 * Return a Slack link to a finding's file in the directory's source browser.
+	 *
+	 * @param \WP_Post $post        The scanned release's post.
+	 * @param string   $release_ref The scanned release ref.
+	 * @param string   $file_path   The file path, relative to the release root.
+	 * @param int      $line        The line number, or 0 for none.
+	 * @return string The Slack-formatted link.
+	 */
+	protected static function file_link( \WP_Post $post, string $release_ref, string $file_path, int $line ): string {
+		$file_path = ltrim( $file_path, '/' );
+
+		// URL-encoding the untrusted path segments also keeps | and > from breaking the link syntax.
+		$url = static::source_url( $post, $release_ref ) . '/' . implode( '/', array_map( 'rawurlencode', explode( '/', $file_path ) ) );
+
+		$label = $file_path;
+		if ( $line ) {
+			$url   .= '#L' . $line;
+			$label .= ':' . $line;
+		}
+
+		return sprintf( '<%s|%s>', $url, htmlspecialchars( $label, ENT_NOQUOTES ) );
 	}
 
 	/**

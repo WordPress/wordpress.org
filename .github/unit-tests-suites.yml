@@ -110,6 +110,7 @@ suites:
     script: themes:test
     paths:
       - 'environments/theme-directory/**'
+      - 'wordpress.org/public_html/wp-content/mu-plugins/pub/release-scan/**'
 
   jobs:
     type: wordpress

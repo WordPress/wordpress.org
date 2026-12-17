@@ -70,7 +70,7 @@ class Plugin_Scan_Gandalf extends Scan {
 	 * @return bool Whether the request was accepted.
 	 */
 	public static function dispatch_from_import_context( $plugin, $import_context ) {
-		if ( ! defined( 'WP_GANDALF_SCAN_SHARED_SECRET' ) || ! WP_GANDALF_SCAN_SHARED_SECRET ) {
+		if ( ! self::shared_secret() ) {
 			return false;
 		}
 
@@ -124,7 +124,7 @@ class Plugin_Scan_Gandalf extends Scan {
 			$plugin,
 			[
 				'scan_id'              => wp_generate_uuid4(),
-				'subject_type'         => 'plugin',
+				'subject_type'         => self::SUBJECT_TYPE,
 				'slug'                 => $plugin->post_name,
 				'version'              => $version,
 				'release_ref'          => $release_ref,
@@ -360,31 +360,17 @@ class Plugin_Scan_Gandalf extends Scan {
 	}
 
 	/**
-	 * Return a Slack link to the finding's file in the plugins Trac browser.
+	 * Return the URL of a release's root in the plugins Trac browser.
 	 *
 	 * @param \WP_Post $plugin      The plugin post.
 	 * @param string   $release_ref The scanned release ref.
-	 * @param string   $file_path   The file path, relative to the plugin root.
-	 * @param int      $line        The line number, or 0 for none.
-	 * @return string The Slack-formatted link.
+	 * @return string The URL, without a trailing slash.
 	 */
-	protected static function file_link( $plugin, $release_ref, $file_path, $line ): string {
-		$file_path = ltrim( (string) $file_path, '/' );
-
-		// URL-encoding the untrusted path segments also keeps | and > from breaking the link syntax.
-		$url = sprintf(
-			'https://plugins.trac.wordpress.org/browser/%s/%s/%s',
+	protected static function source_url( $plugin, $release_ref ): string {
+		return sprintf(
+			'https://plugins.trac.wordpress.org/browser/%s/%s',
 			$plugin->post_name,
-			'trunk' === $release_ref ? 'trunk' : 'tags/' . rawurlencode( $release_ref ),
-			implode( '/', array_map( 'rawurlencode', explode( '/', $file_path ) ) )
+			'trunk' === $release_ref ? 'trunk' : 'tags/' . rawurlencode( $release_ref )
 		);
-
-		$label = $file_path;
-		if ( $line ) {
-			$url   .= '#L' . $line;
-			$label .= ':' . $line;
-		}
-
-		return sprintf( '<%s|%s>', $url, htmlspecialchars( $label, ENT_NOQUOTES ) );
 	}
 }
