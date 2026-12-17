@@ -11,14 +11,10 @@ use SimpleXmlElement;
 use function WordPressdotorg\Trac\Watcher\SVN\get_svns;
 
 /**
- * Imports the timeline of every Trac that has a table.
+ * Imports the timeline of every Trac.
  */
 function import_trac_feeds() {
 	foreach ( get_svns() as $svn ) {
-		if ( empty( $svn['trac'] ) || empty( $svn['trac_table'] ) ) {
-			continue;
-		}
-
 		import_trac_feed( $svn );
 	}
 }
@@ -40,6 +36,10 @@ const FEED_LIMITS = [ 50, 250, 1000 ];
  */
 function import_trac_feed( $svn ) {
 	global $wpdb;
+
+	if ( empty( $svn['trac'] ) || empty( $svn['trac_table'] ) ) {
+		return;
+	}
 
 	$trac_table = $svn['trac_table']; // Not user input, safe.
 	$new_items  = [];

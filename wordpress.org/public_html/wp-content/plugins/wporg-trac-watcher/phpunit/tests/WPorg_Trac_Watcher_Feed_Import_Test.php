@@ -207,4 +207,14 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 	public function test_cron_hook_runs_import_trac_feeds(): void {
 		$this->assertSame( 10, has_action( 'import_trac_feeds', 'WordPressdotorg\\Trac\\Watcher\\Trac\\import_trac_feeds' ) );
 	}
+
+	/**
+	 * An SVN without a Trac table is skipped without a request.
+	 */
+	public function test_skips_svn_without_trac_table(): void {
+		$this->commit( 1, 10 );
+		import_trac_feed( array_merge( $this->svn, array( 'trac_table' => false ) ) );
+
+		$this->assertSame( array(), $this->requests );
+	}
 }
