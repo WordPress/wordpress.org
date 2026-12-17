@@ -351,10 +351,9 @@ final class ImportTest extends ImportTestCase {
 			)
 		);
 
-		$this->actingAs( $admin )
-			->get( route( 'wporgfreescoutimport.index' ) )
-			->assertStatus( 200 )
-			->assertSee( '0 conversations' );
+		$response = $this->actingAs( $admin )->get( route( 'wporgfreescoutimport.index' ) );
+		$response->assertStatus( 200 );
+		$this->assertStringContainsString( '0 conversations', $response->getContent() );
 	}
 
 	/**
