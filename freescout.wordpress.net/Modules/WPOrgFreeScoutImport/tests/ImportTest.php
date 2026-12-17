@@ -353,7 +353,7 @@ final class ImportTest extends ImportTestCase {
 
 		$this->actingAs( $admin )
 			->get( route( 'wporgfreescoutimport.index' ) )
-			->assertOk()
+			->assertStatus( 200 )
 			->assertSee( '0 conversations' );
 	}
 
