@@ -36,6 +36,13 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 	protected array $failing = array();
 
 	/**
+	 * Revisions committed just before the request with that limit, as [ from, to ] keyed by limit.
+	 *
+	 * @var array
+	 */
+	protected array $arrivals = array();
+
+	/**
 	 * Serves the fake timeline in place of Trac.
 	 */
 	public function setUp(): void {
@@ -44,6 +51,7 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 		$this->timeline = array();
 		$this->requests = array();
 		$this->failing  = array();
+		$this->arrivals = array();
 
 		add_filter( 'pre_http_request', array( $this, 'serve_feed' ), 10, 3 );
 	}
@@ -60,6 +68,10 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
 		$max              = (int) $query['max'];
 		$this->requests[] = $max;
+
+		if ( isset( $this->arrivals[ $max ] ) ) {
+			$this->commit( ...$this->arrivals[ $max ] );
+		}
 
 		if ( in_array( $max, $this->failing, true ) ) {
 			return array(
@@ -148,6 +160,20 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 		import_trac_feed( $this->svn );
 
 		$this->assertSame( array_merge( range( 1, 10 ), range( 81, 130 ) ), $this->imported() );
+	}
+
+	/**
+	 * Items that land between two requests of one poll are imported oldest first.
+	 */
+	public function test_items_arriving_between_requests_are_imported_in_order(): void {
+		$this->commit( 1, 10 );
+		import_trac_feed( $this->svn );
+
+		$this->commit( 11, 130 );
+		$this->arrivals = array( 250 => array( 131, 140 ) );
+		import_trac_feed( $this->svn );
+
+		$this->assertSame( range( 1, 140 ), $this->imported() );
 	}
 
 	/**

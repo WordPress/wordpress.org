@@ -52,7 +52,6 @@ function import_trac_feed( $svn ) {
 
 		// A feed shorter than requested holds everything in its date range.
 		$caught_up = count( $items ) < $limit;
-		$new_items = [];
 
 		foreach ( $items as $item ) {
 			$fields = parse_trac_feed_item( $item, $svn );
@@ -77,7 +76,10 @@ function import_trac_feed( $svn ) {
 	}
 
 	// Oldest first, so a run that stops part way never leaves a gap behind the newest entry.
-	foreach ( array_reverse( $new_items ) as $fields ) {
+	$new_items = array_reverse( $new_items );
+	usort( $new_items, static fn( $a, $b ) => strcmp( $a['pubdate'], $b['pubdate'] ) );
+
+	foreach ( $new_items as $fields ) {
 		$wpdb->insert(
 			$trac_table,
 			$fields
