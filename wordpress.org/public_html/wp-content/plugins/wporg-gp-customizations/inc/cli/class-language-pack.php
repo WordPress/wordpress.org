@@ -787,7 +787,16 @@ class Language_Pack extends WP_CLI_Command {
 			}
 
 			// Create ZIP file, reading the file names from a list so their number doesn't count against command length limits.
-			file_put_contents( $zip_list_file, implode( "\n", array_merge( array( $po_file, $mo_file ), $additional_files ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- WP-CLI command, WP_Filesystem isn't set up.
+			$zip_list = implode( "\n", array_merge( array( $po_file, $mo_file ), $additional_files ) );
+			if ( strlen( $zip_list ) !== file_put_contents( $zip_list_file, $zip_list ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- WP-CLI command, WP_Filesystem isn't set up.
+				WP_CLI::warning( "Writing the ZIP file list for {$wp_locale} failed." );
+
+				// Clean up.
+				$this->remove_working_directory( $working_directory );
+
+				continue;
+			}
+
 			$result = $this->execute_command( sprintf(
 				'zip -9 -j %s -@ < %s 2>&1',
 				escapeshellarg( $zip_file ),
