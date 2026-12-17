@@ -142,13 +142,16 @@ class Customizations {
 			switch ( $hook_suffix ) {
 				case 'post.php':
 					wp_enqueue_style( 'plugin-admin-post-css', plugins_url( 'css/edit-form.css', PLUGIN_FILE ), array( 'edit' ), filemtime( PLUGIN_DIR . '/css/edit-form.css') );
-					wp_enqueue_script( 'plugin-admin-post-js', plugins_url( 'js/edit-form.js',PLUGIN_FILE ), array( 'wp-util', 'wp-lists', 'wp-api' ), filemtime( PLUGIN_DIR . '/js/edit-form.js') );
+					wp_enqueue_script( 'plugin-admin-post-js', plugins_url( 'js/edit-form.js', PLUGIN_FILE ), array( 'wp-util', 'wp-lists', 'wp-api', 'wp-a11y' ), filemtime( PLUGIN_DIR . '/js/edit-form.js' ), false );
 
 					wp_localize_script( 'plugin-admin-post-js', 'pluginDirectory', array(
 						'approvePluginConfirm' => __( 'Double-click to Approve', 'wporg-plugins' ),
 						'rejectPluginAYS'      => __( 'Are you sure you want to reject this plugin?', 'wporg-plugins' ),
 						'removeCommitterAYS'   => __( 'Are you sure you want to remove this committer?', 'wporg-plugins' ),
 						'removeSupportRepAYS'  => __( 'Are you sure you want to remove this support rep?', 'wporg-plugins' ),
+						'selectFileFirst'      => __( 'Select a file first.', 'wporg-plugins' ),
+						'uploading'            => __( 'Uploading…', 'wporg-plugins' ),
+						'uploadFailed'         => __( 'The upload failed. Please try again.', 'wporg-plugins' ),
 						'uploadNonce'          => Base::action_nonce( 'upload', $post->ID ),
 					) );
 					break;
