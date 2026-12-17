@@ -9,6 +9,7 @@
  *   - trac_<team>_props      (release credits — high weight)
  *   - trac_<team>_revisions  (committed work — medium weight, when author maps)
  *   - wporg_github_activity  (PRs, pushes, issues — tiered by category)
+ *   - bpmain_wporg_activity  (profile activity digests, e.g. Photo Directory — high weight)
  *
  * Weight tiers per spec:
  *   weighted_volume = 3 * high_count + 1 * medium_count + 0 * low_count
@@ -37,7 +38,13 @@ const CACHE_PREFIX        = '5ftf_contrib_metrics_v1_';
  *   2. Wire the data source into get_team_contribution_metrics().
  *   3. Add the team's post_name slug to this list.
  */
-const TEAMS_WITH_DATA = array( 'core', 'core-ai', 'meta', 'flow' /* test */ );
+const TEAMS_WITH_DATA = array(
+	'core',
+	'core-ai',
+	'flow', // https://make.wordpress.org/test.
+	'meta',
+	'photos',
+);
 
 /**
  * Whether the given team has wired-up contribution tracking.
@@ -130,6 +137,28 @@ function team_to_github_repos( string $slug ): array {
 			'WordPress/wporg-two-factor',
 		),
 		'flow'    => array( 'WordPress/test-handbook' ), // Test team, formerly Flow.
+	);
+	return isset( $map[ $slug ] ) ? $map[ $slug ] : array();
+}
+
+/**
+ * Map a team slug to the WordPress.org profile activity types that count toward
+ * that team's weighted_volume, all as high-weight contributions.
+ *
+ * These activities are daily digests: one row per user, type and day, with the
+ * number of actions in its `digest_count` meta.
+ *
+ * Returns an empty array when the team has no mapped activity types — the
+ * profile activity branch of get_team_contribution_metrics() is skipped in that
+ * case.
+ *
+ * @param string $slug The team's post_name (e.g. "photos").
+ *
+ * @return string[]
+ */
+function team_to_profile_activity_types( string $slug ): array {
+	$map = array(
+		'photos' => array( 'photos_photo_published', 'photos_photo_reviewed' ),
 	);
 	return isset( $map[ $slug ] ) ? $map[ $slug ] : array();
 }
@@ -296,6 +325,49 @@ function get_team_contribution_metrics( array $user_ids, string $team_slug, int 
 		// weighted_volume, so they shouldn't make a card render "active today"
 		// while its body says "no verified contributions in the last N days".
 		if ( 'low' !== $tier ) {
+			$ts = $r->last_ts ? strtotime( $r->last_ts ) : 0;
+			if ( $ts > (int) $metrics[ $uid ]['last_activity'] ) {
+				$metrics[ $uid ]['last_activity'] = $ts;
+			}
+		}
+	}
+
+	/*
+	 * 3. Profile activity digests — high weight. Each row is one day's
+	 * digest, so the number of actions is the sum of their digest_count.
+	 */
+	$activity_types = team_to_profile_activity_types( $team_slug );
+	if ( ! empty( $activity_types ) ) {
+		$type_placeholders = implode( ',', array_fill( 0, count( $activity_types ), '%s' ) );
+		$activity_args     = array_merge( $user_ids, $activity_types, array( $window_days ) );
+
+		/*
+		 * $placeholders / $type_placeholders are built from internal counts only
+		 * (user_id count and the hardcoded activity type allowlist size).
+		 */
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT a.user_id, SUM(m.meta_value) AS n, MAX(a.date_recorded) AS last_ts
+				 FROM bpmain_wporg_activity a
+				 INNER JOIN bpmain_wporg_activity_meta m ON m.activity_id = a.id AND m.meta_key = 'digest_count'
+				 WHERE a.user_id IN ($placeholders)
+				   AND a.type IN ($type_placeholders)
+				   AND a.date_recorded >= DATE_SUB(NOW(), INTERVAL %d DAY)
+				 GROUP BY a.user_id",
+				$activity_args
+			)
+		);
+		// phpcs:enable
+
+		foreach ( $rows as $r ) {
+			$uid = (int) $r->user_id;
+			if ( ! isset( $metrics[ $uid ] ) ) {
+				continue;
+			}
+
+			$metrics[ $uid ]['high_count'] += (int) $r->n;
+
 			$ts = $r->last_ts ? strtotime( $r->last_ts ) : 0;
 			if ( $ts > (int) $metrics[ $uid ]['last_activity'] ) {
 				$metrics[ $uid ]['last_activity'] = $ts;

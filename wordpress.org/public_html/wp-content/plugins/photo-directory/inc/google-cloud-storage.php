@@ -18,7 +18,7 @@ class GoogleCloudStorage {
 	private static $gs_client;
 
 	/**
-	 * Memoized cloud buckent name.
+	 * Memoized cloud bucket name.
 	 *
 	 * @access private
 	 * @var string

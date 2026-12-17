@@ -74,6 +74,9 @@ class Theme_Slug_Identity_Test extends TestCase {
 		remove_filter( 'pre_http_request', $this->http_callback );
 		$this->http_callback = null;
 
+		// A completed upload queues a scan of its version.
+		wp_unschedule_hook( 'theme_directory_release_scan' );
+
 		foreach ( $this->uploads as $upload ) {
 			remove_filter( 'override_load_textdomain', array( $upload, 'block_upload_textdomain' ), 10 );
 			remove_action( 'shutdown', array( $upload, 'remove_files' ), 10 );

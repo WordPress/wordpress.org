@@ -32,8 +32,6 @@ services:
       WPORG_API_SECRET: ${WPORG_API_SECRET:-local-secret}
       WPORG_USERNAME: ${WPORG_USERNAME:-}
       WPORG_AKISMET_KEY: ${WPORG_AKISMET_KEY:-}
-      WPORG_HELPSCOUT_APP_ID: ${WPORG_HELPSCOUT_APP_ID:-}
-      WPORG_HELPSCOUT_APP_SECRET: ${WPORG_HELPSCOUT_APP_SECRET:-}
       # Local requests don't come through the proxy.
       WPORG_SSO_REQUIRE_PROXY: ${WPORG_SSO_REQUIRE_PROXY:-false}
       # The mock identity provider in mock-api; its key is for local development only.

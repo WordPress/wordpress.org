@@ -176,7 +176,7 @@
 									{{ __(':done of :total', [ 'done' => count( (array) $run->page_done ), 'total' => $run->total ]) }}
 								@elseif ( $run->pages )
 									{{ __('Page :page of :pages', [ 'page' => min( $run->page, $run->pages ), 'pages' => $run->pages ]) }}
-									<br/><small>{{ __(':total conversations', [ 'total' => $run->total ]) }}</small>
+									<br/><small>{{ __(':total conversations', [ 'total' => (int) $run->total ]) }}</small>
 								@endif
 							</td>
 							<td>{{ $run->imported }}</td>

@@ -54,6 +54,9 @@ Before making commits, you should execute:
 - **Auto-Formatting:** Run `composer run format` to fix spacing/formatting violations automatically.
 - **Unit Tests:** Individual plugins contain their own PHPUnit setups (e.g., `api.wordpress.org/public_html/events/1.0/tests/` and `wordpress.org/public_html/wp-content/plugins/plugin-directory/tests/`).
 
+### Typographic Quotes
+Text that people read uses typographic apostrophes and quotes (`’`, `“`, `”`), never straight ones (`'`, `"`): translatable strings in PHP and JS, emails, theme and plugin headers, `block.json` titles and descriptions, and READMEs. A string that contains `’` needs no escaping, so keep the language’s usual delimiter (single quotes in PHP and JS) instead of switching to double quotes. Code stays straight: string delimiters, HTML attributes inside strings, comments, docblocks, and code or command examples.
+
 ---
 
 ## Contribution & Pull Request Workflow
@@ -66,6 +69,7 @@ Because this Git repository is a read-only mirror of the `meta.svn.wordpress.org
 
 ### 2. Meta Trac Ticket
 *   **Link the ticket you're fixing:** If a PR addresses an existing [WordPress.org Meta Trac](https://meta.trac.wordpress.org/) ticket, always reference it in the PR description — link its URL (e.g., `https://meta.trac.wordpress.org/ticket/XXXXX`) or write `Meta Trac #XXXXX`.
+*   **Link GitHub PRs and issues by full URL:** In a PR title or description, write `https://github.com/WordPress/wordpress.org/issues/XXXX` instead of `#XXXX`. The PR-to-Trac syncer reads a bare `#XXXX` (four or five digits) as a Meta Trac ticket and links the PR to that unrelated ticket.
 *   **Commit Rights:** Code changes are not merged on GitHub directly. Instead, a Meta committer will review the PR, commit the patch to the Meta repository, and close the Trac ticket. SVN commits are automatically mirrored to GitHub, closing the PR in the process.
 
 ### 3. Contributor "Props" System
@@ -85,14 +89,13 @@ Because this Git repository is a read-only mirror of the `meta.svn.wordpress.org
     - Standard references: `#1234` (4+ digits), `Ticket 1234`
 *   **Default Trac:** Assumes the `meta` Trac for the `WordPress/wordpress.org` repository, and `core` Trac for `WordPress/wordpress-develop`.
 
-### 2. HelpScout Sidebar Applications (`api.wordpress.org/public_html/dotorg/helpscout/`)
-*   Provides dynamic JSON endpoints integrated as custom sidebar apps in HelpScout.
-*   Retrieves database information about directories, plugins, themes, and user registration dates to provide customer service teams with immediate context when answering support/review tickets.
-*   Being replaced by FreeScout, whose endpoints live in `api.wordpress.org/public_html/dotorg/freescout/` and are called by the modules in `freescout.wordpress.net/`. Keep the two directories separate so `helpscout/` can be deleted once HelpScout is retired.
+### 2. FreeScout Endpoints (`api.wordpress.org/public_html/dotorg/freescout/`)
+*   Endpoints the modules in `freescout.wordpress.net/` call: details about plugins, themes, and accounts for the conversation sidebar, and the events that keep WordPress.org's copy of conversations (the `wporg_helpscout` tables, named for the helpdesk before FreeScout) up to date.
 
 ### 3. "Gandalf" Security Scanner (`wordpress.org/public_html/wp-content/plugins/plugin-directory/jobs/`)
 *   **Class `Plugin_Scan_Gandalf`:** Integrates with `https://gandalf.wordpress.org/scan` to automatically scan newly uploaded plugin zip archives.
 *   Dispatches scan requests containing the zip download links, signed with `WP_GANDALF_SCAN_SHARED_SECRET`, and registers a REST callback API route (`plugins/v1/plugin/{post_name}/gandalf-scan`) to process verdicts and alert reviewers in Slack.
+*   **Shared code (`wordpress.org/public_html/wp-content/mu-plugins/pub/release-scan/`):** The dispatch, the callback route and the Slack alert live in `Scan` and `Callback_Controller`, which each directory extends. The Theme Directory scans every uploaded version and alerts reviewers to findings in updates through `Jobs\Release_Scan` and the route `themes/v1/theme/{slug}/release-scan`.
 
 ---
 

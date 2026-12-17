@@ -1,5 +1,5 @@
 /**
- * The editors' Inline code button, and links from pasted URLs.
+ * The editors' Inline code button, links from pasted URLs, and text copied from the page without backgrounds.
  *
  * The button, after Underline in the reply and note editors' toolbar and in every editor that takes its toolbar from
  * them, marks the selected text as code, in a `<code>` element, or takes the mark off text that's all code already.
@@ -7,6 +7,12 @@
  *
  * Pasting a URL over selected text links the text, in every editor, like Gutenberg and GitHub do, rather than
  * replacing it with the URL. Pasting with Cmd/Ctrl+Shift+V pastes the URL as it is.
+ *
+ * Text copied from the page, but from editors, leaves its backgrounds behind, like the yellow or blue of the thread it
+ * was copied from, which the browser would copy with it, and pasting into an editor would keep; the rest of its
+ * formatting stays. Pasting is the browser's own.
+ *
+ * Cmd/Ctrl+Enter, which core sends with, doesn't add a horizontal rule first, as Summernote's own shortcut does.
  *
  * @param {jQuery} $ jQuery.
  */
@@ -537,6 +543,58 @@
 		true
 	);
 	document.addEventListener( 'paste', onPaste, true );
+
+	/**
+	 * The page's class while the browser copies a selection, which site.css makes every background transparent by.
+	 *
+	 * @type {string}
+	 */
+	const COPYING = 'wporgsite-copying';
+
+	/**
+	 * Copies text from the page without its backgrounds: Chrome and Safari copy the ones the text shows on, like a
+	 * note's yellow or a message's blue, as its own, which pasting into an editor keeps. The browser copies right after
+	 * this, computing styles with the class on, which comes off before the page is painted again. Not within editors,
+	 * whose text is copied as it is.
+	 *
+	 * @param {ClipboardEvent} event Event.
+	 */
+	function onCopy( event ) {
+		const selection = document.getSelection();
+		const node =
+			selection && selection.rangeCount
+				? selection.getRangeAt( 0 ).commonAncestorContainer
+				: null;
+		const element =
+			node && window.Node.ELEMENT_NODE !== node.nodeType
+				? node.parentElement
+				: node;
+		if (
+			event.defaultPrevented ||
+			! element ||
+			element.closest( '.note-editable' )
+		) {
+			return;
+		}
+
+		const root = document.documentElement;
+		const restore = () => root.classList.remove( COPYING );
+		root.classList.add( COPYING );
+		window.requestAnimationFrame( restore );
+		window.setTimeout( restore, 100 );
+	}
+
+	document.addEventListener( 'copy', onCopy );
+
+	// Takes Summernote's Cmd/Ctrl+Enter, which adds a rule before core sends, off the keymap every editor shares.
+	$( () => {
+		const keyMap =
+			$.summernote && $.summernote.options && $.summernote.options.keyMap;
+		if ( keyMap ) {
+			delete ( keyMap.mac || {} )[ 'CMD+ENTER' ];
+			delete ( keyMap.pc || {} )[ 'CTRL+ENTER' ];
+		}
+	} );
 
 	// Core's toolbar for the reply and note editors, which editing a thread, and the Saved Replies module, use too.
 	const toolbar = window.fs_conv_editor_toolbar;

@@ -11,11 +11,10 @@ namespace WordPressdotorg\Abilities\Plugins\Plugin_Directory\Tools;
 
 use WordPressdotorg\Abilities\Plugins\Plugin_Directory\Ability_Base;
 use WordPressdotorg\MU_Plugins\Utilities\FreeScout as FreeScout_Client;
-use WordPressdotorg\Plugin_Directory\Clients\HelpScout as HelpScout_Client;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\Shortcodes\Upload_Handler;
 use WordPressdotorg\Plugin_Directory\Template;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -234,14 +233,14 @@ class Get_Plugin_Status extends Ability_Base {
 	}
 
 	/**
-	 * Get review feedback from the review conversation's threads, in FreeScout or HelpScout.
+	 * Get review feedback from the review conversation's threads, in FreeScout.
 	 *
 	 * @param \WP_Post $post         The plugin post.
 	 * @param bool     $full_history Whether to return the full conversation history.
 	 * @return array
 	 */
 	private static function get_feedback( \WP_Post $post, bool $full_history = false ): array {
-		if ( ! class_exists( Helpscout::class ) || ! class_exists( HelpScout_Client::class ) || ! class_exists( FreeScout_Client::class ) ) {
+		if ( ! class_exists( Helpdesk_Emails::class ) || ! class_exists( FreeScout_Client::class ) ) {
 			return array();
 		}
 
@@ -250,7 +249,7 @@ class Get_Plugin_Status extends Ability_Base {
 			return array();
 		}
 
-		$emails = Helpscout::get_review_emails( $post );
+		$emails = Helpdesk_Emails::get_review_emails( $post );
 
 		if ( ! $emails ) {
 			return array();
@@ -265,9 +264,8 @@ class Get_Plugin_Status extends Ability_Base {
 				continue;
 			}
 
-			$threads = empty( $email->freescout )
-				? self::get_conversation_threads( (int) $email->id )
-				: self::get_freescout_threads( (int) $email->id );
+			// Help Scout's conversations that were never imported can't be read any more.
+			$threads = empty( $email->freescout ) ? null : self::get_freescout_threads( (int) $email->id );
 
 			if ( ! $threads ) {
 				continue;
@@ -330,7 +328,7 @@ class Get_Plugin_Status extends Ability_Base {
 	/**
 	 * Who a thread is from.
 	 *
-	 * The plugin directory confirms an author's upload with a reply of its own, in either helpdesk, which is the
+	 * The plugin directory confirms an author's upload with a reply of its own, which is the
 	 * author's doing rather than the reviewer's feedback.
 	 *
 	 * @param object $thread A thread, shaped like HelpScout's.
@@ -397,33 +395,6 @@ class Get_Plugin_Status extends Ability_Base {
 		}
 
 		return trim( $text );
-	}
-
-	/**
-	 * Fetch conversation threads from HelpScout, with short-lived caching.
-	 *
-	 * @param int $conversation_id The HelpScout conversation ID.
-	 * @return array|null Array of thread objects or null on failure.
-	 */
-	private static function get_conversation_threads( int $conversation_id ): ?array {
-		$cache_key = 'helpscout_threads_' . $conversation_id;
-		$cached    = get_site_transient( $cache_key );
-
-		if ( false !== $cached ) {
-			return $cached;
-		}
-
-		$response = HelpScout_Client::api( '/v2/conversations/' . $conversation_id . '/threads' );
-
-		if ( ! $response || empty( $response->_embedded->threads ) ) {
-			return null;
-		}
-
-		$threads = $response->_embedded->threads;
-
-		set_site_transient( $cache_key, $threads, 5 * MINUTE_IN_SECONDS );
-
-		return $threads;
 	}
 
 	/**
