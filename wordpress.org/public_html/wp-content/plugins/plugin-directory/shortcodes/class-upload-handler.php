@@ -687,7 +687,8 @@ class Upload_Handler {
 				esc_html( $this->plugin['Name'] )
 			);
 
-			if ( 'pending' === $plugin_post->post_status ) {
+			// Only the plugin author has a review email to respond to.
+			if ( 'pending' === $plugin_post->post_status && get_current_user_id() === (int) $plugin_post->post_author ) {
 				$message .= '<br>' . __( 'Please respond to the review email to let us know, and address any feedback that was given to you.', 'wporg-plugins' );
 			}
 
