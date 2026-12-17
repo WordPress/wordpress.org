@@ -137,7 +137,7 @@ function redirect_old_content(): void {
 /**
  * Redirects mixed-case URLs to their lowercase equivalent.
  *
- * Slugs on this site are always lowercase, and so are canonical URLs.
+ * Only ASCII letters are lowercased, since slugs can hold percent-encoded uppercase non-ASCII characters.
  *
  * @return void
  */
@@ -149,16 +149,20 @@ function redirect_mixed_case_urls(): void {
 	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/documentation/';
 	$path        = explode( '?', $request_uri )[0];
 
-	// Compare decoded paths, so that uppercase percent-encoding doesn't cause a redirect loop.
-	$decoded_path   = rawurldecode( $path );
-	$lowercase_path = mb_strtolower( $decoded_path, 'UTF-8' );
+	// Leave %XX escapes alone: uppercase hex would loop, and stored slugs keep encoded uppercase letters.
+	$lowercase_path = preg_replace_callback(
+		'/%[0-9a-fA-F]{2}|[A-Z]+/',
+		static function ( array $matches ): string {
+			return '%' === $matches[0][0] ? $matches[0] : strtolower( $matches[0] );
+		},
+		$path
+	);
 
-	if ( $decoded_path === $lowercase_path ) {
+	if ( ! is_string( $lowercase_path ) || $lowercase_path === $path ) {
 		return;
 	}
 
-	$location  = implode( '/', array_map( 'rawurlencode', explode( '/', $lowercase_path ) ) );
-	$location .= substr( $request_uri, strlen( $path ) );
+	$location = $lowercase_path . substr( $request_uri, strlen( $path ) );
 
 	do_redirect_and_exit( $location );
 }
