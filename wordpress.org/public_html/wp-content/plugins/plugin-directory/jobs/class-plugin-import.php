@@ -235,6 +235,9 @@ class Plugin_Import {
 			$merged[ $key ] = ! empty( $existing[ $key ] ) || ! empty( $incoming[ $key ] );
 		}
 
+		// New SVN work folded into a ZIP build retry gets the full set of retries.
+		$merged['zip_build_attempt'] = min( $existing['zip_build_attempt'] ?? 1, $incoming['zip_build_attempt'] ?? 1 );
+
 		return $merged;
 	}
 
@@ -254,7 +257,7 @@ class Plugin_Import {
 
 		$tags_touched = $plugin_data['tags_touched'];
 		$tags_deleted = $plugin_data['tags_deleted'];
-		$revision     = max( (array) $plugin_data['revisions'] );
+		$revision     = max( array_merge( array( 0 ), (array) $plugin_data['revisions'] ) );
 
 		$importer = new CLI\Import();
 		try {
@@ -271,13 +274,30 @@ class Plugin_Import {
 			}
 		}
 
-		// Re-schedule any other jobs for this plugin to NOW()
-		$hook = current_filter();
-		if ( $next_timestamp = Manager::get_scheduled_time( $hook, 'next' ) ) {
+		// Run the next pending import for this plugin now; ZIP build retries keep their delay.
+		$hook            = current_filter();
+		$pending_imports = array_filter(
+			Manager::get_scheduled_events( $hook ),
+			static fn( $event ) => ( $event['args'][0]['zip_build_attempt'] ?? 1 ) < 2
+		);
+		if ( $pending_imports ) {
 			Manager::reschedule_event(
 				$hook,
 				time() + 10,
-				$next_timestamp
+				min( array_column( $pending_imports, 'nextrun' ) )
+			);
+		}
+
+		// Retry failed ZIP builds; queue() schedules it an hour out while this import is still running.
+		$failed_zips = $importer->warnings['zip_build_failed']['versions'] ?? array();
+		$attempt     = $plugin_data['zip_build_attempt'] ?? 1;
+		if ( $failed_zips && $attempt < 3 ) {
+			self::queue(
+				$plugin_slug,
+				array(
+					'tags_touched'      => $failed_zips,
+					'zip_build_attempt' => $attempt + 1,
+				)
 			);
 		}
 	}

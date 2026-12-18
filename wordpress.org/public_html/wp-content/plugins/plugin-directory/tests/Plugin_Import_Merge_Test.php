@@ -145,4 +145,31 @@ class Plugin_Import_Merge_Test extends TestCase {
 			'tags_deleted' => [],
 		] ) );
 	}
+
+	/**
+	 * New work merged into a ZIP build retry gets the full set of retries.
+	 */
+	public function test_new_work_resets_the_zip_build_attempt() {
+		$merged = $this->merge(
+			array(
+				'tags_touched'      => array( '1.0' ),
+				'zip_build_attempt' => 3,
+			),
+			array( 'tags_touched' => array( '2.0' ) )
+		);
+
+		$this->assertSame( 1, $merged['zip_build_attempt'] );
+	}
+
+	/**
+	 * Two retries merged together keep the lower attempt count.
+	 */
+	public function test_merged_retries_keep_the_lower_zip_build_attempt() {
+		$merged = $this->merge(
+			array( 'zip_build_attempt' => 3 ),
+			array( 'zip_build_attempt' => 2 )
+		);
+
+		$this->assertSame( 2, $merged['zip_build_attempt'] );
+	}
 }

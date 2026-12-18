@@ -405,6 +405,12 @@ class Validator {
 					'<code>' . esc_html( $version ) . '</code>',
 					'<code>/tags/' . esc_html( $tag ) . '/</code>'
 				);
+			case 'zip_build_failed':
+				return sprintf(
+					/* translators: %s: comma-separated list of plugin versions */
+					__( 'The ZIP files for these versions couldn’t be built: %s', 'wporg-plugins' ),
+					'<code>' . implode( '</code>, <code>', array_map( 'esc_html', $data['versions'] ) ) . '</code>'
+				);
 			case 'contributor_ignored':
 				if ( ! $data ) {
 					return sprintf(
