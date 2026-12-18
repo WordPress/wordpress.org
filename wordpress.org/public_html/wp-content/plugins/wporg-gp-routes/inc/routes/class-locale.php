@@ -923,12 +923,12 @@ class Locale extends GP_Route {
 			unset( $sub_sub_projects );
 		}
 
-		$projects = [];
+		$projects = array();
 		foreach ( $_projects as $sub_project ) {
 			$sub_id              = (int) $sub_project->id;
 			$projects[ $sub_id ] = $sub_project;
 
-			foreach ( $children_by_parent[ $sub_id ] ?? [] as $child ) {
+			foreach ( $children_by_parent[ $sub_id ] ?? array() as $child ) {
 				$projects[ (int) $child->id ] = $child;
 			}
 		}

@@ -14,6 +14,7 @@ namespace WordPressdotorg\Theme\Documentation_2022\Redirects;
 
 add_action( 'template_redirect', __NAMESPACE__ . '\redirect_to_global_search' );
 add_action( 'template_redirect', __NAMESPACE__ . '\redirect_old_content', 9 ); // Before redirect_canonical().
+add_action( 'template_redirect', __NAMESPACE__ . '\redirect_mixed_case_urls', 11 ); // After wp_old_slug_redirect().
 
 /**
  * Redirects search results to the global WordPress.org search.
@@ -131,6 +132,39 @@ function redirect_old_content(): void {
 			do_redirect_and_exit( $new_url );
 		}
 	}
+}
+
+/**
+ * Redirects mixed-case URLs to their lowercase equivalent.
+ *
+ * Only ASCII letters are lowercased, since slugs can hold percent-encoded uppercase non-ASCII characters.
+ *
+ * @return void
+ */
+function redirect_mixed_case_urls(): void {
+	if ( ! in_array( $_SERVER['REQUEST_METHOD'] ?? 'GET', array( 'GET', 'HEAD' ), true ) ) {
+		return;
+	}
+
+	$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/documentation/';
+	$path        = explode( '?', $request_uri )[0];
+
+	// Leave %XX escapes alone: uppercase hex would loop, and stored slugs keep encoded uppercase letters.
+	$lowercase_path = preg_replace_callback(
+		'/%[0-9a-fA-F]{2}|[A-Z]+/',
+		static function ( array $matches ): string {
+			return '%' === $matches[0][0] ? $matches[0] : strtolower( $matches[0] );
+		},
+		$path
+	);
+
+	if ( ! is_string( $lowercase_path ) || $lowercase_path === $path ) {
+		return;
+	}
+
+	$location = $lowercase_path . substr( $request_uri, strlen( $path ) );
+
+	do_redirect_and_exit( $location );
 }
 
 /**

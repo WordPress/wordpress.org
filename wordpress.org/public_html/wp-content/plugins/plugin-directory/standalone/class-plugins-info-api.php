@@ -116,6 +116,9 @@ class Plugins_Info_API {
 		} elseif ( false === ( $response = wp_cache_get( $cache_key = $this->plugin_information_cache_key( $request ), self::CACHE_GROUP ) ) ) {
 			$response = $this->internal_rest_api_call( 'plugins/v1/plugin/' . $request->slug, array( 'locale' => $request->locale ) );
 
+			// The plugin's data is in the response now, so the in-memory cache doesn't need to keep it.
+			wp_cache_flush_runtime();
+
 			if ( 200 != $response->status ) {
 				$response = [
 					'error' => 'Plugin not found.'

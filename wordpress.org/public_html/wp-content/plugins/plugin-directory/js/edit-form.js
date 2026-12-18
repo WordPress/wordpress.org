@@ -195,16 +195,17 @@
 				post_ID = $( '#post_ID' ).val(),
 				$file = $container.find('input[type="file"]' ),
 				file_input = $file.get(0),
-				restEndpoint = 'plugins/v1/upload/' + post_ID;
+				restEndpoint = 'plugins/v1/upload/' + post_ID,
+				buttonLabel = $this.text();
 
 			if ( ! file_input.files.length ) {
-				alert( "Select a file first." );
+				alert( pluginDirectory.selectFileFirst );
 				return;
 			}
 
 			$this.prop( 'disabled', true );
-			$this.text( 'Uploading...' );
-			$container.find( '.notice' ).remove();
+			$this.text( pluginDirectory.uploading );
+			$container.nextAll( '.plugin-upload-notice' ).remove();
 
 			var data = new FormData()
 			data.append( $file.prop( 'name' ), file_input.files[0] );
@@ -219,9 +220,10 @@
 				contentType: false,
 			} )
 			.done( function( response, statusText ) {
-				var successHtml = response?.responseJSON?.message || statusText;
+				// A successful REST response is the message string. Errors carry it in responseJSON.
+				var successHtml = ( 'string' === typeof response && response ) || response?.message || statusText;
 
-				$container.append( '<div class="notice notice-success"><p>' + successHtml + '</p></div>' );
+				PluginEdit.showUploadNotice( $container, 'success', successHtml );
 
 				$('ul.plugin-zip-files').append(
 					'<li>' + new Date().toLocaleString() + ' ' + file_input.files[0].name + '</li>'
@@ -230,15 +232,25 @@
 				$file.val( '' );
 			} )
 			.fail( function( response, statusText ) {
-				var errorHtml = response?.responseJSON?.message || statusText;
+				// Without a JSON body (network error, timeout) there is no message, and statusText is English.
+				var errorHtml = response?.responseJSON?.message || pluginDirectory.uploadFailed;
 
-				$container.append( '<div class="notice notice-error"><p>' + errorHtml + '</p></div>' );
+				PluginEdit.showUploadNotice( $container, 'error', errorHtml );
 			} )
 			.always( function() {
-				$this.text( 'Upload' ).prop( 'disabled', false );
+				$this.text( buttonLabel ).prop( 'disabled', false );
 			} );
 		},
 	
+		/*
+		 * Shows the upload result after the label, not inside it: a click on a notice inside the label
+		 * would open the file picker. Announces it too, as a notice added to the page is not read out.
+		 */
+		showUploadNotice: function( $container, type, html ) {
+			$container.after( '<div class="notice notice-' + type + ' plugin-upload-notice"><p>' + html + '</p></div>' );
+			wp.a11y.speak( html, 'error' === type ? 'assertive' : 'polite' );
+		},
+
 		// Disable any file input fields, to prevent the browser sending it.
 		uploadZipDisable: function() {
 			$(this).find('input[type="file"]').prop( 'disabled', true );

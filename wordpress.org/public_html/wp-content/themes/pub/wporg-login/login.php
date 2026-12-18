@@ -27,12 +27,12 @@ if ( ! empty( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] 
 	<p class="intro"><?php echo wp_kses_post( wporg_login_wporg_is_starpress() ); ?></p>
 	<p class="login-username">
 		<label for="user_login"><?php esc_html_e( 'Username or Email Address', 'wporg' ); ?></label>
-		<input type="text" name="log" id="user_login" class="input" value="<?php echo esc_attr( $username ); ?>" size="20" />
+		<input type="text" name="log" id="user_login" class="input" value="<?php echo esc_attr( $username ); ?>" size="20" autocomplete="username webauthn" />
 	</p>
 	<p class="login-password">
 		<label for="user_pass"><?php esc_html_e( 'Password', 'wporg' ); ?></label>
 		<span class="wp-pwd" style="display:block;">
-			<input type="password" name="pwd" id="user_pass" class="input password-input" value="" size="20" />
+			<input type="password" name="pwd" id="user_pass" class="input password-input" value="" size="20" autocomplete="current-password webauthn" />
 			<button type="button" id="wp-hide-pw" class="button button-secondary wp-hide-pw hide-if-no-js" aria-label="<?php esc_attr_e( 'Show password', 'wporg' ); ?>">
 				<span class="dashicons dashicons-visibility" aria-hidden="true"></span>
 			</button>
@@ -45,6 +45,13 @@ if ( ! empty( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] 
 		<input type="hidden" name="redirect_to" value="<?php echo esc_url( $redirect ); ?>" />
 	</p>
 </form>
+
+<?php
+/**
+ * Fires below the login form, for other ways to log in.
+ */
+do_action( 'wporg_login_after_form' );
+?>
 
 <p id="nav">
 	<a href="<?php echo esc_url( wp_lostpassword_url() ); ?>" title="<?php esc_attr_e( 'Lost your password?', 'wporg' ); ?>"><?php esc_html_e( 'Lost your password?', 'wporg' ); ?></a> &nbsp; • &nbsp;

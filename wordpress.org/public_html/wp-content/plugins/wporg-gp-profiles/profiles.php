@@ -163,6 +163,12 @@ function add_bulk_translation_activity( GP_Project $project, GP_Locale $locale, 
 		$translation_ids[] = intval( $parts[1] ?? 0 );
 	}
 
+	// Untranslated rows have no translation, so a selection of only those has nothing to report.
+	$translation_ids = array_filter( $translation_ids );
+	if ( ! $translation_ids ) {
+		return;
+	}
+
 	$translations = GP::$translation->find_many(
 		sprintf( 'id IN ( %s )', implode( ',', $translation_ids ) )
 	);

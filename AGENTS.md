@@ -95,6 +95,7 @@ Because this Git repository is a read-only mirror of the `meta.svn.wordpress.org
 ### 3. "Gandalf" Security Scanner (`wordpress.org/public_html/wp-content/plugins/plugin-directory/jobs/`)
 *   **Class `Plugin_Scan_Gandalf`:** Integrates with `https://gandalf.wordpress.org/scan` to automatically scan newly uploaded plugin zip archives.
 *   Dispatches scan requests containing the zip download links, signed with `WP_GANDALF_SCAN_SHARED_SECRET`, and registers a REST callback API route (`plugins/v1/plugin/{post_name}/gandalf-scan`) to process verdicts and alert reviewers in Slack.
+*   **Shared code (`wordpress.org/public_html/wp-content/mu-plugins/pub/release-scan/`):** The dispatch, the callback route and the Slack alert live in `Scan` and `Callback_Controller`, which each directory extends. The Theme Directory scans every uploaded version and alerts reviewers to findings in updates through `Jobs\Release_Scan` and the route `themes/v1/theme/{slug}/release-scan`.
 
 ---
 
