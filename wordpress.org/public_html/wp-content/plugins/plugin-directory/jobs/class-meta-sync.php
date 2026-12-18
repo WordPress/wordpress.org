@@ -61,7 +61,7 @@ class Meta_Sync {
 		foreach ( $changed_download_counts as $i => $row ) {
 			update_post_meta( $row->post_id, 'downloads', $row->downloads );
 
-			if ( $i % 100 === 0 ) {
+			if ( 0 === $i % 100 ) {
 				Manager::clear_memory_heavy_variables();
 			}
 		}
@@ -92,7 +92,7 @@ class Meta_Sync {
 		) );
 
 		foreach ( $slugs as $i => $plugin_slug ) {
-			if ( $i % 100 === 0 ) {
+			if ( 0 === $i % 100 ) {
 				Manager::clear_memory_heavy_variables();
 			}
 
