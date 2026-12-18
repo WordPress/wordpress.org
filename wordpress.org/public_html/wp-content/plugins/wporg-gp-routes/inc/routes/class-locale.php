@@ -758,7 +758,7 @@ class Locale extends GP_Route {
 	 *                                      Default true.
 	 * @return object The status of a project.
 	 */
-	private function get_project_status( GP_Project $project, string $locale, string $set_slug, bool $calc_sub_projects = true ): stdClass {
+	private function get_project_status( object $project, string $locale, string $set_slug, bool $calc_sub_projects = true ): stdClass {
 		// Virtual Patterns projects use their pattern slug as ID, so the key can't cast it to int.
 		$cache_key = $project->parent_project_id . ':' . $project->id . ':' . $locale . ':' . $set_slug;
 
