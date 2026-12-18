@@ -77,10 +77,10 @@ class Locale extends GP_Route {
 		$filter = gp_get( 'filter', false );
 		$without_editors = (bool) gp_get( 'without-editors', false );
 
-		if ( ! is_string( $search ) ) {
+		if ( $search && ! is_string( $search ) ) {
 			$search = '';
 		}
-		if ( ! is_string( $filter ) ) {
+		if ( $filter && ! is_string( $filter ) ) {
 			$filter = false;
 		}
 
@@ -119,19 +119,6 @@ class Locale extends GP_Route {
 					unset( $top_level_projects[ $i ] );
 					break;
 				}
-			}
-
-			if ( 'waiting' === $project_path ) {
-				$redirect_url = gp_url( sprintf( '/locale/%s/%s/%s', $locale_slug, $set_slug, $default_project_tab ) );
-
-				// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Safe redirect preserving existing query arguments for pagination/filtering.
-				if ( ! empty( $_GET ) ) {
-					$redirect_url = remove_query_arg( 'page', add_query_arg( urlencode_deep( wp_unslash( $_GET ) ), $redirect_url ) );
-				}
-				// phpcs:enable WordPress.Security.NonceVerification.Recommended
-
-				wp_safe_redirect( $redirect_url );
-				exit;
 			}
 		}
 
@@ -369,20 +356,15 @@ class Locale extends GP_Route {
 		}
 
 		if ( 'wp-plugins' === $project->slug ) {
-			if ( class_exists( 'WordPressdotorg\Plugin_Directory\Template' ) && defined( 'WPORG_PLUGIN_DIRECTORY_BLOGID' ) ) {
+			if ( class_exists( 'WordPressdotorg\Plugin_Directory\Template' ) ) {
 				$directory_post_id = gp_get_meta( 'wp-plugins', $sub_project->id, 'directory-post-id' );
 				if ( $directory_post_id ) {
-					$switched = switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
-					if ( $switched ) {
-						$icon = null;
-						try {
-							$icon = \WordPressdotorg\Plugin_Directory\Template::get_plugin_icon( $directory_post_id, 'html' );
-						} finally {
-							restore_current_blog();
-						}
-						if ( $icon ) {
-							return $icon;
-						}
+					switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
+					$icon = \WordPressdotorg\Plugin_Directory\Template::get_plugin_icon( $directory_post_id, 'html' );
+					restore_current_blog();
+
+					if ( $icon ) {
+						return $icon;
 					}
 				}
 			}
@@ -875,7 +857,6 @@ class Locale extends GP_Route {
 	 * @return GP_Project|false The project object, or false if not found.
 	 */
 	private function get_project_by_id( int $project_id ): GP_Project|false {
-		$project_id = (int) $project_id;
 		if ( ! $project_id ) {
 			return false;
 		}
@@ -1004,11 +985,10 @@ class Locale extends GP_Route {
 			'without_editors' => $without_editors,
 		] = wp_parse_args( $args, $defaults );
 
-		$page     = max( 1, (int) $page );
-		$per_page = (int) $per_page;
+		$page = max( 1, (int) $page );
 
 		$limit_sql = '';
-		if ( $per_page > 0 ) {
+		if ( $per_page ) {
 			$limit_sql = sprintf( 'LIMIT %d, %d', ( $page - 1 ) * $per_page, $per_page );
 		}
 
@@ -1128,7 +1108,7 @@ class Locale extends GP_Route {
 			}
 		}
 
-		if ( is_string( $search ) && '' !== $search ) {
+		if ( '' !== $search ) {
 			$tp_where    .= ' AND ( tp.name LIKE %s OR tp.slug LIKE %s )';
 			$search_param = '%' . $wpdb->esc_like( $search ) . '%';
 			$tp_params[]  = $search_param;
@@ -1198,7 +1178,7 @@ class Locale extends GP_Route {
 
 			case 'percent-completed':
 				$stats_where    .= ' AND stats.untranslated > 0';
-				$filter_order_by = "( stats.current / NULLIF( stats.all, 0 ) ) $sort_order, tp.name ASC";
+				$filter_order_by = "( stats.current / stats.all ) $sort_order, tp.name ASC";
 				break;
 
 			case 'completed':
@@ -1263,7 +1243,7 @@ class Locale extends GP_Route {
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $count_sql is dynamically constructed for pagination and safely bound via $count_params.
 		$results = (int) $wpdb->get_var( $count_params ? $wpdb->prepare( $count_sql, ...$count_params ) : $count_sql );
 
-		$pages = $per_page > 0 ? max( 1, (int) ceil( $results / $per_page ) ) : 1;
+		$pages = (int) ceil( $results / $per_page );
 
 		// Skip $projects_cache as get_project_icon() only looks up top-level parent projects.
 		$projects = array();
