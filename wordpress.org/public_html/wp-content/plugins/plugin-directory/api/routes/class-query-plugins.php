@@ -55,10 +55,10 @@ class Query_Plugins extends Base {
 
 		// Add some sane pagination limits to prevent insane queries.
 		if ( isset( $query['paged'] ) ) {
-			$query['paged'] = min( $query['paged'], 999 );
+			$query['paged'] = min( absint( $query['paged'] ), 999 );
 		}
 		if ( isset( $query['posts_per_page'] ) ) {
-			$query['posts_per_page'] = min( $query['posts_per_page'], 250 );
+			$query['posts_per_page'] = min( (int) $query['posts_per_page'], 250 );
 
 			// 0 and -1 are not valid. Just drop the parameter.
 			if ( $query['posts_per_page'] <= 0 ) {
