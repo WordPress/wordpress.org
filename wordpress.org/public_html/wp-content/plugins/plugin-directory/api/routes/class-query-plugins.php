@@ -121,6 +121,10 @@ class Query_Plugins extends Base {
 		$query['post_type']   = 'plugin';
 		$query['post_status'] = 'publish';
 
+		// Only the slugs are returned, so the plugins' meta and terms aren't needed.
+		$query['update_post_meta_cache'] = false;
+		$query['update_post_term_cache'] = false;
+
 		// Use the main query so that is_main_query() is triggered for the filters.
 		$wp_query->query( $query );
 

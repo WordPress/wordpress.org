@@ -253,6 +253,9 @@ class Plugins_Info_API {
 
 		// Fill in the plugin details
 		foreach ( $response['plugins'] as $i => $plugin_slug ) {
+			// Each plugin's data is copied into the response, so the in-memory cache doesn't need to keep it.
+			wp_cache_flush_runtime();
+
 			$plugin = $this->plugin_information(
 				new Plugins_Info_API_Request(
 					array(
