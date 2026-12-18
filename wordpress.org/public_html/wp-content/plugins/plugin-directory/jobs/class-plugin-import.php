@@ -280,6 +280,19 @@ class Plugin_Import {
 				$next_timestamp
 			);
 		}
+
+		// Retry failed ZIP builds; queue() schedules it an hour out while this import is still running.
+		$failed_zips = $importer->warnings['zip_build_failed']['versions'] ?? array();
+		$attempt     = $plugin_data['zip_build_attempt'] ?? 1;
+		if ( $failed_zips && $attempt < 3 ) {
+			self::queue(
+				$plugin_slug,
+				array(
+					'tags_touched'      => $failed_zips,
+					'zip_build_attempt' => $attempt + 1,
+				)
+			);
+		}
 	}
 
 }
