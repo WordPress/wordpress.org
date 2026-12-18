@@ -58,8 +58,12 @@ class Meta_Sync {
 			"
 		);
 
-		foreach ( $changed_download_counts as $row ) {
+		foreach ( $changed_download_counts as $i => $row ) {
 			update_post_meta( $row->post_id, 'downloads', $row->downloads );
+
+			if ( $i % 100 === 0 ) {
+				Manager::clear_memory_heavy_variables();
+			}
 		}
 	}
 
@@ -87,7 +91,11 @@ class Meta_Sync {
 			$current_review_time
 		) );
 
-		foreach ( $slugs as $plugin_slug ) {
+		foreach ( $slugs as $i => $plugin_slug ) {
+			if ( $i % 100 === 0 ) {
+				Manager::clear_memory_heavy_variables();
+			}
+
 			$post = Plugin_Directory::get_plugin_post( $plugin_slug );
 			if ( ! $post ) {
 				continue;
