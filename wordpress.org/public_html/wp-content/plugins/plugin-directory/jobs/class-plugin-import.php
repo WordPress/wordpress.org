@@ -274,17 +274,17 @@ class Plugin_Import {
 			}
 		}
 
-		// Re-schedule any other jobs for this plugin to NOW()
-		$hook           = current_filter();
-		$next_timestamp = Manager::get_scheduled_time( $hook, 'next' );
-		$next_events    = $next_timestamp ? Manager::get_scheduled_events( $hook, $next_timestamp ) : array();
-
-		// ZIP build retries keep their delay.
-		if ( $next_timestamp && ( $next_events[0]['args'][0]['zip_build_attempt'] ?? 1 ) < 2 ) {
+		// Run the next pending import for this plugin now; ZIP build retries keep their delay.
+		$hook            = current_filter();
+		$pending_imports = array_filter(
+			Manager::get_scheduled_events( $hook ),
+			static fn( $event ) => ( $event['args'][0]['zip_build_attempt'] ?? 1 ) < 2
+		);
+		if ( $pending_imports ) {
 			Manager::reschedule_event(
 				$hook,
 				time() + 10,
-				$next_timestamp
+				min( array_column( $pending_imports, 'nextrun' ) )
 			);
 		}
 
