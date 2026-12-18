@@ -235,6 +235,9 @@ class Plugin_Import {
 			$merged[ $key ] = ! empty( $existing[ $key ] ) || ! empty( $incoming[ $key ] );
 		}
 
+		// New SVN work folded into a ZIP build retry gets the full set of retries.
+		$merged['zip_build_attempt'] = min( $existing['zip_build_attempt'] ?? 1, $incoming['zip_build_attempt'] ?? 1 );
+
 		return $merged;
 	}
 
@@ -254,7 +257,7 @@ class Plugin_Import {
 
 		$tags_touched = $plugin_data['tags_touched'];
 		$tags_deleted = $plugin_data['tags_deleted'];
-		$revision     = max( (array) $plugin_data['revisions'] );
+		$revision     = max( array_merge( array( 0 ), (array) $plugin_data['revisions'] ) );
 
 		$importer = new CLI\Import();
 		try {
