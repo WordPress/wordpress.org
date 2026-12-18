@@ -655,7 +655,7 @@ class Locale extends GP_Route {
 
 		$_projects = $project->many( $projects_sql, $project->id );
 
-		$projects = [];
+		$children_by_parent = array();
 
 		if ( $with_sub_projects && ! empty( $_projects ) ) {
 			// Batch fetch all nested child projects in a single query.
@@ -677,29 +677,22 @@ class Locale extends GP_Route {
 			}
 
 			// Group child projects by parent.
-			$children_by_parent = [];
 			foreach ( $sub_sub_projects as $child ) {
 				$children_by_parent[ (int) $child->parent_project_id ][] = $child;
 			}
 			unset( $sub_sub_projects );
+		}
 
-			foreach ( $_projects as $sub_project ) {
-				$sub_id              = (int) $sub_project->id;
-				$projects[ $sub_id ] = $sub_project;
+		$projects = array();
+		foreach ( $_projects as $sub_project ) {
+			$sub_id              = (int) $sub_project->id;
+			$projects[ $sub_id ] = $sub_project;
 
-				if ( isset( $children_by_parent[ $sub_id ] ) ) {
-					foreach ( $children_by_parent[ $sub_id ] as $child ) {
-						$projects[ (int) $child->id ] = $child;
-					}
-				}
-			}
-			unset( $children_by_parent );
-		} else {
-			foreach ( $_projects as $sub_project ) {
-				$projects[ (int) $sub_project->id ] = $sub_project;
+			foreach ( $children_by_parent[ $sub_id ] ?? array() as $child ) {
+				$projects[ (int) $child->id ] = $child;
 			}
 		}
-		unset( $_projects );
+		unset( $_projects, $children_by_parent );
 
 		$this->sub_projects_cache[ $cache_key ] = $projects;
 
