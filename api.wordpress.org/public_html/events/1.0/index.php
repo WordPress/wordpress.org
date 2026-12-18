@@ -468,6 +468,17 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
 
 	// Catch input like "Portland Maine" and "Sao Paulo Brazil"
 	if ( ! $guess && $location_word_count > 1 ) {
+		/*
+		 * If the query ends with a country, e.g. "Banda, Uganda", prefer cities in that country. Otherwise the
+		 * country is dropped along with the other words, and the locale's country or the timezone can pick a
+		 * city with the same name elsewhere. guess_location_from_country() splits on whitespace only, so add a
+		 * space after commas to also catch "Banda,Uganda".
+		 */
+		$named_country = guess_location_from_country( preg_replace( '/\s*,\s*/u', ', ', $location_name ) );
+		if ( $named_country ) {
+			$country_code = $named_country['country_short'];
+		}
+
 		foreach ( range( $location_word_count - 1, 1 ) as $i ) {
 			$city_name = implode( ' ', array_slice( $location_name_parts, 0, $i ) );
 			$guess     = guess_location_from_geonames( $city_name, $timezone, $country_code, $wildcard = false );
@@ -1013,11 +1024,12 @@ function get_events( $args = array() ) {
 	$wheres[]     = '`status` = %s';
 	$sql_values[] = 'scheduled';
 
-	// Just show upcoming events
-	$wheres[] = '`date_utc` >= %s'; // Not actually UTC. WordCamp posts don't store a timezone value.
+	// Just show upcoming events, and events that have started but not ended yet (e.g. multi-week events).
+	$wheres[] = '( `date_utc` >= %s OR `end_date` >= %s )'; // Not actually UTC. WordCamp posts don't store a timezone value.
 
 	// Dates are in local-time not UTC, so the API output will contain events that have already happened in some parts of the world.
 	// TODO update this when the UTC dates are stored.
+	$sql_values[] = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
 	$sql_values[] = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
 
 	// Limit
