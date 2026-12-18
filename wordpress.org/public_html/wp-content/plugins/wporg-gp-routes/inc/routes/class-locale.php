@@ -751,11 +751,11 @@ class Locale extends GP_Route {
 	/**
 	 * Calculates the status of a project.
 	 *
-	 * @param object     $project           The GlotPress project.
-	 * @param string     $locale            Slug of GlotPress locale.
-	 * @param string     $set_slug          Slug of the translation set.
-	 * @param bool       $calc_sub_projects Whether sub projects should be calculated too.
-	 *                                      Default true.
+	 * @param object $project           The GlotPress project.
+	 * @param string $locale            Slug of GlotPress locale.
+	 * @param string $set_slug          Slug of the translation set.
+	 * @param bool   $calc_sub_projects Whether sub projects should be calculated too.
+	 *                                  Default true.
 	 * @return stdClass The status of a project.
 	 */
 	private function get_project_status( object $project, string $locale, string $set_slug, bool $calc_sub_projects = true ): stdClass {
