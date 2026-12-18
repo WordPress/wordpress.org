@@ -793,7 +793,7 @@ class Import {
 		Plugin_Directory::mark_zips_built( $plugin, $built_versions );
 
 		// The builder skips versions it can't build, so report those for a retry.
-		$failed_versions = array_diff( array_unique( $versions_to_build ), array_keys( $built_versions ) );
+		$failed_versions = is_array( $built_versions ) ? array_diff( array_unique( $versions_to_build ), array_keys( $built_versions ) ) : array();
 		if ( $failed_versions ) {
 			$this->warnings['zip_build_failed'] = array(
 				'versions' => array_values( $failed_versions ),

@@ -194,7 +194,7 @@ class Builder {
 
 		if ( ! $res['result'] && $res['errors'] ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI context, callers write the message to STDERR.
-			throw new Exception( __METHOD__ . ': Failed to commit the new ZIPs: ' . implode( ' ', array_column( $res['errors'], 'error_message' ) ) );
+			throw new Exception( __METHOD__ . ': Failed to commit the new ZIPs: ' . implode( ' ', array_map( static fn( $error ) => $error['error_message'] ?? $error, $res['errors'] ) ) );
 		}
 
 		/*
