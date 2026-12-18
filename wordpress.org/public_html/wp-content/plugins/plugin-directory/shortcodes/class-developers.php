@@ -79,15 +79,21 @@ class Developers {
 			}
 		}
 
-		$output .= '<p>' . sprintf(
-			'<a href="%1$s">%2$s</a>',
-			esc_url( 'https://translate.wordpress.org/projects/wp-plugins/' . $slug ),
-			sprintf(
-				/* translators: %s: plugin name */
-				__( 'Translate &#8220;%s&#8221; into your language.', 'wporg-plugins' ),
-				esc_html( $title )
-			)
-		) . '</p>';
+		// Plugins that are not prepared for localization have no code project on translate.wordpress.org.
+		$plugin_i18n     = Plugin_I18n::instance();
+		$is_translatable = $plugin_i18n->get_gp_branch_id( $slug, 'stable' ) || $plugin_i18n->get_gp_branch_id( $slug, 'dev' );
+
+		if ( $is_translatable ) {
+			$output .= '<p>' . sprintf(
+				'<a href="%1$s">%2$s</a>',
+				esc_url( 'https://translate.wordpress.org/projects/wp-plugins/' . $slug ),
+				sprintf(
+					/* translators: %s: plugin name */
+					__( 'Translate &#8220;%s&#8221; into your language.', 'wporg-plugins' ),
+					esc_html( $title )
+				)
+			) . '</p>';
+		}
 
 		$output .= '<h3>' . __( 'Interested in development?', 'wporg-plugins' ) . '</h3>';
 
