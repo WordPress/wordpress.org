@@ -895,51 +895,44 @@ class Locale extends GP_Route {
 
 		$_projects = $project->many( $projects_sql, $project->id );
 
-		$projects = [];
+		$children_by_parent = array();
 
 		if ( $with_sub_projects && ! empty( $_projects ) ) {
 			// Batch fetch all nested child projects in a single query.
-			$parent_ids     = wp_list_pluck( $_projects, 'id' );
-			$parent_ids_sql = $this->prepare_in_int_list( $parent_ids );
+			$parent_ids = array_values( array_filter( array_map( 'intval', wp_list_pluck( $_projects, 'id' ) ) ) );
 
 			$sub_sub_projects = [];
-			if ( ! empty( $parent_ids_sql ) ) {
+			if ( ! empty( $parent_ids ) ) {
+				$placeholders         = implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) );
 				$sub_sub_projects_sql = "
 					SELECT *
 					FROM {$wpdb->gp_projects}
 					WHERE
-						parent_project_id IN ( {$parent_ids_sql} )
+						parent_project_id IN ( {$placeholders} )
 						AND active = 1
 					ORDER BY id ASC
 				";
 
-				$sub_sub_projects = $project->many( $sub_sub_projects_sql );
+				$sub_sub_projects = $project->many( $sub_sub_projects_sql, ...$parent_ids );
 			}
 
 			// Group child projects by parent.
-			$children_by_parent = [];
 			foreach ( $sub_sub_projects as $child ) {
 				$children_by_parent[ (int) $child->parent_project_id ][] = $child;
 			}
 			unset( $sub_sub_projects );
+		}
 
-			foreach ( $_projects as $sub_project ) {
-				$sub_id              = (int) $sub_project->id;
-				$projects[ $sub_id ] = $sub_project;
+		$projects = [];
+		foreach ( $_projects as $sub_project ) {
+			$sub_id              = (int) $sub_project->id;
+			$projects[ $sub_id ] = $sub_project;
 
-				if ( isset( $children_by_parent[ $sub_id ] ) ) {
-					foreach ( $children_by_parent[ $sub_id ] as $child ) {
-						$projects[ (int) $child->id ] = $child;
-					}
-				}
-			}
-			unset( $children_by_parent );
-		} else {
-			foreach ( $_projects as $sub_project ) {
-				$projects[ (int) $sub_project->id ] = $sub_project;
+			foreach ( $children_by_parent[ $sub_id ] ?? [] as $child ) {
+				$projects[ (int) $child->id ] = $child;
 			}
 		}
-		unset( $_projects );
+		unset( $_projects, $children_by_parent );
 
 		// Skip $projects_cache as child projects are not re-fetched via get_project_by_id().
 		$this->sub_projects_cache[ $cache_key ] = $projects;
