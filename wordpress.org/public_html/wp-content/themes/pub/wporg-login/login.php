@@ -49,9 +49,6 @@ if ( ! empty( $_REQUEST['redirect_to'] ) && is_string( $_REQUEST['redirect_to'] 
 <?php
 /**
  * Fires below the login form, for other ways to log in.
- *
- * The Two Factor plugin for WordPress.org prints the passkey button here. The `webauthn` autofill tokens of
- * the fields above are for the same: they let a browser offer passkeys, and do nothing until a script asks.
  */
 do_action( 'wporg_login_after_form' );
 ?>
