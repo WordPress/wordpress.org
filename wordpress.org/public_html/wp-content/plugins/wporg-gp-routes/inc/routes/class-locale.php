@@ -1216,26 +1216,30 @@ class Locale extends GP_Route {
 			";
 		}
 
-		$sql        = "SELECT tp.* $from_where ORDER BY $filter_order_by $limit_sql";
-		$sql_params = array_merge( $stats_params, $tp_params, $order_params );
-
-		if ( $stats_where ) {
-			$count_sql    = "SELECT COUNT(*) $from_where";
-			$count_params = array_merge( $stats_params, $tp_params );
-		} else {
-			// The LEFT JOIN is on stats' unique (project_id, locale, locale_slug) key, so it can't change the count.
-			$count_sql    = "SELECT COUNT(*) FROM {$wpdb->gp_projects} tp WHERE tp.active = 1 $tp_where";
-			$count_params = $tp_params;
-		}
-
 		// Fetch records for the current page.
-		$_projects = $project->many( $sql, ...$sql_params );
+		$sql           = "SELECT tp.* $from_where ORDER BY $filter_order_by $limit_sql";
+		$sql_params    = array_merge( $stats_params, $tp_params, $order_params );
+		$_projects     = $project->many( $sql, ...$sql_params );
+		$fetched_count = count( $_projects );
 
-		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $count_sql is dynamically constructed for pagination and safely bound via $count_params.
-		$results = (int) $wpdb->get_var( $count_params ? $wpdb->prepare( $count_sql, ...$count_params ) : $count_sql );
+		if ( $fetched_count < $per_page && ( 1 === $page || $fetched_count > 0 ) ) {
+			$results = ( $page - 1 ) * $per_page + $fetched_count;
+		} else {
+			if ( $stats_where ) {
+				$count_sql    = "SELECT COUNT(*) $from_where";
+				$count_params = array_merge( $stats_params, $tp_params );
+			} else {
+				// The LEFT JOIN is on stats' unique (project_id, locale, locale_slug) key, so it can't change the count.
+				$count_sql    = "SELECT COUNT(*) FROM {$wpdb->gp_projects} tp WHERE tp.active = 1 $tp_where";
+				$count_params = $tp_params;
+			}
 
-		if ( $per_page && $_projects ) {
-			$results = max( $results, ( $page - 1 ) * $per_page + count( $_projects ) );
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $count_sql is dynamically constructed for pagination and safely bound via $count_params.
+			$results = (int) $wpdb->get_var( $count_params ? $wpdb->prepare( $count_sql, ...$count_params ) : $count_sql );
+
+			if ( $fetched_count > 0 ) {
+				$results = max( $results, ( $page - 1 ) * $per_page + $fetched_count );
+			}
 		}
 
 		$pages = (int) ceil( $results / $per_page );
