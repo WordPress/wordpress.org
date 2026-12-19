@@ -1131,11 +1131,9 @@ class Locale extends GP_Route {
 
 				// Float Favorites to the start, float fully translated to the bottom, order the rest by name
 				if ( ! empty( $user_fav_projects ) ) {
-					// Cap favorites to avoid building an oversized FIELD() clause in ORDER BY.
-					$top_fav_projects = array_slice( $user_fav_projects, 0, 100 );
-					$fav_placeholders = implode( ', ', array_fill( 0, count( $top_fav_projects ), '%s' ) );
-					$order_params     = array_merge( $order_params, $top_fav_projects );
-					$filter_order_by  = "FIELD( tp.path, {$fav_placeholders} ) > 0 AND stats.untranslated > 0 DESC, stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name ASC";
+					$fav_placeholders = implode( ', ', array_fill( 0, count( $user_fav_projects ), '%s' ) );
+					$order_params     = array_merge( $order_params, $user_fav_projects );
+					$filter_order_by  = "tp.path IN( {$fav_placeholders} ) AND stats.untranslated > 0 DESC, stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name ASC";
 				} else {
 					$filter_order_by = 'stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name ASC';
 				}
