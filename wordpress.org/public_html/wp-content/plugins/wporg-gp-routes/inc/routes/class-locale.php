@@ -1234,6 +1234,10 @@ class Locale extends GP_Route {
 		// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $count_sql is dynamically constructed for pagination and safely bound via $count_params.
 		$results = (int) $wpdb->get_var( $count_params ? $wpdb->prepare( $count_sql, ...$count_params ) : $count_sql );
 
+		if ( $per_page && $_projects ) {
+			$results = max( $results, ( $page - 1 ) * $per_page + count( $_projects ) );
+		}
+
 		$pages = (int) ceil( $results / $per_page );
 
 		// Skip $projects_cache as get_project_icon() only looks up top-level parent projects.
