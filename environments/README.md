@@ -178,6 +178,34 @@ npm install
 npm run build
 ```
 
+### Try WordPress
+
+A local instance of WordPress.org/try/ with the `wporg-try` theme: a live WordPress site in the visitor's browser, powered by WordPress Playground.
+
+**Start:**
+
+```bash
+npm run try:env start
+```
+
+First start creates the Preview page, where the demo's previews open.
+
+**Access:** `http://localhost:8888`
+
+**WP CLI:**
+
+```bash
+npm run try:env -- run cli -- wp <command>
+```
+
+**Theme assets:** the theme's `build/` directory is committed. After changing anything in `src/`, rebuild from the theme directory:
+
+```bash
+cd ../wordpress.org/public_html/wp-content/themes/pub/wporg-try
+npm install
+npm run build
+```
+
 ### Translate
 
 A local instance of translate.wordpress.org with GlotPress, the `wporg-gp-*` plugins active on production, and the `pub/wporg` theme.

@@ -12,7 +12,7 @@ An event, the conversation, its mailbox, and the agent with the WordPress.org ac
 - conversations are merged, or one is moved to Deleted (a conversation merged into another counts as the merge), or restored from it.
 - an agent adds a note, which WordPress.org doesn't credit to them, but reads for the plugins and themes it mentions.
 
-Events of conversations `WPOrgHelpScoutImport` imported count for stats, but don't carry the conversation for WordPress.org's copy until WordPress.org is pointed at their mailbox (the `wporgwebhooks.copy` filter); see its README.
+Whether an event carries the conversation for WordPress.org's copy is up to the `wporgwebhooks.copy` filter; HelpScout's importer held back those of imported conversations until WordPress.org was pointed at their mailbox.
 
 Not sent:
 
@@ -25,7 +25,7 @@ Each event also carries the conversation as WordPress.org keeps it, read when th
 
 For the plugins and themes they mention, a reply also carries the threads from the previous reply up to it (itself, and the notes before it), a note itself, and a conversation new to the copy, restored, taken out of spam, or moved to another mailbox, its newest 50 threads; other events carry none, as the copy keeps what earlier ones mentioned. When WordPress.org has no copy of a conversation yet, it takes nothing from an event without all of its threads, and asks for them: the event goes again at once with them, and only that one counts. Threads go as text, with their links' addresses, up to 256 KB an event, cutting the oldest short; an event api.wordpress.org's web server still refuses for its size goes again without them.
 
-A merge carries the ID of the conversation merged away, and every event of an imported conversation the HelpScout ID whose copy it replaces, as does a merge for the conversation merged away (from the `wporgwebhooks.helpscout_id` filter, which `WPOrgHelpScoutImport` answers, also for conversations deleted for good since). The copy names the HelpScout conversations it replaced, which keeps HelpScout's webhook from writing them back. Whether an event carries the conversation at all is up to the `wporgwebhooks.copy` filter, which `WPOrgHelpScoutImport` answers for imported conversations. That copy is the `wporg_helpscout` table HelpScout's webhook filled, which the plugin directory lists a plugin's emails from, and finds review conversations in; deleted conversations, and spam, are taken out of it.
+A merge carries the ID of the conversation merged away. Events carry the HelpScout ID whose copy they replace only when the `wporgwebhooks.helpscout_id` filter gives one; HelpScout's importer did for imported conversations, and nothing does since it was removed. The copy names the HelpScout conversations it replaced, which keeps HelpScout's webhook from writing them back. That copy is the `wporg_helpscout` table HelpScout's webhook filled, which the plugin directory lists a plugin's emails from, and finds review conversations in; deleted conversations, and spam, are taken out of it.
 
 Events go out from FreeScout's queue, and are retried if WordPress.org can't be reached.
 

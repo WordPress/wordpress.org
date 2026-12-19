@@ -57,4 +57,5 @@ add_action( 'rest_api_init', function() {
 	include_once __DIR__ . '/rest-api/class-theme-categorization.php';
 	include_once __DIR__ . '/rest-api/class-theme-review-stats.php';
 	include_once __DIR__ . '/rest-api/class-theme-preview.php';
+	include_once __DIR__ . '/rest-api/class-release-scan-controller.php';
 } );

@@ -150,18 +150,17 @@ final class WPOrgAkismetServiceProvider extends ServiceProvider {
 				return;
 			}
 
-			$verdict = $akismet->check( $fields );
+			$result = $akismet->check( $fields );
 			// The subject and name are kept for reports, since agents can edit them.
 			$conversation->setMeta(
 				self::META,
-				array(
-					'verdict' => $verdict,
+				$result + array(
 					'subject' => $fields['contact_form_subject'],
 					'author'  => $fields['comment_author'],
 				)
 			);
 
-			if ( Akismet::SPAM === $verdict ) {
+			if ( Akismet::SPAM === $result['verdict'] ) {
 				$conversation->setStatus( Conversation::STATUS_SPAM );
 			}
 		} catch ( \Throwable $e ) {

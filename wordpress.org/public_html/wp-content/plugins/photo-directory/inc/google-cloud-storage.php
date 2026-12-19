@@ -18,7 +18,7 @@ class GoogleCloudStorage {
 	private static $gs_client;
 
 	/**
-	 * Memoized cloud buckent name.
+	 * Memoized cloud bucket name.
 	 *
 	 * @access private
 	 * @var string
@@ -65,6 +65,36 @@ class GoogleCloudStorage {
 		add_filter( 'wp_generate_attachment_metadata', [ __CLASS__, 'append_attachment_metadata' ], 10, 3 );
 		add_filter( 'pre_recurse_dirsize', [ __CLASS__, 'filter_pre_recurse_dirsize' ], 10, 2 );
 		add_filter( 'pre_get_space_used', [ __CLASS__, 'filter_pre_get_space_used' ] );
+	}
+
+	/**
+	 * Verifies deletion of one recorded object, optionally retrying its deletion.
+	 *
+	 * Unlike stream-wrapper stat calls, SDK errors are distinguishable from a missing object.
+	 *
+	 * @param string $file   Exact gs:// path within the configured bucket.
+	 * @param bool   $delete Whether to attempt deletion.
+	 * @return true|\WP_Error
+	 */
+	public static function cleanup_file( $file, $delete = false ) {
+		$prefix = 'gs://' . self::get_cloud_bucket() . '/';
+		if ( ! self::$gs_client || ! str_starts_with( $file, $prefix ) || strlen( $file ) <= strlen( $prefix ) ) {
+			return new \WP_Error( 'cleanup_storage_unavailable', 'Cannot verify deletion in the configured storage bucket.' );
+		}
+		try {
+			$object = self::$gs_client->bucket( self::get_cloud_bucket() )->object( substr( $file, strlen( $prefix ) ) );
+			if ( $delete ) {
+				try {
+					$object->delete();
+				} catch ( \Google\Cloud\Core\Exception\NotFoundException $error ) {
+					// The storage API positively confirmed that the object is already missing.
+					return true;
+				}
+			}
+			return $object->exists() ? new \WP_Error( 'cleanup_incomplete', 'An image object still exists in storage.' ) : true;
+		} catch ( \Throwable $error ) {
+			return new \WP_Error( 'cleanup_storage_failed', 'Storage could not confirm deletion: ' . $error->getMessage() );
+		}
 	}
 
 	/**

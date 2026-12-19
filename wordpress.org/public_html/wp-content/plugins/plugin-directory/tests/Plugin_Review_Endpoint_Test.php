@@ -10,7 +10,7 @@ declare( strict_types = 1 );
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 
 /**
  * Tests the full REST chain for the review endpoints — the shared secret, the
@@ -100,7 +100,7 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 		 * Renaming a plugin mirrors the slug into the HelpScout tables, which live
 		 * outside WordPress and are not stubbed for the suite.
 		 */
-		remove_action( 'post_updated', array( Helpscout::class, 'post_updated' ), 10 );
+		remove_action( 'post_updated', array( Helpdesk_Emails::class, 'post_updated' ), 10 );
 
 		$this->subscriber_id = $this->create_user( 'subscriber' );
 		$this->reviewer_id   = $this->create_user( 'reviewer', array( 'plugin_review' ) );
@@ -123,7 +123,7 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 		remove_action( 'transition_post_status', array( $transitions, 'transition_post_status' ), 11 );
 		remove_action( 'post_updated', array( $transitions, 'record_owner_change' ), 11 );
 
-		add_action( 'post_updated', array( Helpscout::class, 'post_updated' ), 10, 3 );
+		add_action( 'post_updated', array( Helpdesk_Emails::class, 'post_updated' ), 10, 3 );
 
 		wp_set_current_user( 0 );
 

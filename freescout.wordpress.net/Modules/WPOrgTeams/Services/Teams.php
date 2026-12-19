@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgTeams\Services;
 
+use App\Mailbox;
 use App\User;
 use Illuminate\Support\Collection;
 
@@ -196,6 +197,40 @@ final class Teams {
 	 */
 	public static function mailbox_ids( User $team ): array {
 		return array_map( 'intval', $team->mailboxes()->pluck( 'mailboxes.id' )->all() );
+	}
+
+	/**
+	 * A team's access settings for each of its mailboxes, like editing the mailbox.
+	 *
+	 * @param User $team Team.
+	 * @return array<int, string[]> Access settings, by mailbox ID.
+	 */
+	public static function mailbox_access( User $team ): array {
+		$access = array();
+		$rows   = \DB::table( 'mailbox_user' )
+			->join( 'mailboxes', 'mailboxes.id', '=', 'mailbox_user.mailbox_id' )
+			->where( 'mailbox_user.user_id', $team->id )
+			->pluck( 'mailbox_user.access', 'mailbox_user.mailbox_id' );
+		foreach ( $rows as $mailbox_id => $json ) {
+			$access[ (int) $mailbox_id ] = self::access_from_json( $json );
+		}
+
+		return $access;
+	}
+
+	/**
+	 * Access settings from a `mailbox_user` row's `access` column, in core's order.
+	 *
+	 * @param mixed $json The column's value.
+	 * @return string[]
+	 */
+	public static function access_from_json( mixed $json ): array {
+		$access = is_string( $json ) && '' !== $json ? json_decode( $json, true ) : array();
+		if ( ! is_array( $access ) ) {
+			return array();
+		}
+
+		return array_values( array_intersect( Mailbox::$access_permissions, array_map( 'strval', array_filter( $access, 'is_scalar' ) ) ) );
 	}
 
 	/**

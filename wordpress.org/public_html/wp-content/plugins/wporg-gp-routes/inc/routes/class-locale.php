@@ -25,6 +25,13 @@ class Locale extends GP_Route {
 	 */
 	private $roles_adapter = null;
 
+	/**
+	 * In-memory cache for active sub projects per instance.
+	 *
+	 * @var array
+	 */
+	private $sub_projects_cache = [];
+
 	public function __construct() {
 		parent::__construct();
 
@@ -351,44 +358,42 @@ class Locale extends GP_Route {
 			'inherited' => [],
 		];
 
-		// Get the translation editors of the project.
-		$editors['project'] = (array) $wpdb->get_col( $wpdb->prepare( "
-			SELECT
-				`user_id`
-			FROM {$wpdb->wporg_translation_editors}
-			WHERE
-				`project_id` = %d
-				AND `locale` IN (%s, 'all-locales')
-		", $project->id, $locale_slug ) );
+		$project_id        = (int) $project->id;
+		$project_ids       = [ $project_id ];
+		$parent_project_id = (int) $project->parent_project_id;
 
-		// Get the translation editors of parent projects.
-		if ( $project->parent_project_id ) {
-			$parent_project_id = $project->parent_project_id;
+		// Collect parent project IDs.
+		while ( $parent_project_id && ! in_array( $parent_project_id, $project_ids, true ) ) {
 			$parent_project = GP::$project->get( $parent_project_id );
-			while ( $parent_project_id ) {
-				$editors['inherited'] = array_merge( $editors['inherited'], (array) $wpdb->get_col( $wpdb->prepare( "
-					SELECT
-						`user_id`
-					FROM {$wpdb->wporg_translation_editors}
-					WHERE
-						`project_id` = %d
-						AND `locale` IN (%s, 'all-locales')
-				", $parent_project->id, $locale_slug ) ) );
 
-				$parent_project = GP::$project->get( $parent_project_id );
-				$parent_project_id = $parent_project->parent_project_id;
+			if ( ! $parent_project ) {
+				break;
 			}
+
+			$project_ids[]     = $parent_project_id;
+			$parent_project_id = (int) $parent_project->parent_project_id;
 		}
 
-		// Get the translation editors for all projects.
-		$editors['inherited'] = array_merge( $editors['inherited'], (array) $wpdb->get_col( $wpdb->prepare( "
-			SELECT
-				`user_id`
-			FROM {$wpdb->wporg_translation_editors}
-			WHERE
-				`project_id` = '0'
-				AND `locale` = %s
-		", $locale_slug ) ) );
+		$results = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT
+					`project_id`,
+					`user_id`
+				FROM {$wpdb->wporg_translation_editors}
+				WHERE
+					( `project_id` IN ( " . implode( ', ', array_fill( 0, count( $project_ids ), '%d' ) ) . " ) AND `locale` IN ( %s, 'all-locales' ) )
+					OR ( `project_id` = 0 AND `locale` = %s )",
+				array_merge( $project_ids, [ $locale_slug, $locale_slug ] )
+			)
+		);
+
+		foreach ( (array) $results as $row ) {
+			if ( (int) $row->project_id === $project_id ) {
+				$editors['project'][] = $row->user_id;
+			} else {
+				$editors['inherited'][] = $row->user_id;
+			}
+		}
 
 		return $editors;
 	}
@@ -655,7 +660,7 @@ class Locale extends GP_Route {
 	/**
 	 * Retrieves active sub projects.
 	 *
-	 * @param  GP_Project $project           The parent project
+	 * @param  GP_Project $project           The parent project.
 	 * @param  bool       $with_sub_projects Whether sub projects should be fetched too.
 	 *                                       Default false.
 	 * @return array List of sub projects.
@@ -663,37 +668,62 @@ class Locale extends GP_Route {
 	private function get_active_sub_projects( $project, $with_sub_projects = false ) {
 		global $wpdb;
 
-		$_projects = $project->many( "
+		$cache_key = (int) $project->id . ':' . (int) $with_sub_projects;
+		if ( isset( $this->sub_projects_cache[ $cache_key ] ) ) {
+			return $this->sub_projects_cache[ $cache_key ];
+		}
+
+		$projects_sql = "
 			SELECT *
 			FROM {$wpdb->gp_projects}
 			WHERE
 				parent_project_id = %d
 				AND active = 1
 			ORDER BY id ASC
-		", $project->id );
+		";
 
-		$projects = array();
-		foreach ( $_projects as $project ) {
-			$projects[ $project->id ] = $project;
+		$_projects = $project->many( $projects_sql, $project->id );
 
-			if ( $with_sub_projects ) {
-				// e.g. wp/dev/admin/network
-				$sub_projects = $project->many( "
+		$children_by_parent = array();
+
+		if ( $with_sub_projects && ! empty( $_projects ) ) {
+			// Batch fetch all nested child projects in a single query.
+			$parent_ids = array_values( array_filter( array_map( 'intval', wp_list_pluck( $_projects, 'id' ) ) ) );
+
+			$sub_sub_projects = [];
+			if ( ! empty( $parent_ids ) ) {
+				$placeholders         = implode( ', ', array_fill( 0, count( $parent_ids ), '%d' ) );
+				$sub_sub_projects_sql = "
 					SELECT *
 					FROM {$wpdb->gp_projects}
 					WHERE
-						parent_project_id = %d
+						parent_project_id IN ( {$placeholders} )
 						AND active = 1
 					ORDER BY id ASC
-				", $project->id );
+				";
 
-				foreach ( $sub_projects as $sub_project ) {
-					$projects[ $sub_project->id ] = $sub_project;
-				}
-				unset( $sub_projects);
+				$sub_sub_projects = $project->many( $sub_sub_projects_sql, ...$parent_ids );
+			}
+
+			// Group child projects by parent.
+			foreach ( $sub_sub_projects as $child ) {
+				$children_by_parent[ (int) $child->parent_project_id ][] = $child;
+			}
+			unset( $sub_sub_projects );
+		}
+
+		$projects = array();
+		foreach ( $_projects as $sub_project ) {
+			$sub_id              = (int) $sub_project->id;
+			$projects[ $sub_id ] = $sub_project;
+
+			foreach ( $children_by_parent[ $sub_id ] ?? array() as $child ) {
+				$projects[ (int) $child->id ] = $child;
 			}
 		}
-		unset( $_projects );
+		unset( $_projects, $children_by_parent );
+
+		$this->sub_projects_cache[ $cache_key ] = $projects;
 
 		return $projects;
 	}

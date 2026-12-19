@@ -148,6 +148,15 @@
 
 		// Lock the transition start in pixels so the keyframe has a concrete `from`.
 		var startH         = gallery_wrap.getBoundingClientRect().height;
+
+		// The first figure below the clip, found before the wrap grows. Measured inside the wrap, in case Tab scrolled it.
+		var wrapTop      = gallery_wrap.getBoundingClientRect().top - gallery_wrap.scrollTop;
+		var first_hidden = Array.prototype.find.call(
+			gallery_wrap.querySelectorAll( 'figure.wp-block-image' ),
+			function ( fig ) {
+				return fig.offsetHeight > 0 && fig.getBoundingClientRect().top - wrapTop >= startH;
+			}
+		);
 		var prevTransition = gallery_wrap.style.transition;
 		gallery_wrap.style.transition = 'none';
 		gallery_wrap.style.maxHeight  = startH + 'px';
@@ -173,6 +182,9 @@
 		reveal_root.classList.add( 'is-revealed' );
 		gallery_wrap.style.setProperty( '--full-height', fullH + 'px' );
 		gallery_wrap.style.maxHeight = fullH + 'px';
+
+		var focus_target = null;
+		var show_focus   = false;
 
 		/*
 		 * Release the cap once the transition lands. We wire up both the
@@ -200,6 +212,11 @@
 			gallery_wrap.style.removeProperty( '--full-height' );
 			gallery_wrap.style.removeProperty( '--collapse-height' );
 			gallery_wrap.style.overflow = 'visible';
+
+			// Keyboard users only: a mouse click shouldn't scroll the page.
+			if ( show_focus && document.activeElement === focus_target ) {
+				focus_target.scrollIntoView( { block: 'nearest' } );
+			}
 		};
 		var onEnd = function ( event ) {
 			if ( 'max-height' !== event.propertyName ) {
@@ -212,6 +229,16 @@
 		setTimeout( release, 1200 );
 
 		button.setAttribute( 'aria-expanded', 'true' );
+
+		// Move focus now: the CSS hides the button after 200 ms, which would drop focus to the document.
+		if ( document.activeElement === button ) {
+			show_focus   = button.matches( ':focus-visible' );
+			focus_target = ( first_hidden && first_hidden.querySelector( 'button' ) ) || gallery_wrap;
+			if ( focus_target === gallery_wrap ) {
+				gallery_wrap.setAttribute( 'tabindex', '-1' );
+			}
+			focus_target.focus( { preventScroll: true } );
+		}
 		// Detach the button after its opacity transition for a clean a11y tree.
 		setTimeout( function () {
 			button.remove();

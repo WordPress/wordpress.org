@@ -615,7 +615,8 @@ class Themes_API {
 				'flexible-width' => 'fluid-layout',
 			);
 			foreach ( $updated_tags as $old => $new ) {
-				if ( $key = array_search( $old, $this->request->tag ) ) {
+				$key = array_search( $old, $this->request->tag, true );
+				if ( false !== $key ) {
 					$this->request->tag[ $key ] = $new;
 				}
 			}

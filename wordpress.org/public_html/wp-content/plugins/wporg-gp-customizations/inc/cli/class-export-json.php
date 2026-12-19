@@ -169,7 +169,7 @@ class Export_JSON extends WP_CLI_Command {
 
 		foreach ( $mapping as $file => $entries ) {
 			if ( 'guess' === $prefix ) {
-				$file = preg_replace( '!^(.*wp-content)?/?(plugins|themes)/[^/]+/!i', '', $file );
+				$file = preg_replace( '!^(.*wp-content)?/?(plugins|themes)/(pub/)?[^/]+/!i', '', $file );
 			} else {
 				if ( $prefix === substr( $file, 0, strlen( $prefix ) ) ) {
 					$file = substr( $file, strlen( $prefix ) );

@@ -55,10 +55,10 @@ class Query_Plugins extends Base {
 
 		// Add some sane pagination limits to prevent insane queries.
 		if ( isset( $query['paged'] ) ) {
-			$query['paged'] = min( $query['paged'], 999 );
+			$query['paged'] = min( absint( $query['paged'] ), 999 );
 		}
 		if ( isset( $query['posts_per_page'] ) ) {
-			$query['posts_per_page'] = min( $query['posts_per_page'], 250 );
+			$query['posts_per_page'] = min( (int) $query['posts_per_page'], 250 );
 
 			// 0 and -1 are not valid. Just drop the parameter.
 			if ( $query['posts_per_page'] <= 0 ) {
@@ -120,6 +120,10 @@ class Query_Plugins extends Base {
 
 		$query['post_type']   = 'plugin';
 		$query['post_status'] = 'publish';
+
+		// Only the slugs are returned, so the plugins' meta and terms aren't needed.
+		$query['update_post_meta_cache'] = false;
+		$query['update_post_term_cache'] = false;
 
 		// Use the main query so that is_main_query() is triggered for the filters.
 		$wp_query->query( $query );
