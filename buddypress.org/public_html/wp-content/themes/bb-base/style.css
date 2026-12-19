@@ -601,6 +601,16 @@ h4 {
 	font-size: 14px;
 }
 
+/* Keep section headings close to their content and leave the page title alone. */
+body.page .content > :is(h2, h3, h4, h5, h6):not(:first-child),
+div.single-post > :is(h2, h3, h4, h5, h6) {
+	margin-bottom: 10px;
+}
+
+:is(body.page .content, div.single-post) > :not(h1, h2, h3, h4, h5, h6) + :is(h2, h3, h4, h5, h6) {
+	margin-top: var(--bbbase-default-gap);
+}
+
 
 /* =Lists
 -------------------------------------------------------------- */
@@ -760,6 +770,10 @@ div.single-post ol {
 }
 div.single-post ol li {
 	margin: 20px;
+}
+div.single-post > :is(h2, h3, h4, h5, h6) + ol,
+div.single-post > :is(h2, h3, h4, h5, h6) + ol > li:first-child {
+	margin-top: 0;
 }
 .clear {
 	clear: both;
