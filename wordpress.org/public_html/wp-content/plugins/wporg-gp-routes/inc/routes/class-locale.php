@@ -1325,7 +1325,9 @@ class Locale extends GP_Route {
 
 			$projects = GP::$project->many( $projects_sql );
 
-			wp_cache_set( $cache_key, $projects, $this->cache_group, DAY_IN_SECONDS );
+			if ( ! empty( $projects ) ) {
+				wp_cache_set( $cache_key, $projects, $this->cache_group, DAY_IN_SECONDS );
+			}
 		}
 
 		foreach ( $projects as $project ) {
