@@ -1274,9 +1274,11 @@ class Locale extends GP_Route {
 	 * @return array Formatted favorite slugs.
 	 */
 	private function get_favorites_for_meta( int $user_id, string $meta_key, string $prefix ): array {
-		return array_map(
-			static fn( $slug ) => "{$prefix}/{$slug}",
-			array_filter( (array) get_user_meta( $user_id, $meta_key, true ) )
+		return array_values(
+			array_map(
+				static fn( $slug ) => "{$prefix}/{$slug}",
+				array_filter( (array) get_user_meta( $user_id, $meta_key, true ) )
+			)
 		);
 	}
 
