@@ -250,7 +250,10 @@ class Locale extends GP_Route {
 					$set_slug,
 					false
 				);
-				$sub_project_slugs[ $_sub_project->slug ] ??= $_sub_project->id;
+
+				if ( (int) $_sub_project->parent_project_id === (int) $sub_project->id ) {
+					$sub_project_slugs[ $_sub_project->slug ] = $_sub_project->id;
+				}
 			}
 		}
 
