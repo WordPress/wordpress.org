@@ -1,0 +1,232 @@
+<?php
+/**
+ * Tests for searching the people who are open to work.
+ *
+ * @package jobswp
+ */
+
+declare( strict_types = 1 );
+
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Tests for the candidate index and `jobswp_search_open_to_work_candidates()`.
+ */
+#[Group( 'jobswp' )]
+class Candidate_Search_Test extends TestCase {
+
+	/**
+	 * Pages the fake profiles API serves, each a list of people.
+	 *
+	 * @var array[]
+	 */
+	private array $pages = array();
+
+	/**
+	 * Page number the fake profiles API fails on. 0 for none.
+	 *
+	 * @var int
+	 */
+	private int $failing_page = 0;
+
+	/**
+	 * Fakes the profiles API.
+	 *
+	 * @return void
+	 */
+	protected function setUp(): void {
+		parent::setUp();
+
+		jobswp_delete_candidate_index();
+		$this->pages        = array(
+			array(
+				$this->person( 'jane', 'Jane Doe', 'WordPress Developer', 'Acme' ),
+				$this->person( 'jose', 'José García', 'UX Designer', '' ),
+			),
+			array(
+				$this->person(
+					'sam',
+					'Sam Lee',
+					'',
+					'',
+					array(
+						array(
+							'role'    => 'Content Writer',
+							'company' => 'Inkwell',
+						),
+					)
+				),
+				$this->person( 'kim', 'Kim Park', '', '' ),
+			),
+		);
+		$this->failing_page = 0;
+
+		add_filter( 'pre_http_request', array( $this, 'respond' ), 10, 3 );
+	}
+
+	/**
+	 * Removes the fake API and the index.
+	 *
+	 * @return void
+	 */
+	protected function tearDown(): void {
+		remove_filter( 'pre_http_request', array( $this, 'respond' ) );
+		jobswp_delete_candidate_index();
+
+		parent::tearDown();
+	}
+
+	/**
+	 * Builds a person in the shape the profiles API sends.
+	 *
+	 * @param string $login     Username.
+	 * @param string $name      Display name.
+	 * @param string $role      Current role.
+	 * @param string $company   Current company.
+	 * @param array  $positions Past and present positions.
+	 * @return array
+	 */
+	private function person( string $login, string $name, string $role, string $company, array $positions = array() ): array {
+		return array(
+			'user_login'      => $login,
+			'display_name'    => $name,
+			'profile_url'     => "https://profiles.wordpress.org/$login/",
+			'current_role'    => $role,
+			'current_company' => $company,
+			'positions'       => $positions,
+			'show_badge'      => true,
+		);
+	}
+
+	/**
+	 * Answers requests to the profiles API.
+	 *
+	 * @param mixed  $response Short-circuit value.
+	 * @param array  $args     Request arguments.
+	 * @param string $url      Request URL.
+	 * @return array
+	 */
+	public function respond( $response, $args, $url ): array {
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$page = (int) ( $query['page'] ?? 1 );
+
+		return array(
+			'headers'  => array(
+				'x-wp-total'      => array_sum( array_map( 'count', $this->pages ) ),
+				'x-wp-totalpages' => count( $this->pages ),
+			),
+			'body'     => wp_json_encode( $this->pages[ $page - 1 ] ?? array() ),
+			'response' => array( 'code' => $page === $this->failing_page ? 500 : 200 ),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	}
+
+	/**
+	 * Returns the usernames a search finds.
+	 *
+	 * @param string $search Search term.
+	 * @return string[]
+	 */
+	private function logins( string $search ): array {
+		$result = jobswp_search_open_to_work_candidates( $search );
+
+		return wp_list_pluck( $result['candidates'], 'user_login' );
+	}
+
+	/**
+	 * Search is unavailable until the index has been built.
+	 *
+	 * @return void
+	 */
+	public function test_search_returns_null_without_an_index(): void {
+		$this->assertFalse( jobswp_has_candidate_index() );
+		$this->assertNull( jobswp_search_open_to_work_candidates( 'developer' ) );
+	}
+
+	/**
+	 * Every API page ends up in the index.
+	 *
+	 * @return void
+	 */
+	public function test_search_covers_every_api_page(): void {
+		$this->assertTrue( jobswp_refresh_candidate_index() );
+
+		$this->assertSame( array( 'jane' ), $this->logins( 'developer' ) );
+		$this->assertSame( array( 'sam' ), $this->logins( 'writer' ) );
+	}
+
+	/**
+	 * Name, username and company are searched, ignoring case and accents.
+	 *
+	 * @return void
+	 */
+	public function test_search_matches_name_username_and_company_ignoring_case_and_accents(): void {
+		jobswp_refresh_candidate_index();
+
+		$this->assertSame( array( 'jose' ), $this->logins( 'jose garcia' ) );
+		$this->assertSame( array( 'kim' ), $this->logins( 'KIM' ) );
+		$this->assertSame( array( 'jane' ), $this->logins( 'acme' ) );
+	}
+
+	/**
+	 * All words have to match.
+	 *
+	 * @return void
+	 */
+	public function test_search_requires_every_word(): void {
+		jobswp_refresh_candidate_index();
+
+		$this->assertSame( array( 'jane' ), $this->logins( 'developer acme' ) );
+		$this->assertSame( array(), $this->logins( 'designer acme' ) );
+	}
+
+	/**
+	 * Results are paginated, and a page past the end shows the last one.
+	 *
+	 * @return void
+	 */
+	public function test_search_paginates_results(): void {
+		jobswp_refresh_candidate_index();
+
+		$result = jobswp_search_open_to_work_candidates( 'e', 2, 1 );
+		$this->assertSame( 2, $result['page'] );
+		$this->assertSame( $result['total'], $result['pages'] );
+		$this->assertCount( 1, $result['candidates'] );
+
+		$last = jobswp_search_open_to_work_candidates( 'e', 99, 1 );
+		$this->assertSame( $last['pages'], $last['page'] );
+		$this->assertCount( 1, $last['candidates'] );
+	}
+
+	/**
+	 * A failed API page leaves the previous index alone.
+	 *
+	 * @return void
+	 */
+	public function test_failed_refresh_keeps_the_previous_index(): void {
+		jobswp_refresh_candidate_index();
+
+		$this->pages        = array(
+			array( $this->person( 'new', 'New Person', 'Developer', '' ) ),
+			array( $this->person( 'other', 'Other Person', 'Developer', '' ) ),
+		);
+		$this->failing_page = 2;
+
+		$this->assertFalse( jobswp_refresh_candidate_index() );
+		$this->assertSame( array( 'jane' ), $this->logins( 'developer' ) );
+	}
+
+	/**
+	 * The index is refreshed by an hourly cron event.
+	 *
+	 * @return void
+	 */
+	public function test_refresh_is_scheduled_hourly(): void {
+		jobswp_schedule_candidate_refresh();
+
+		$this->assertSame( 'hourly', wp_get_schedule( 'jobswp_refresh_candidates' ) );
+		$this->assertNotFalse( has_action( 'jobswp_refresh_candidates', 'jobswp_refresh_candidate_index' ) );
+	}
+}

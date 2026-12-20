@@ -104,6 +104,51 @@
 	font-size: var(--wp--preset--font-size--medium);
 }
 
+.wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__search {
+	display: flex;
+	gap: var(--wp--preset--spacing--10);
+}
+
+.wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__search input[type="search"] {
+	flex: 1;
+	min-width: 0;
+	padding: var(--wp--preset--spacing--10) var(--wp--preset--spacing--20);
+	border: 1px solid var(--wp--preset--color--hairline);
+	border-radius: var(--wp--preset--border-radius--small);
+	background-color: var(--wp--preset--color--base);
+	color: var(--wp--preset--color--ink);
+	font: inherit;
+}
+
+.wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__quick-links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--wp--preset--spacing--10);
+	margin: var(--wp--preset--spacing--20) 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--wp--preset--font-size--small);
+}
+
+.wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__quick-links a {
+	display: inline-block;
+	padding: 4px 14px;
+	border: 1px solid var(--wp--preset--color--hairline);
+	border-radius: var(--wp--preset--border-radius--pill);
+	background-color: var(--wp--preset--color--base);
+	color: var(--wp--preset--color--blueberry);
+	text-decoration: none;
+}
+
+.wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__quick-links a:is(:hover, [aria-current]) {
+	border-color: var(--wp--preset--color--blueberry);
+}
+
+.wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__status {
+	color: var(--wp--preset--color--muted);
+	font-size: var(--wp--preset--font-size--small);
+}
+
 .wp-block-wporg-jobs-open-to-work .wporg-jobs-open-to-work__pagination {
 	display: flex;
 	align-items: center;
