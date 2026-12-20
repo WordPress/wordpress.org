@@ -63,7 +63,7 @@ FreeScout’s free [AI Integration](https://freescout.net/module/ai-integration/
 | Variable | Value |
 |---|---|
 | `AIINTEGRATION_PROVIDER` | The provider’s code, like `openai` or `anthropic`. |
-| `AIINTEGRATION_API_KEY` | The provider’s API key. |
+| `AIINTEGRATION_API_KEY` | The provider’s API key, encrypted with FreeScout’s app key: run `echo \Helper::encrypt( 'your-key' );` in `php artisan tinker`. A plain key reads as empty, and requests fail with “API Key is required”. |
 | `AIINTEGRATION_MODEL` | The model’s name. |
 | `AIINTEGRATION_BASE_PROMPT` | Optional. Instructions added to every request, base64-encoded. |
 | `AIINTEGRATION_AUTO_DRAFT` | `true` by default: opening Draft Reply sends the conversation to the provider at once. |
