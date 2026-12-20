@@ -26,6 +26,11 @@ $wporg_jobs_blocks_searchable = $wporg_jobs_blocks_paged && function_exists( 'jo
 $wporg_jobs_blocks_search     = $wporg_jobs_blocks_searchable && isset( $_GET['otw'] ) && is_string( $_GET['otw'] ) ? mb_substr( sanitize_text_field( wp_unslash( $_GET['otw'] ) ), 0, 100 ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only search.
 $wporg_jobs_blocks_result     = '' !== $wporg_jobs_blocks_search ? jobswp_search_open_to_work_candidates( $wporg_jobs_blocks_search, $wporg_jobs_blocks_page, $wporg_jobs_blocks_per_page ) : null;
 
+// The search failed, so do not offer it again on this page.
+if ( '' !== $wporg_jobs_blocks_search && null === $wporg_jobs_blocks_result ) {
+	$wporg_jobs_blocks_searchable = false;
+}
+
 if ( null === $wporg_jobs_blocks_result ) {
 	$wporg_jobs_blocks_search = '';
 	$wporg_jobs_blocks_page   = min( 100, $wporg_jobs_blocks_page );

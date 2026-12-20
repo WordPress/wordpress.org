@@ -219,6 +219,73 @@ class Candidate_Search_Test extends TestCase {
 	}
 
 	/**
+	 * When nobody is open to work any more, the old people are dropped.
+	 *
+	 * @return void
+	 */
+	public function test_empty_directory_clears_the_index(): void {
+		jobswp_refresh_candidate_index();
+
+		$this->pages = array( array() );
+
+		$this->assertTrue( jobswp_refresh_candidate_index() );
+		$this->assertSame( array(), $this->logins( 'developer' ) );
+	}
+
+	/**
+	 * A refresh that cannot store every chunk leaves the previous index alone.
+	 *
+	 * @return void
+	 */
+	public function test_failed_write_keeps_the_previous_index(): void {
+		jobswp_refresh_candidate_index();
+
+		$this->pages = array( array( $this->person( 'new', 'New Person', 'Developer', '' ) ) );
+
+		// An empty query makes the insert of the first chunk fail.
+		$fail = static function ( $query ) {
+			return preg_match( "/^\s*INSERT .*'_transient_jobswp_candidates_[a-z0-9]+_0'/is", $query ) ? '' : $query;
+		};
+		add_filter( 'query', $fail );
+		$stored = jobswp_refresh_candidate_index();
+		remove_filter( 'query', $fail );
+
+		$this->assertFalse( $stored );
+		$this->assertSame( array( 'jane' ), $this->logins( 'developer' ) );
+	}
+
+	/**
+	 * A refresh does not overwrite the chunks a search may still be reading.
+	 *
+	 * @return void
+	 */
+	public function test_refresh_leaves_the_previous_chunks_in_place(): void {
+		jobswp_refresh_candidate_index();
+		$old = get_transient( 'jobswp_candidates_chunks' );
+
+		$this->pages = array( array( $this->person( 'new', 'New Person', 'Developer', '' ) ) );
+		jobswp_refresh_candidate_index();
+
+		$chunk = get_transient( jobswp_candidate_chunk_key( $old['generation'], 0 ) );
+		$this->assertSame( 'jane', $chunk[0]->user_login );
+		$this->assertSame( array( 'new' ), $this->logins( 'developer' ) );
+	}
+
+	/**
+	 * An index with a missing chunk stops being offered.
+	 *
+	 * @return void
+	 */
+	public function test_missing_chunk_withdraws_the_index(): void {
+		jobswp_refresh_candidate_index();
+		$index = get_transient( 'jobswp_candidates_chunks' );
+		delete_transient( jobswp_candidate_chunk_key( $index['generation'], 0 ) );
+
+		$this->assertNull( jobswp_search_open_to_work_candidates( 'developer' ) );
+		$this->assertFalse( jobswp_has_candidate_index() );
+	}
+
+	/**
 	 * The index is refreshed by an hourly cron event.
 	 *
 	 * @return void

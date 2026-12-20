@@ -42,7 +42,7 @@ function jobswp_unschedule_candidate_refresh() {
 /**
  * Fetches every page of the profiles API and stores the result.
  *
- * Nothing is stored unless all pages arrive, so a partial list never replaces a full one.
+ * The index is only replaced once all pages arrive and are stored, so a partial list never replaces a full one.
  *
  * @return bool Whether the index was rebuilt.
  */
@@ -82,17 +82,39 @@ function jobswp_refresh_candidate_index() {
 		++$page;
 	} while ( $page <= min( $pages, 200 ) );
 
-	if ( ! $people ) {
+	// An empty list only counts when the API says nobody is listed.
+	if ( ! $people && '0' !== (string) wp_remote_retrieve_header( $response, 'x-wp-total' ) ) {
 		return false;
 	}
 
-	$chunks = array_chunk( array_values( $people ), JOBSWP_CANDIDATE_CHUNK_SIZE );
+	// New keys every time. The old chunks expire on their own, as a search may still be reading them.
+	$generation = wp_generate_password( 8, false );
+	$chunks     = array_chunk( array_values( $people ), JOBSWP_CANDIDATE_CHUNK_SIZE );
 	foreach ( $chunks as $i => $chunk ) {
-		set_transient( 'jobswp_candidates_' . $i, $chunk, JOBSWP_CANDIDATE_INDEX_TTL );
+		if ( ! set_transient( jobswp_candidate_chunk_key( $generation, $i ), $chunk, JOBSWP_CANDIDATE_INDEX_TTL ) ) {
+			return false;
+		}
 	}
-	set_transient( 'jobswp_candidates_chunks', count( $chunks ), JOBSWP_CANDIDATE_INDEX_TTL );
 
-	return true;
+	return set_transient(
+		'jobswp_candidates_chunks',
+		array(
+			'generation' => $generation,
+			'chunks'     => count( $chunks ),
+		),
+		JOBSWP_CANDIDATE_INDEX_TTL
+	);
+}
+
+/**
+ * Returns the transient name of one chunk of the index.
+ *
+ * @param string $generation Which refresh stored it.
+ * @param int    $i          Chunk number.
+ * @return string
+ */
+function jobswp_candidate_chunk_key( $generation, $i ) {
+	return "jobswp_candidates_{$generation}_{$i}";
 }
 
 /**
@@ -149,9 +171,9 @@ function jobswp_has_candidate_index() {
  * Deletes the candidate index.
  */
 function jobswp_delete_candidate_index() {
-	$chunks = (int) get_transient( 'jobswp_candidates_chunks' );
-	for ( $i = 0; $i < $chunks; $i++ ) {
-		delete_transient( 'jobswp_candidates_' . $i );
+	$index = get_transient( 'jobswp_candidates_chunks' );
+	for ( $i = 0; $i < ( $index['chunks'] ?? 0 ); $i++ ) {
+		delete_transient( jobswp_candidate_chunk_key( $index['generation'], $i ) );
 	}
 	delete_transient( 'jobswp_candidates_chunks' );
 }
@@ -171,17 +193,19 @@ function jobswp_delete_candidate_index() {
  *     @type int   $page       Page returned.
  */
 function jobswp_search_open_to_work_candidates( $search, $page = 1, $per_page = 10 ) {
-	$chunks = get_transient( 'jobswp_candidates_chunks' );
-	if ( false === $chunks ) {
+	$index = get_transient( 'jobswp_candidates_chunks' );
+	if ( false === $index ) {
 		return null;
 	}
 
 	$words   = preg_split( '/\s+/', jobswp_normalize_search_text( $search ), -1, PREG_SPLIT_NO_EMPTY );
 	$matches = array();
 
-	for ( $i = 0; $i < $chunks; $i++ ) {
-		$chunk = get_transient( 'jobswp_candidates_' . $i );
+	for ( $i = 0; $i < $index['chunks']; $i++ ) {
+		$chunk = get_transient( jobswp_candidate_chunk_key( $index['generation'], $i ) );
 		if ( false === $chunk ) {
+			// Part of the index is gone, so stop offering search until the next refresh.
+			delete_transient( 'jobswp_candidates_chunks' );
 			return null;
 		}
 
