@@ -25,18 +25,37 @@ final class EnvSettings {
 	 * @return string[] Their names, like `timezone`.
 	 */
 	public static function keys( string $section ): array {
+		return array_keys( self::params( $section ) );
+	}
+
+	/**
+	 * The values of a section's `.env` settings, as its form would send them.
+	 *
+	 * @param string $section Section, like `ai-integration`.
+	 * @return array<string, mixed> Values by setting name, an empty string for those without one.
+	 */
+	public static function values( string $section ): array {
+		$values = array();
+		foreach ( self::params( $section ) as $key => $param ) {
+			$value          = config( $key ) ?? '';
+			$values[ $key ] = empty( $param['env_encode'] ) ? $value : base64_decode( (string) $value );
+		}
+
+		return $values;
+	}
+
+	/**
+	 * The parameters of a section's `.env` settings.
+	 *
+	 * @param string $section Section, like `general`.
+	 * @return array<string, array<string, mixed>> Parameters by setting name.
+	 */
+	private static function params( string $section ): array {
 		$params = app( SettingsController::class )->getSectionParams( $section, 'settings' );
 		if ( ! is_array( $params ) ) {
 			return array();
 		}
 
-		$keys = array();
-		foreach ( $params as $key => $param ) {
-			if ( is_array( $param ) && ! empty( $param['env'] ) ) {
-				$keys[] = (string) $key;
-			}
-		}
-
-		return $keys;
+		return array_filter( $params, static fn( mixed $param ): bool => is_array( $param ) && ! empty( $param['env'] ) );
 	}
 }

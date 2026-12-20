@@ -56,6 +56,20 @@ Optional:
 | `WPORG_SSO_IDP_URL` | `https://login.wordpress.org/wp-login.php?action=idp` | The identity provider's login URL, from the same page. |
 | `WPORG_SSO_PASSWORD_LOGIN` | `false` | Break-glass: `true` lets administrators log in with a FreeScout password at `/login?password=1`. `php artisan wporgsso:password <email>` gives them one; password reset emails stay closed. Every such login is logged. |
 
+### AI Integration
+
+FreeScout’s free [AI Integration](https://freescout.net/module/ai-integration/) module drafts, rewrites, and summarizes replies. It isn’t one of ours, so it’s installed next to the paid modules. It keeps its settings in `.env`:
+
+| Variable | Value |
+|---|---|
+| `AIINTEGRATION_PROVIDER` | The provider’s code, like `openai` or `anthropic`. |
+| `AIINTEGRATION_API_KEY` | The provider’s API key. |
+| `AIINTEGRATION_MODEL` | The model’s name. |
+| `AIINTEGRATION_BASE_PROMPT` | Optional. Instructions added to every request, base64-encoded. |
+| `AIINTEGRATION_AUTO_DRAFT` | `true` by default: opening Draft Reply sends the conversation to the provider at once. |
+
+It has more settings, all off by default, to send images or internal notes, or to detect priority. Once the variables are set, an admin switches the module on under Manage » Modules, then clicks Save under Manage » Settings » AI Integration, and again after any change. It applies to every mailbox, and sends conversations to the provider, so the choice of provider needs a privacy review first.
+
 FreeScout's queue worker must be running (FreeScout's standard cron entry starts it), since `WPOrgWebhooks` sends events, `WPOrgSSO` updates avatars, `WPOrgAkismet` reports to Akismet, and `WPOrgFreeScoutImport` imports from the queue.
 
 The mail server deletes email that FreeScout has read after 30 days. After that, Show Original falls back to FreeScout's own, truncated copy (headers are kept), and skipped emails, listed under Manage » Logs » Fetch Errors, are gone. A module that needs more from the original email must save it when the email is fetched.
