@@ -2,7 +2,6 @@
 
 namespace WordPressdotorg\GlotPress\Routes\Routes;
 
-use Collator;
 use GP;
 use GP_Locales;
 use GP_Project;
@@ -602,9 +601,7 @@ class Locale extends GP_Route {
 
 			uasort(
 				$locale_contributors['editors'][ $editor_source ],
-				static fn( $a, $b ) => $collator
-					? $collator->compare( $a->display_name, $b->display_name )
-					: strcasecmp( $a->display_name, $b->display_name )
+				static fn( $a, $b ) => strcasecmp( $a->display_name, $b->display_name )
 			);
 		}
 
