@@ -387,15 +387,82 @@ class Locale extends GP_Route {
 			'contributors_past' => [],
 		];
 
-		// Get the translation editors of the project.
 		$editors = $this->get_translation_editors( $project, $locale_slug );
+
+		// Deduplicate editor IDs before processing to avoid redundant iterations.
+		$editors['project']   = array_unique( array_map( 'intval', $editors['project'] ) );
+		$editors['inherited'] = array_unique( array_map( 'intval', $editors['inherited'] ) );
+
+		// Collect project IDs: parent project, active sub-projects, and sub-sub-projects (e.g. wp/dev/admin/network).
+		$sub_projects = $this->get_active_sub_projects( $project, true );
+		$projects     = [ (int) $project->id => $project ];
+
+		foreach ( $sub_projects as $sub_project ) {
+			$projects[ (int) $sub_project->id ] = $sub_project;
+		}
+
+		// Batch-fetch all matching translation set IDs in a single query.
+		$project_ids = array_values( array_filter( array_map( 'intval', array_keys( $projects ) ) ) );
+
+		$translation_set_ids = [];
+		if ( ! empty( $project_ids ) ) {
+			$translation_set_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT id
+					FROM {$wpdb->gp_translation_sets}
+					WHERE
+						project_id IN ( " . implode( ', ', array_fill( 0, count( $project_ids ), '%d' ) ) . ' )
+						AND slug = %s
+						AND locale = %s',
+					array_merge( $project_ids, [ $set_slug, $locale_slug ] )
+				)
+			);
+		}
+
+		// Batch-fetch contributors across all translation sets.
+		$contributors = [];
+		if ( ! empty( $translation_set_ids ) ) {
+			$contributors = $this->get_locale_contributors_by_translation_set( $translation_set_ids );
+		}
+
+		// Collect and deduplicate all user IDs to prime user caches in a single request.
+		$user_ids = array_merge(
+			$editors['project'],
+			$editors['inherited'],
+			wp_list_pluck( $contributors, 'user_id' )
+		);
+		$user_ids = array_unique( array_filter( array_map( 'intval', $user_ids ) ) );
+
+		if ( ! empty( $user_ids ) ) {
+			// Check which users are already in the object cache using the public Cache API.
+			$uncached_user_ids = array_keys(
+				array_filter(
+					wp_cache_get_multiple( $user_ids, 'users' ),
+					static fn( $user ) => empty( $user )
+				)
+			);
+
+			// Batch-load missing users from wp_users without touching usermeta.
+			if ( ! empty( $uncached_user_ids ) ) {
+				$users = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT * FROM {$wpdb->users} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $uncached_user_ids ), '%d' ) ) . ' )',
+						...$uncached_user_ids
+					)
+				);
+				foreach ( (array) $users as $user ) {
+					update_user_caches( $user );
+				}
+			}
+		}
+		unset( $user_ids, $uncached_user_ids, $users );
 
 		$editor_ids = [];
 
-		// Get the names of the translation editors.
-		foreach ( [ 'project', 'inherited'] as $editor_source ) {
+		// WP_User::get_data_by() rather than get_user_by(), which would also load wp_usermeta.
+		foreach ( [ 'project', 'inherited' ] as $editor_source ) {
 			foreach ( $editors[ $editor_source ] as $editor_id ) {
-				$user = get_user_by( 'id', $editor_id );
+				$user = \WP_User::get_data_by( 'id', $editor_id );
 				if ( ! $user ) {
 					continue;
 				}
@@ -406,116 +473,72 @@ class Locale extends GP_Route {
 					'email'        => $user->user_email,
 				);
 
-				$editor_ids[] = $editor_id;
+				// Store editor IDs.
+				$editor_ids[ (int) $editor_id ] = true;
 			}
 
-			uasort( $locale_contributors['editors'][ $editor_source ], function( $a, $b ) {
-				return strcasecmp( $a->display_name, $b->display_name );
-			} );
+			uasort(
+				$locale_contributors['editors'][ $editor_source ],
+				static fn( $a, $b ) => strcasecmp( $a->display_name, $b->display_name )
+			);
 		}
 
 		unset( $editors );
 
-		// Get the contributors of the project.
-		$contributors = array();
+		// Aggregate contributors and detailed counts.
+		foreach ( $contributors as $contributor ) {
+			$user_id    = (int) $contributor->user_id;
+			$project_id = (int) $contributor->project_id;
 
-		// In case the project has a translation set, like /wp-themes/twentysixteen.
-		$translation_set = GP::$translation_set->by_project_id_slug_and_locale( $project->id, $set_slug, $locale_slug );
-		if ( $translation_set ) {
-			$contributors = array_merge(
-				$contributors,
-				$this->get_locale_contributors_by_translation_set( $translation_set )
-			);
-		}
-
-		// Check if the project has sub-projects, like /wp-plugins/wordpress-importer.
-		$sub_projects = $wpdb->get_col( $wpdb->prepare( "
-			SELECT id
-			FROM {$wpdb->gp_projects}
-			WHERE
-				parent_project_id = %d
-				AND active = 1
-		", $project->id ) );
-
-		foreach ( $sub_projects as $sub_project ) {
-			$translation_set = GP::$translation_set->by_project_id_slug_and_locale( $sub_project, $set_slug, $locale_slug );
-			if ( ! $translation_set ) {
-				continue;
+			if ( ! isset( $projects[ $project_id ] ) ) {
+				$projects[ $project_id ] = GP::$project->get( $project_id );
 			}
 
-			$contributors = array_merge(
-				$contributors,
-				$this->get_locale_contributors_by_translation_set( $translation_set )
-			);
-		}
+			$detail = (object) [
+				'total_count'   => (int) $contributor->total_count,
+				'current_count' => (int) $contributor->current_count,
+				'waiting_count' => (int) $contributor->waiting_count,
+				'fuzzy_count'   => (int) $contributor->fuzzy_count,
+				'project'       => $projects[ $project_id ],
+			];
 
-		$projects = [];
-
-		// Get the names of the contributors.
-		foreach ( $contributors as $contributor ) {
-			if ( isset( $locale_contributors['contributors'][ $contributor->user_id ] ) ) {
-				// Update last updated and counts per status.
-				$locale_contributors['contributors'][ $contributor->user_id ]->last_update = max(
-					$locale_contributors['contributors'][ $contributor->user_id ]->last_update,
-					$contributor->last_update
-				);
-
-				$locale_contributors['contributors'][ $contributor->user_id ]->total_count   += $contributor->total_count;
-				$locale_contributors['contributors'][ $contributor->user_id ]->current_count += $contributor->current_count;
-				$locale_contributors['contributors'][ $contributor->user_id ]->waiting_count += $contributor->waiting_count;
-				$locale_contributors['contributors'][ $contributor->user_id ]->fuzzy_count   += $contributor->fuzzy_count;
-
-				if ( ! isset( $projects[ $contributor->project_id ] ) ) {
-					$projects[ $contributor->project_id ] = GP::$project->get( $contributor->project_id );
+			if ( ! isset( $locale_contributors['contributors'][ $user_id ] ) ) {
+				$user = \WP_User::get_data_by( 'id', $user_id );
+				if ( ! $user ) {
+					continue;
 				}
 
-				$locale_contributors['contributors'][ $contributor->user_id ]->detailed[ $contributor->project_id ] = (object) [
-					'total_count'   => $contributor->total_count,
-					'current_count' => $contributor->current_count,
-					'waiting_count' => $contributor->waiting_count,
-					'fuzzy_count'   => $contributor->fuzzy_count,
-					'project'       => $projects[ $contributor->project_id ],
-				];
-
-				continue;
-			}
-
-			$user = get_user_by( 'id', $contributor->user_id );
-			if ( ! $user ) {
-				continue;
-			}
-
-			if ( ! isset( $projects[ $contributor->project_id ] ) ) {
-				$projects[ $contributor->project_id ] = GP::$project->get( $contributor->project_id );
-			}
-
-			$locale_contributors['contributors'][ $contributor->user_id ] = (object) array(
-				'login'         => $user->user_login,
-				'nicename'      => $user->user_nicename,
-				'display_name'  => $user->display_name ?: $user->user_nicename,
-				'email'         => $user->user_email,
-				'last_update'   => $contributor->last_update,
-				'total_count'   => $contributor->total_count,
-				'current_count' => $contributor->current_count,
-				'waiting_count' => $contributor->waiting_count,
-				'fuzzy_count'   => $contributor->fuzzy_count,
-				'detailed'      => [
-					$contributor->project_id => (object) [
-						'total_count'   => $contributor->total_count,
-						'current_count' => $contributor->current_count,
-						'waiting_count' => $contributor->waiting_count,
-						'fuzzy_count'   => $contributor->fuzzy_count,
-						'project'       => $projects[ $contributor->project_id ],
+				$locale_contributors['contributors'][ $user_id ] = (object) array(
+					'login'         => $user->user_login,
+					'nicename'      => $user->user_nicename,
+					'display_name'  => $user->display_name ?: $user->user_nicename,
+					'email'         => $user->user_email,
+					'last_update'   => $contributor->last_update,
+					'total_count'   => (int) $contributor->total_count,
+					'current_count' => (int) $contributor->current_count,
+					'waiting_count' => (int) $contributor->waiting_count,
+					'fuzzy_count'   => (int) $contributor->fuzzy_count,
+					'detailed'      => [
+						$project_id => $detail,
 					],
-				],
-				'is_editor'     => in_array( $user->ID, $editor_ids ),
-			);
+					'is_editor'     => isset( $editor_ids[ $user_id ] ),
+				);
+			} else {
+				$entry                          = $locale_contributors['contributors'][ $user_id ];
+				$entry->last_update             = max( $entry->last_update, $contributor->last_update );
+				$entry->total_count            += (int) $contributor->total_count;
+				$entry->current_count          += (int) $contributor->current_count;
+				$entry->waiting_count          += (int) $contributor->waiting_count;
+				$entry->fuzzy_count            += (int) $contributor->fuzzy_count;
+				$entry->detailed[ $project_id ] = $detail;
+			}
 		}
 		unset( $contributors, $editor_ids );
 
-		uasort( $locale_contributors['contributors'], function( $a, $b ) {
-			return $b->total_count <=> $a->total_count;
-		} );
+		uasort(
+			$locale_contributors['contributors'],
+			static fn( $a, $b ) => $b->total_count <=> $a->total_count
+		);
 
 		// Same one-year cutoff as the Current/Past Translation Contributors on the Polyglots teams page.
 		$active_cutoff = gmdate( 'Y-m-d H:i:s', strtotime( '-365 days' ) );
@@ -530,34 +553,45 @@ class Locale extends GP_Route {
 	}
 
 	/**
-	 * Retrieves contributors of a translation set.
+	 * Retrieves contributors of translation sets.
 	 *
-	 * @param GP_Translation_Set $translation_set A translation set.
-	 * @return array List of user IDs.
+	 * Aggregates user contributions across multiple translation sets in a single query.
+	 *
+	 * @param array $set_ids List of translation set IDs.
+	 * @return array List of contributor aggregated rows.
 	 */
-	private function get_locale_contributors_by_translation_set( $translation_set ) {
+	private function get_locale_contributors_by_translation_set( array $set_ids ) {
 		global $wpdb;
 
-		$contributors = $wpdb->get_results( $wpdb->prepare( "
-			SELECT
-				`t`.`user_id` as `user_id`,
-				`o`.`project_id` as `project_id`,
-				MAX( `t`.`date_added` ) AS `last_update`,
-				COUNT( * ) as `total_count`,
-				COUNT( CASE WHEN `t`.`status` = 'current' THEN `t`.`status` END ) AS `current_count`,
-				COUNT( CASE WHEN `t`.`status` = 'waiting' THEN `t`.`status` END ) AS `waiting_count`,
-				COUNT( CASE WHEN `t`.`status` = 'fuzzy' THEN `t`.`status` END ) AS `fuzzy_count`
-			FROM `{$wpdb->gp_translations}` as `t`
-			JOIN `{$wpdb->gp_originals}` as `o`
-				ON `t`.`original_id` = `o`.`id` AND `o`.`status` = '+active'
-			WHERE
-				`t`.`translation_set_id` = %d
-				AND `t`.`user_id` IS NOT NULL AND `t`.`user_id` != 0
-				AND `t`.`status` IN( 'current', 'waiting', 'fuzzy' )
-			GROUP BY `t`.`user_id`
-		", $translation_set->id ) );
+		$set_ids = array_values( array_filter( array_map( 'intval', $set_ids ) ) );
 
-		return $contributors;
+		if ( empty( $set_ids ) ) {
+			return [];
+		}
+
+		$contributors = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT
+					`t`.`user_id` AS `user_id`,
+					`o`.`project_id` AS `project_id`,
+					MAX( `t`.`date_added` ) AS `last_update`,
+					COUNT( * ) AS `total_count`,
+					COUNT( CASE WHEN `t`.`status` = 'current' THEN `t`.`status` END ) AS `current_count`,
+					COUNT( CASE WHEN `t`.`status` = 'waiting' THEN `t`.`status` END ) AS `waiting_count`,
+					COUNT( CASE WHEN `t`.`status` = 'fuzzy' THEN `t`.`status` END ) AS `fuzzy_count`
+				FROM `{$wpdb->gp_translations}` AS `t`
+				JOIN `{$wpdb->gp_originals}` AS `o`
+					ON `t`.`original_id` = `o`.`id` AND `o`.`status` = '+active'
+				WHERE
+					`t`.`translation_set_id` IN ( " . implode( ', ', array_fill( 0, count( $set_ids ), '%d' ) ) . " )
+					AND `t`.`user_id` IS NOT NULL AND `t`.`user_id` != 0
+					AND `t`.`status` IN ( 'current', 'waiting', 'fuzzy' )
+				GROUP BY `t`.`user_id`, `o`.`project_id`",
+				...$set_ids
+			)
+		);
+
+		return (array) $contributors;
 	}
 
 	/**
