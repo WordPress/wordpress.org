@@ -348,7 +348,7 @@ class Locale extends GP_Route {
 			if ( $screenshot ) {
 				return sprintf(
 					'<div class="theme icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
-					esc_url( 'https://i0.wp.com/' . $screenshot . '?w=' . ( $size * 2 ) . '&strip=all' ),
+					esc_url( 'https://i0.wp.com/' . $screenshot . '?w=' . ( (int) $size * 2 ) . '&strip=all' ),
 					(int) $size,
 					(int) $size
 				);
