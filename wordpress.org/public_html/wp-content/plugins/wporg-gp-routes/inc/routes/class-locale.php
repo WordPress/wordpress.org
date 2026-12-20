@@ -387,6 +387,7 @@ class Locale extends GP_Route {
 			'contributors_past' => [],
 		];
 
+		// Get the translation editors of the project.
 		$editors = $this->get_translation_editors( $project, $locale_slug );
 
 		// Deduplicate editor IDs before processing to avoid redundant iterations.
