@@ -127,6 +127,16 @@ function jobswp_candidate_chunk_key( $generation, $i ) {
 }
 
 /**
+ * Returns the transient name that marks a refresh as broken.
+ *
+ * @param string $generation Which refresh stored the index.
+ * @return string
+ */
+function jobswp_candidate_broken_key( $generation ) {
+	return "jobswp_candidates_broken_{$generation}";
+}
+
+/**
  * Trims a person from the API down to what is shown and searched.
  *
  * @param object $person Person as sent by the profiles API.
@@ -175,7 +185,7 @@ function jobswp_normalize_search_text( $text ) {
 function jobswp_has_candidate_index() {
 	$index = get_transient( 'jobswp_candidates_chunks' );
 
-	return false !== $index && get_transient( 'jobswp_candidates_broken' ) !== $index['generation'];
+	return false !== $index && false === get_transient( jobswp_candidate_broken_key( $index['generation'] ) );
 }
 
 /**
@@ -186,8 +196,10 @@ function jobswp_delete_candidate_index() {
 	for ( $i = 0; $i < ( $index['chunks'] ?? 0 ); $i++ ) {
 		delete_transient( jobswp_candidate_chunk_key( $index['generation'], $i ) );
 	}
+	if ( isset( $index['generation'] ) ) {
+		delete_transient( jobswp_candidate_broken_key( $index['generation'] ) );
+	}
 	delete_transient( 'jobswp_candidates_chunks' );
-	delete_transient( 'jobswp_candidates_broken' );
 }
 
 /**
@@ -217,8 +229,8 @@ function jobswp_search_open_to_work_candidates( $search, $page = 1, $per_page = 
 		$chunk = get_transient( jobswp_candidate_chunk_key( $index['generation'], $i ) );
 		if ( false === $chunk ) {
 			// Part of this index is gone, so stop offering search until the next refresh.
-			// Only this generation is marked, as a refresh may have published a newer one.
-			set_transient( 'jobswp_candidates_broken', $index['generation'], JOBSWP_CANDIDATE_INDEX_TTL );
+			// Each refresh has its own mark, so a late search of an old one leaves the newer marks alone.
+			set_transient( jobswp_candidate_broken_key( $index['generation'] ), 1, JOBSWP_CANDIDATE_INDEX_TTL );
 			return null;
 		}
 

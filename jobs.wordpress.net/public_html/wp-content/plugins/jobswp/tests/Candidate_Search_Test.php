@@ -321,6 +321,33 @@ class Candidate_Search_Test extends TestCase {
 	}
 
 	/**
+	 * A late failure of an old index does not bring back a newer one that is also broken.
+	 *
+	 * @return void
+	 */
+	public function test_late_old_failure_keeps_the_newer_index_withdrawn(): void {
+		jobswp_refresh_candidate_index();
+		$old  = get_transient( 'jobswp_candidates_chunks' );
+		$hook = 'pre_transient_' . jobswp_candidate_chunk_key( $old['generation'], 0 );
+
+		// While the search is reading, a refresh finishes and another search finds its chunk gone.
+		$refresh = function () {
+			jobswp_refresh_candidate_index();
+			$new = get_transient( 'jobswp_candidates_chunks' );
+			delete_transient( jobswp_candidate_chunk_key( $new['generation'], 0 ) );
+			jobswp_search_open_to_work_candidates( 'developer' );
+
+			return false;
+		};
+		delete_transient( jobswp_candidate_chunk_key( $old['generation'], 0 ) );
+		add_filter( $hook, $refresh );
+		jobswp_search_open_to_work_candidates( 'developer' );
+		remove_filter( $hook, $refresh );
+
+		$this->assertFalse( jobswp_has_candidate_index() );
+	}
+
+	/**
 	 * A list too long to fetch in full is not indexed in part.
 	 *
 	 * @return void
