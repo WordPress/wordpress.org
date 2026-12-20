@@ -981,11 +981,27 @@ class Locale extends GP_Route {
 			'without_editors' => $without_editors,
 		] = wp_parse_args( $args, $defaults );
 
-		$page = max( 1, (int) $page );
+		$page     = max( 1, (int) $page );
+		$per_page = (int) $per_page;
 
+		$offset    = 0;
 		$limit_sql = '';
-		if ( $per_page ) {
-			$limit_sql = sprintf( 'LIMIT %d, %d', ( $page - 1 ) * $per_page, $per_page );
+		if ( $per_page > 0 ) {
+			if ( $page > intdiv( PHP_INT_MAX, $per_page ) ) {
+				return [
+					'pages'    => [
+						'pages'    => 0,
+						'page'     => $page,
+						'per_page' => $per_page,
+						'results'  => 0,
+					],
+					'projects' => [],
+					'filter'   => $filter,
+				];
+			}
+
+			$offset    = ( $page - 1 ) * $per_page;
+			$limit_sql = sprintf( 'LIMIT %d, %d', $offset, $per_page );
 		}
 
 		/*
@@ -1226,7 +1242,7 @@ class Locale extends GP_Route {
 		$fetched_count = count( $_projects );
 
 		if ( $fetched_count < $per_page && ( 1 === $page || $fetched_count > 0 ) ) {
-			$results = ( $page - 1 ) * $per_page + $fetched_count;
+			$results = $offset + $fetched_count;
 		} else {
 			if ( $stats_where ) {
 				$count_sql    = "SELECT COUNT(*) $from_where";
@@ -1241,7 +1257,7 @@ class Locale extends GP_Route {
 			$results = (int) $wpdb->get_var( $count_params ? $wpdb->prepare( $count_sql, ...$count_params ) : $count_sql );
 
 			if ( $fetched_count > 0 ) {
-				$results = max( $results, ( $page - 1 ) * $per_page + $fetched_count );
+				$results = max( $results, $offset + $fetched_count );
 			}
 		}
 
