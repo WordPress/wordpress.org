@@ -31,6 +31,13 @@ class Candidate_Search_Test extends TestCase {
 	private int $failing_page = 0;
 
 	/**
+	 * Page count the fake profiles API reports. 0 for the real one.
+	 *
+	 * @var int
+	 */
+	private int $total_pages = 0;
+
+	/**
 	 * Fakes the profiles API.
 	 *
 	 * @return void
@@ -61,6 +68,7 @@ class Candidate_Search_Test extends TestCase {
 			),
 		);
 		$this->failing_page = 0;
+		$this->total_pages  = 0;
 
 		add_filter( 'pre_http_request', array( $this, 'respond' ), 10, 3 );
 	}
@@ -114,7 +122,7 @@ class Candidate_Search_Test extends TestCase {
 		return array(
 			'headers'  => array(
 				'x-wp-total'      => array_sum( array_map( 'count', $this->pages ) ),
-				'x-wp-totalpages' => count( $this->pages ),
+				'x-wp-totalpages' => $this->total_pages ? $this->total_pages : count( $this->pages ),
 			),
 			'body'     => wp_json_encode( $this->pages[ $page - 1 ] ?? array() ),
 			'response' => array( 'code' => $page === $this->failing_page ? 500 : 200 ),
@@ -283,6 +291,48 @@ class Candidate_Search_Test extends TestCase {
 
 		$this->assertNull( jobswp_search_open_to_work_candidates( 'developer' ) );
 		$this->assertFalse( jobswp_has_candidate_index() );
+	}
+
+	/**
+	 * A search that loses an old chunk does not withdraw the index a refresh just published.
+	 *
+	 * @return void
+	 */
+	public function test_missing_old_chunk_keeps_the_newer_index(): void {
+		jobswp_refresh_candidate_index();
+		$old  = get_transient( 'jobswp_candidates_chunks' );
+		$hook = 'pre_transient_' . jobswp_candidate_chunk_key( $old['generation'], 0 );
+
+		// A refresh finishes while the search is reading, and the old chunk is gone.
+		$refresh = function () {
+			$this->pages = array( array( $this->person( 'new', 'New Person', 'Developer', '' ) ) );
+			jobswp_refresh_candidate_index();
+
+			return false;
+		};
+		delete_transient( jobswp_candidate_chunk_key( $old['generation'], 0 ) );
+		add_filter( $hook, $refresh );
+		$result = jobswp_search_open_to_work_candidates( 'developer' );
+		remove_filter( $hook, $refresh );
+
+		$this->assertNull( $result );
+		$this->assertTrue( jobswp_has_candidate_index() );
+		$this->assertSame( array( 'new' ), $this->logins( 'developer' ) );
+	}
+
+	/**
+	 * A list too long to fetch in full is not indexed in part.
+	 *
+	 * @return void
+	 */
+	public function test_too_many_pages_keeps_the_previous_index(): void {
+		jobswp_refresh_candidate_index();
+
+		$this->pages       = array( array( $this->person( 'new', 'New Person', 'Developer', '' ) ) );
+		$this->total_pages = 201;
+
+		$this->assertFalse( jobswp_refresh_candidate_index() );
+		$this->assertSame( array( 'jane' ), $this->logins( 'developer' ) );
 	}
 
 	/**

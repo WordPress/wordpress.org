@@ -19,6 +19,11 @@ const JOBSWP_CANDIDATE_CHUNK_SIZE = 1000;
  */
 const JOBSWP_CANDIDATE_INDEX_TTL = 2 * HOUR_IN_SECONDS;
 
+/**
+ * The most API pages one refresh will fetch.
+ */
+const JOBSWP_CANDIDATE_MAX_PAGES = 200;
+
 add_action( 'init', 'jobswp_schedule_candidate_refresh' );
 add_action( 'jobswp_refresh_candidates', 'jobswp_refresh_candidate_index' );
 register_deactivation_hook( __DIR__ . '/jobswp.php', 'jobswp_unschedule_candidate_refresh' );
@@ -79,8 +84,12 @@ function jobswp_refresh_candidate_index() {
 		}
 
 		$pages = (int) wp_remote_retrieve_header( $response, 'x-wp-totalpages' );
+		if ( $pages > JOBSWP_CANDIDATE_MAX_PAGES ) {
+			// Too long to fetch in full, and part of the list is not stored.
+			return false;
+		}
 		++$page;
-	} while ( $page <= min( $pages, 200 ) );
+	} while ( $page <= $pages );
 
 	// An empty list only counts when the API says nobody is listed.
 	if ( ! $people && '0' !== (string) wp_remote_retrieve_header( $response, 'x-wp-total' ) ) {
@@ -164,7 +173,9 @@ function jobswp_normalize_search_text( $text ) {
  * @return bool
  */
 function jobswp_has_candidate_index() {
-	return false !== get_transient( 'jobswp_candidates_chunks' );
+	$index = get_transient( 'jobswp_candidates_chunks' );
+
+	return false !== $index && get_transient( 'jobswp_candidates_broken' ) !== $index['generation'];
 }
 
 /**
@@ -176,6 +187,7 @@ function jobswp_delete_candidate_index() {
 		delete_transient( jobswp_candidate_chunk_key( $index['generation'], $i ) );
 	}
 	delete_transient( 'jobswp_candidates_chunks' );
+	delete_transient( 'jobswp_candidates_broken' );
 }
 
 /**
@@ -204,8 +216,9 @@ function jobswp_search_open_to_work_candidates( $search, $page = 1, $per_page = 
 	for ( $i = 0; $i < $index['chunks']; $i++ ) {
 		$chunk = get_transient( jobswp_candidate_chunk_key( $index['generation'], $i ) );
 		if ( false === $chunk ) {
-			// Part of the index is gone, so stop offering search until the next refresh.
-			delete_transient( 'jobswp_candidates_chunks' );
+			// Part of this index is gone, so stop offering search until the next refresh.
+			// Only this generation is marked, as a refresh may have published a newer one.
+			set_transient( 'jobswp_candidates_broken', $index['generation'], JOBSWP_CANDIDATE_INDEX_TTL );
 			return null;
 		}
 
