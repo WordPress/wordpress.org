@@ -82,10 +82,13 @@ class Plugins_Info_API {
 		// Remove the slugs parameter to avoid recursive calls.
 		unset( $request->slugs );
 
+		$cached_plugins = $this->get_cached_plugin_information_multiple( $slugs, $request->locale );
+
 		$response = array();
 		foreach ( $slugs as $slug ) {
-			$request->slug = $slug;
-			$plugin_details = $this->plugin_information( $request, $return_raw = true );
+			$request->slug  = $slug;
+			$plugin_details = $cached_plugins[ $slug ] ?? $this->plugin_information( $request, $return_raw = true );
+			unset( $cached_plugins[ $slug ] );
 			if ( ! isset( $plugin_details['error'] ) ) {
 				$plugin_details = $this->remove_unexpected_fields( $plugin_details, $request, 'plugin_information' );
 			}
@@ -161,18 +164,65 @@ class Plugins_Info_API {
 	}
 
 	/**
+	 * Fetch cached plugin_information entries in a single batch call when supported.
+	 *
+	 * Stored in a local array so a wp_cache_flush_runtime() on a cache miss does not
+	 * discard the remaining pre-fetched entries for the loop.
+	 *
+	 * @param array  $slugs  Plugin slugs to look up.
+	 * @param string $locale Requested locale.
+	 * @return array Map of slug => cached plugin data for cache hits.
+	 */
+	protected function get_cached_plugin_information_multiple( $slugs, $locale ) {
+		if ( ! function_exists( 'wp_cache_get_multiple' ) || count( $slugs ) < 2 ) {
+			return array();
+		}
+
+		$key_to_slug = array();
+		foreach ( $slugs as $slug ) {
+			if ( $slug && is_string( $slug ) && preg_match( '/^[a-z0-9_-]+$/', $slug ) ) {
+				$key_to_slug[ self::plugin_information_cache_key( (object) compact( 'slug', 'locale' ) ) ] = $slug;
+			}
+		}
+
+		if ( empty( $key_to_slug ) ) {
+			return array();
+		}
+
+		$cached  = wp_cache_get_multiple( array_keys( $key_to_slug ), self::CACHE_GROUP );
+		$results = array();
+		foreach ( $key_to_slug as $cache_key => $slug ) {
+			if ( isset( $cached[ $cache_key ] ) && false !== $cached[ $cache_key ] ) {
+				$results[ $slug ] = $cached[ $cache_key ];
+			}
+		}
+
+		return $results;
+	}
+
+	/**
 	 * Flush the cache for the plugin_information cache.
 	 *
 	 * @param string $slug The slug of the plugin to flush the cache for.
 	 */
 	public static function flush_plugin_information_cache( $slug ) {
+		$cache_keys = array();
 		foreach ( get_available_languages() as $locale ) {
-			wp_cache_delete(
-				self::plugin_information_cache_key(
-					(object) compact( 'slug', 'locale' )
-				),
-				self::CACHE_GROUP
+			$cache_keys[] = self::plugin_information_cache_key(
+				(object) compact( 'slug', 'locale' )
 			);
+		}
+
+		if ( empty( $cache_keys ) ) {
+			return;
+		}
+
+		if ( function_exists( 'wp_cache_delete_multiple' ) ) {
+			wp_cache_delete_multiple( $cache_keys, self::CACHE_GROUP );
+		} else {
+			foreach ( $cache_keys as $cache_key ) {
+				wp_cache_delete( $cache_key, self::CACHE_GROUP );
+			}
 		}
 	}
 
@@ -255,8 +305,9 @@ class Plugins_Info_API {
 		}
 
 		// Fill in the plugin details
+		$cached_plugins = $this->get_cached_plugin_information_multiple( $response['plugins'], $request->locale );
 		foreach ( $response['plugins'] as $i => $plugin_slug ) {
-			$plugin = $this->plugin_information(
+			$plugin = $cached_plugins[ $plugin_slug ] ?? $this->plugin_information(
 				new Plugins_Info_API_Request(
 					array(
 						'slug'   => $plugin_slug,
@@ -264,6 +315,7 @@ class Plugins_Info_API {
 					)
 				), true
 			);
+			unset( $cached_plugins[ $plugin_slug ] );
 
 			// Don't include unknown plugins OR closed plugins.
 			if ( isset( $plugin['error'] ) ) {
