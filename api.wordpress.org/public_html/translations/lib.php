@@ -31,6 +31,15 @@ function find_all_translations_for_type_and_domain( $type, $domain = 'default', 
 	$translations = wp_cache_get( $cache_key, $cache_group );
 	if ( '_empty_' === $translations ) {
 		return array();
+	} elseif ( is_array( $translations ) ) {
+		$scheme = is_ssl() ? 'https://' : 'http://';
+		if ( ! empty( $translations[0]->package ) && 0 !== strpos( $translations[0]->package, $scheme ) ) {
+			foreach ( $translations as $i => $translation ) {
+				$translations[ $i ]          = clone $translation;
+				$translations[ $i ]->package = preg_replace( '#^https?://#', $scheme, $translation->package );
+			}
+		}
+		return $translations;
 	} elseif ( ! $translations ) {
 		$translations = $wpdb->get_results( $wpdb->prepare(
 			"SELECT language, version, updated FROM language_packs WHERE type = %s AND domain = %s AND active = 1",
