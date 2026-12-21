@@ -160,6 +160,10 @@ class Theme_Categorization_Controller extends WP_REST_Controller {
 	 * @return bool True if URL is valid, else false.
 	 */
 	public function validate_url( $value ) {
+		if ( ! is_string( $value ) ) {
+			return false;
+		}
+
 		$value = trim( strip_tags( stripslashes( $value ) ) );
 
 		if ( ! $value ) {
