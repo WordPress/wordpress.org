@@ -88,7 +88,7 @@ class Theme_Review_Stats extends WP_REST_Controller {
 	function get_start_date( $request ) {
 		$start_date = $request->get_param( 'startDate' );
 
-		if ( empty( $start_date ) || ! is_string( $start_date ) || ! strtotime( $start_date ) ) {
+		if ( empty( $start_date ) || ! is_string( $start_date ) || false === strtotime( $start_date ) ) {
 			$start_date = date( 'Y-m-d', strtotime( '-3 months' ) ); // Default to 3 months ago
 		}
 
