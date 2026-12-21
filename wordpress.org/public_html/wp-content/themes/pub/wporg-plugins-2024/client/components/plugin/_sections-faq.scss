@@ -42,9 +42,14 @@
 				all: inherit;
 				max-width: calc(100% - 60px);
 
-				&:hover, 
-				&:focus {
+				&:hover {
 					text-decoration: underline;
+				}
+
+				&:focus-visible {
+					border-radius: 2px;
+					outline: 1.5px solid var( --wp--custom--button--focus--border--color );
+					outline-offset: 2px;
 				}
 			}
 		}
