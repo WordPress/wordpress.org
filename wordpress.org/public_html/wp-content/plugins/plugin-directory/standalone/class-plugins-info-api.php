@@ -181,7 +181,12 @@ class Plugins_Info_API {
 		$key_to_slug = array();
 		foreach ( $slugs as $slug ) {
 			if ( $slug && is_string( $slug ) && preg_match( '/^[a-z0-9_-]+$/', $slug ) ) {
-				$key_to_slug[ self::plugin_information_cache_key( (object) compact( 'slug', 'locale' ) ) ] = $slug;
+				$key_to_slug[ self::plugin_information_cache_key(
+					(object) array(
+						'slug'   => $slug,
+						'locale' => $locale,
+					)
+				) ] = $slug;
 			}
 		}
 
@@ -209,7 +214,10 @@ class Plugins_Info_API {
 		$cache_keys = array();
 		foreach ( get_available_languages() as $locale ) {
 			$cache_keys[] = self::plugin_information_cache_key(
-				(object) compact( 'slug', 'locale' )
+				(object) array(
+					'slug'   => $slug,
+					'locale' => $locale,
+				)
 			);
 		}
 
