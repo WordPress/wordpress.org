@@ -162,7 +162,7 @@ class Rosetta_Translator_History {
 
 	/**
 	 * Returns the translation sets of the site's locale that a user added translations to,
-	 * with a count per status, most waiting first.
+	 * with a count per status, most waiting first. Like translate.wordpress.org, it only counts active originals.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -185,13 +185,15 @@ class Rosetta_Translator_History {
 					MAX( t.date_added ) AS last_added
 				FROM translate_translations AS t
 				INNER JOIN translate_translation_sets AS ts ON ts.id = t.translation_set_id
+				INNER JOIN translate_originals AS o ON o.id = t.original_id
 				INNER JOIN translate_projects AS p ON p.id = ts.project_id
 				LEFT JOIN translate_projects AS parent ON parent.id = p.parent_project_id
 				WHERE t.user_id = %d
 					AND ts.locale = %s
 					AND t.status != 'old'
+					AND o.status = '+active'
 				GROUP BY ts.id, ts.slug, p.id, p.path, p.name, parent.id, parent.name
-				ORDER BY waiting DESC, last_added DESC",
+				ORDER BY waiting DESC, last_added DESC, ts.id",
 				$user_id,
 				$this->gp_locale->slug
 			)
