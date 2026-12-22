@@ -50,14 +50,13 @@ body.route-pending-create {
 
 /* Other ways to log in, below the form: any number of buttons, and what they have to say. */
 #loginform ~ .button {
-	display: block;
 	width: 100%;
 	text-align: center;
 }
 
 #loginform ~ .button,
 #loginform ~ [role="status"]:not(:empty) {
-	margin-top: 12px;
+	margin: 12px 0 0;
 }
 
 /* Keep "Save Password" on the same row as "Generate Password". */
