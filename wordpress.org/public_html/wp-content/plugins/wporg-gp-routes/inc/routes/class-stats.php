@@ -216,13 +216,13 @@ class Stats extends GP_Route {
 				...$path_chunk
 			);
 			foreach ( $found_projects as $found_project ) {
-				$projects_by_path[ $found_project->path ] = $found_project;
+				$projects_by_path[ strtolower( $found_project->path ) ] = $found_project;
 			}
 		}
 
 		$project_ids = [];
 		foreach ( $items as $slug => $details ) {
-			$items[ $slug ]->project = $projects_by_path[ 'wp-' . $view . '/' . $slug ] ?? null;
+			$items[ $slug ]->project = $projects_by_path[ strtolower( 'wp-' . $view . '/' . $slug ) ] ?? null;
 			if ( ! $items[$slug]->project || ! $items[$slug]->project->active ) {
 				// Not all top-all-time plugins/themes have translation projects.
 				unset( $items[ $slug ] );
@@ -233,8 +233,8 @@ class Stats extends GP_Route {
 				// For plugins, we're ignoring the Readme projects as they're not immediately useful.
 				// The display will use the "Code Stable" if present, else "Code Development"
 				$code_project =
-					( $projects_by_path[ 'wp-' . $view . '/' . $slug . '/stable' ] ?? null ) ?:
-					( $projects_by_path[ 'wp-' . $view . '/' . $slug . '/dev' ] ?? null );
+					( $projects_by_path[ strtolower( 'wp-' . $view . '/' . $slug . '/stable' ) ] ?? null ) ?:
+					( $projects_by_path[ strtolower( 'wp-' . $view . '/' . $slug . '/dev' ) ] ?? null );
 
 				// No code project? This happens when the plugin isn't translatable. The readme projects still exist though.
 				if ( ! $code_project ) {
