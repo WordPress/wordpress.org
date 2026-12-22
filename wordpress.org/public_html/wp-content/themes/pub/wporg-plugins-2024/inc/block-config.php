@@ -368,7 +368,7 @@ function filter_site_title_block( $block_content ) {
 	);
 
 	// Use "Plugins" in the local navigation, to match the global header and the homepage hero.
-	$site_name = esc_html( get_bloginfo( 'name', 'display' ) );
+	$site_name = esc_html( get_bloginfo( 'name' ) );
 	if ( '' !== $site_name ) {
 		$block_content = str_replace(
 			'>' . $site_name . '</a>',
