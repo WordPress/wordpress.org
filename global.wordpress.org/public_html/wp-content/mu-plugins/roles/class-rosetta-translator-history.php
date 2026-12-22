@@ -193,6 +193,7 @@ class Rosetta_Translator_History {
 					SUM( t.status = 'rejected' ) AS rejected,
 					SUM( t.status = 'old' ) AS old,
 					SUM( t.status = 'current' AND t.user_id_last_modified = t.user_id ) AS self_approved,
+					MIN( IF( t.date_added > '1000-01-01', t.date_added, NULL ) ) AS first_added,
 					MAX( t.date_added ) AS last_added
 				FROM translate_translations AS t
 				INNER JOIN translate_translation_sets AS ts ON ts.id = t.translation_set_id

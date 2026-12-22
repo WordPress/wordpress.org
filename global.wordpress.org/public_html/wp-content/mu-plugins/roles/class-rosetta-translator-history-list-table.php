@@ -89,6 +89,7 @@ class Rosetta_Translator_History_List_Table extends WP_List_Table {
 			'current'          => __( 'Current', 'rosetta' ),
 			'rejected'         => __( 'Rejected', 'rosetta' ),
 			'old'              => __( 'Replaced', 'rosetta' ),
+			'first_added'      => __( 'First added', 'rosetta' ),
 			'last_added'       => __( 'Last added', 'rosetta' ),
 		);
 	}
@@ -152,12 +153,32 @@ class Rosetta_Translator_History_List_Table extends WP_List_Table {
 	}
 
 	/**
+	 * Prints the date the user first added a translation to the set.
+	 *
+	 * @param object $set Translation set.
+	 */
+	public function column_first_added( $set ) {
+		$this->print_date( $set->first_added );
+	}
+
+	/**
 	 * Prints the date the user last added a translation to the set.
 	 *
 	 * @param object $set Translation set.
 	 */
 	public function column_last_added( $set ) {
-		echo esc_html( get_date_from_gmt( $set->last_added, get_option( 'date_format' ) ) );
+		$this->print_date( $set->last_added );
+	}
+
+	/**
+	 * Prints a date from the translations table, or nothing when it is empty or a zero date.
+	 *
+	 * @param string|null $date Date in GMT, as stored.
+	 */
+	private function print_date( $date ) {
+		if ( $date && $date > '1000-01-01' ) {
+			echo esc_html( get_date_from_gmt( $date, get_option( 'date_format' ) ) );
+		}
 	}
 
 	/**
