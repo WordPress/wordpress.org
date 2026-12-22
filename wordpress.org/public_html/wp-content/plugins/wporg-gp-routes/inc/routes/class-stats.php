@@ -197,7 +197,7 @@ class Stats extends GP_Route {
 			die();
 		}
 
-		// Batch-load all required GlotPress projects instead of issuing 500–1,500 individual by_path() queries.
+		// Batch-load all required GlotPress projects.
 		$project_paths = array();
 		foreach ( array_keys( $items ) as $slug ) {
 			$base_path       = 'wp-' . $view . '/' . $slug;
