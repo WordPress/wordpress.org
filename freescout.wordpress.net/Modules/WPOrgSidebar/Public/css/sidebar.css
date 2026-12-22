@@ -102,11 +102,11 @@
 
 /* Colors follow the author card on the plugin edit screen: open, requested, approved, inactive, and closed or rejected. */
 .wporg-sidebar-item.is-open :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #007017;
+	color: #005c12;
 }
 
 .wporg-sidebar-item.is-requested :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #135e96;
+	color: #0a4b78;
 }
 
 .wporg-sidebar-item.is-approved :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
@@ -127,7 +127,7 @@
 }
 
 .dm .wporg-sidebar-item.is-requested :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #72aee6;
+	color: #9ec2e6;
 }
 
 .dm .wporg-sidebar-item.is-approved :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
