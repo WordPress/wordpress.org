@@ -88,6 +88,7 @@ class Rosetta_Translator_History_List_Table extends WP_List_Table {
 			'fuzzy'            => __( 'Fuzzy', 'rosetta' ),
 			'current'          => __( 'Current', 'rosetta' ),
 			'rejected'         => __( 'Rejected', 'rosetta' ),
+			'old'              => __( 'Replaced', 'rosetta' ),
 			'last_added'       => __( 'Last added', 'rosetta' ),
 		);
 	}
@@ -138,10 +139,15 @@ class Rosetta_Translator_History_List_Table extends WP_List_Table {
 			return;
 		}
 
+		$columns = $this->get_columns();
+		$project = $set->parent_name ? $set->parent_name . ' / ' . $set->name : $set->name;
+
 		printf(
-			'<a href="%s">%s</a>',
+			'<a href="%1$s">%2$s<span class="screen-reader-text"> %3$s</span></a>',
 			esc_url( $this->get_set_url( $set, $column_name ) ),
-			esc_html( number_format_i18n( $count ) )
+			esc_html( number_format_i18n( $count ) ),
+			/* translators: 1: Translation status, for example Waiting. 2: Project name. */
+			esc_html( sprintf( __( '%1$s in %2$s', 'rosetta' ), $columns[ $column_name ], $project ) )
 		);
 	}
 
@@ -161,7 +167,7 @@ class Rosetta_Translator_History_List_Table extends WP_List_Table {
 	 * @param string $status Optional. Status to filter by. Default all of the user's translations.
 	 * @return string URL.
 	 */
-	private function get_set_url( $set, $status = 'current_or_waiting_or_changesrequested_or_fuzzy_or_rejected' ) {
+	private function get_set_url( $set, $status = 'current_or_waiting_or_changesrequested_or_fuzzy_or_rejected_or_old' ) {
 		return add_query_arg(
 			array(
 				'filters[user_login]' => rawurlencode( $this->user->user_login ),

@@ -16,9 +16,9 @@ class Rosetta_Translator_History {
 	const PAGE_SLUG = 'translator-history';
 
 	/**
-	 * Translation statuses the page counts. 'old' is left out: those were replaced by a newer translation.
+	 * Translation statuses the page counts. 'old' are translations replaced by a newer one.
 	 */
-	const STATUSES = array( 'waiting', 'changesrequested', 'fuzzy', 'current', 'rejected' );
+	const STATUSES = array( 'waiting', 'changesrequested', 'fuzzy', 'current', 'rejected', 'old' );
 
 	/**
 	 * GlotPress locale of the current site.
@@ -40,6 +40,13 @@ class Rosetta_Translator_History {
 	 * @var object[]
 	 */
 	private $history = array();
+
+	/**
+	 * All-time suggested and approved counts of the user in the site's locale.
+	 *
+	 * @var object|null
+	 */
+	private $all_time = null;
 
 	/**
 	 * List table of the user's translation sets.
@@ -93,10 +100,6 @@ class Rosetta_Translator_History {
 			$user_input = sanitize_text_field( wp_unslash( $_POST['user'] ) );
 			$user       = get_user_by( 'login', $user_input );
 
-			if ( ! $user && false !== strpos( $user_input, '@' ) ) {
-				$user = get_user_by( 'email', $user_input );
-			}
-
 			if ( ! $user && is_numeric( $user_input ) ) {
 				$user = get_user_by( 'id', (int) $user_input );
 			}
@@ -119,7 +122,18 @@ class Rosetta_Translator_History {
 			return;
 		}
 
-		$this->history = $this->get_history( $this->user->ID );
+		// Paging reuses the sets of the first page for a few minutes, so every page has the same order.
+		$cache_key = $this->user->ID . ':' . $this->gp_locale->slug;
+		$history   = false;
+		if ( ! empty( $_GET['paged'] ) && absint( $_GET['paged'] ) > 1 ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$history = wp_cache_get( $cache_key, 'rosetta-translator-history' );
+		}
+		if ( false === $history ) {
+			$history = $this->get_history( $this->user->ID );
+			wp_cache_set( $cache_key, $history, 'rosetta-translator-history', 5 * MINUTE_IN_SECONDS );
+		}
+		$this->history  = $history;
+		$this->all_time = $this->get_all_time( $this->user->ID );
 
 		// Created before the admin header, which reads the screen's columns.
 		require_once __DIR__ . '/class-rosetta-translator-history-list-table.php';
@@ -136,10 +150,13 @@ class Rosetta_Translator_History {
 	 * Renders the page.
 	 */
 	public function render_page() {
-		$user       = $this->user;
-		$list_table = $this->list_table;
-		$totals     = array_fill_keys( self::STATUSES, 0 );
-		$role_names = array();
+		$user          = $this->user;
+		$list_table    = $this->list_table;
+		$all_time      = $this->all_time;
+		$gp_locale     = $this->gp_locale;
+		$totals        = array_fill_keys( self::STATUSES, 0 );
+		$self_approved = 0;
+		$role_names    = array();
 
 		if ( $user ) {
 			$list_table->prepare_items();
@@ -148,6 +165,7 @@ class Rosetta_Translator_History {
 				foreach ( self::STATUSES as $status ) {
 					$totals[ $status ] += (int) $set->$status;
 				}
+				$self_approved += (int) $set->self_approved;
 			}
 
 			foreach ( $user->roles as $user_role ) {
@@ -163,6 +181,7 @@ class Rosetta_Translator_History {
 	/**
 	 * Returns the translation sets of the site's locale that a user added translations to,
 	 * with a count per status, most waiting first. Like translate.wordpress.org, it only counts active originals.
+	 * Replaced translations are counted as 'old'.
 	 *
 	 * @global wpdb $wpdb WordPress database abstraction object.
 	 *
@@ -182,6 +201,8 @@ class Rosetta_Translator_History {
 					SUM( t.status = 'fuzzy' ) AS fuzzy,
 					SUM( t.status = 'current' ) AS current,
 					SUM( t.status = 'rejected' ) AS rejected,
+					SUM( t.status = 'old' ) AS old,
+					SUM( t.status = 'current' AND t.user_id_last_modified = t.user_id ) AS self_approved,
 					MAX( t.date_added ) AS last_added
 				FROM translate_translations AS t
 				INNER JOIN translate_translation_sets AS ts ON ts.id = t.translation_set_id
@@ -190,7 +211,6 @@ class Rosetta_Translator_History {
 				LEFT JOIN translate_projects AS parent ON parent.id = p.parent_project_id
 				WHERE t.user_id = %d
 					AND ts.locale = %s
-					AND t.status != 'old'
 					AND o.status = '+active'
 				GROUP BY ts.id, ts.slug, p.id, p.path, p.name, parent.id, parent.name
 				ORDER BY waiting DESC, last_added DESC, ts.id",
@@ -198,5 +218,30 @@ class Rosetta_Translator_History {
 				$this->gp_locale->slug
 			)
 		);
+	}
+
+	/**
+	 * Returns the user's all-time suggested and approved counts in the site's locale, kept by wporg-gp-custom-stats.
+	 * Unlike the history, these include translations that were later replaced and strings that were removed.
+	 *
+	 * @global wpdb $wpdb WordPress database abstraction object.
+	 *
+	 * @param int $user_id User ID.
+	 * @return object|null Counts and the first date (null for rows without a valid date), or null when nothing was counted.
+	 */
+	private function get_all_time( $user_id ) {
+		global $wpdb;
+
+		$all_time = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT SUM( suggested ) AS suggested, SUM( accepted ) AS accepted, MIN( IF( date_added > '1000-01-01', date_added, NULL ) ) AS since
+				FROM translate_user_translations_count
+				WHERE user_id = %d AND locale = %s",
+				$user_id,
+				$this->gp_locale->slug
+			)
+		);
+
+		return ( $all_time && null !== $all_time->suggested ) ? $all_time : null;
 	}
 }
