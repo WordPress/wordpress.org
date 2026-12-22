@@ -103,6 +103,14 @@ function wporg_robots_prefix_sitemaps( $robots ) {
 	}
 
 	if ( $should_include_subsite_sitemaps && '/' === $blog_details->path ) {
+		$cache_key        = 'subsite_sitemaps:' . $blog_details->site_id . ':' . $blog_details->domain;
+		$subsite_sitemaps = wp_cache_get( $cache_key, 'wporg-robots' );
+		if ( false !== $subsite_sitemaps ) {
+			return $subsite_sitemaps . $robots;
+		}
+
+		$original_robots = $robots;
+
 		// Check all subsites.
 		$sites = get_sites( [
 			'network_id' => $blog_details->site_id,
@@ -136,6 +144,7 @@ function wporg_robots_prefix_sitemaps( $robots ) {
 			restore_current_blog();
 		}
 
+		wp_cache_set( $cache_key, substr( $robots, 0, strlen( $robots ) - strlen( $original_robots ) ), 'wporg-robots', HOUR_IN_SECONDS );
 	}
 
 	return $robots;
