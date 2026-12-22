@@ -42,13 +42,6 @@ class Rosetta_Translator_History {
 	private $history = array();
 
 	/**
-	 * All-time suggested and approved counts of the user in the site's locale.
-	 *
-	 * @var object|null
-	 */
-	private $all_time = null;
-
-	/**
 	 * List table of the user's translation sets.
 	 *
 	 * @var Rosetta_Translator_History_List_Table|null
@@ -132,8 +125,7 @@ class Rosetta_Translator_History {
 			$history = $this->get_history( $this->user->ID );
 			wp_cache_set( $cache_key, $history, 'rosetta-translator-history', 5 * MINUTE_IN_SECONDS );
 		}
-		$this->history  = $history;
-		$this->all_time = $this->get_all_time( $this->user->ID );
+		$this->history = $history;
 
 		// Created before the admin header, which reads the screen's columns.
 		require_once __DIR__ . '/class-rosetta-translator-history-list-table.php';
@@ -152,8 +144,6 @@ class Rosetta_Translator_History {
 	public function render_page() {
 		$user          = $this->user;
 		$list_table    = $this->list_table;
-		$all_time      = $this->all_time;
-		$gp_locale     = $this->gp_locale;
 		$totals        = array_fill_keys( self::STATUSES, 0 );
 		$self_approved = 0;
 		$role_names    = array();
@@ -218,30 +208,5 @@ class Rosetta_Translator_History {
 				$this->gp_locale->slug
 			)
 		);
-	}
-
-	/**
-	 * Returns the user's all-time suggested and approved counts in the site's locale, kept by wporg-gp-custom-stats.
-	 * Unlike the history, these include translations that were later replaced and strings that were removed.
-	 *
-	 * @global wpdb $wpdb WordPress database abstraction object.
-	 *
-	 * @param int $user_id User ID.
-	 * @return object|null Counts and the first date (null for rows without a valid date), or null when nothing was counted.
-	 */
-	private function get_all_time( $user_id ) {
-		global $wpdb;
-
-		$all_time = $wpdb->get_row(
-			$wpdb->prepare(
-				"SELECT SUM( suggested ) AS suggested, SUM( accepted ) AS accepted, MIN( IF( date_added > '1000-01-01', date_added, NULL ) ) AS since
-				FROM translate_user_translations_count
-				WHERE user_id = %d AND locale = %s",
-				$user_id,
-				$this->gp_locale->slug
-			)
-		);
-
-		return ( $all_time && null !== $all_time->suggested ) ? $all_time : null;
 	}
 }
