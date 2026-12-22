@@ -100,29 +100,50 @@
 	margin-right: 4px;
 }
 
-.wporg-sidebar-item.is-warning :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #634200;
+/* Colors follow the author card on the plugin edit screen: open, requested, approved, inactive, and closed or rejected. */
+.wporg-sidebar-item.is-open :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #007017;
 }
 
-/* Dark mode has no status text colors, so these use lighter shades of the same hues. */
-.dm .wporg-sidebar-item.is-warning :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #f0c33c;
+.wporg-sidebar-item.is-requested :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #135e96;
 }
 
-.wporg-sidebar-item.is-error :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #8c1616;
+.wporg-sidebar-item.is-approved :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #674399;
 }
 
-.dm .wporg-sidebar-item.is-error :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
-	color: #ffabaf;
-}
-
-.wporg-sidebar-item.is-muted :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+.wporg-sidebar-item.is-inactive :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
 	color: var( --fs-text-soft, #4a5561 );
 }
 
-.wporg-sidebar-item.is-muted .wporg-sidebar-item-title {
+.wporg-sidebar-item:is(.is-closed, .is-rejected) :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #8c1616;
+}
+
+/* Dark mode has no status text colors, so these use lighter shades of the same hues. */
+.dm .wporg-sidebar-item.is-open :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #68de7c;
+}
+
+.dm .wporg-sidebar-item.is-requested :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #72aee6;
+}
+
+.dm .wporg-sidebar-item.is-approved :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #c4b2e8;
+}
+
+.dm .wporg-sidebar-item:is(.is-closed, .is-rejected) :is(.wporg-sidebar-item-title, .wporg-sidebar-item-status) {
+	color: #ffabaf;
+}
+
+.wporg-sidebar-item:is(.is-inactive, .is-rejected) .wporg-sidebar-item-title {
 	font-weight: 400;
+}
+
+.wporg-sidebar-item.is-rejected .wporg-sidebar-item-title {
+	text-decoration: line-through;
 }
 
 /* The age and links end the meta line, which wraps beside them, so they line up down the list. */

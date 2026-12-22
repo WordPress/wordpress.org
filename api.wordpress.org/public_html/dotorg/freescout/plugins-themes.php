@@ -258,7 +258,7 @@ function render_items( array $post_ids, string $mailbox_email ): array {
 				),
 				'links' => $links,
 			),
-			get_item_status( $post->post_status, $reviewer, $close_reason, $rejection )
+			get_item_status( $post->post_status, $reviewer, $close_reason, $rejection, $last_updated )
 		);
 	}
 

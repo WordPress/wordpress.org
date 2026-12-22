@@ -22,11 +22,18 @@
 	const TONES = [ 'success', 'warning', 'error', 'neutral' ];
 
 	/**
-	 * Item tones the stylesheet colors titles and status lines in.
+	 * Item tones the stylesheet colors titles and status lines in, by the statuses of plugins and themes.
 	 *
 	 * @type {string[]}
 	 */
-	const ITEM_TONES = [ 'warning', 'error', 'muted' ];
+	const ITEM_TONES = [
+		'open',
+		'requested',
+		'approved',
+		'inactive',
+		'closed',
+		'rejected',
+	];
 
 	/**
 	 * Icons an item's links may use: glyphicons, and a shield the stylesheet draws, as there's no glyphicon for one.
