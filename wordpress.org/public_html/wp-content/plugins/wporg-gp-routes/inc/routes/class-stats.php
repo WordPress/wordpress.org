@@ -222,7 +222,7 @@ class Stats extends GP_Route {
 
 		$project_ids = [];
 		foreach ( $items as $slug => $details ) {
-			$items[$slug]->project = $projects_by_path[ 'wp-' . $view . '/' . $slug ] ?? null;
+			$items[ $slug ]->project = $projects_by_path[ 'wp-' . $view . '/' . $slug ] ?? null;
 			if ( ! $items[$slug]->project || ! $items[$slug]->project->active ) {
 				// Not all top-all-time plugins/themes have translation projects.
 				unset( $items[ $slug ] );
