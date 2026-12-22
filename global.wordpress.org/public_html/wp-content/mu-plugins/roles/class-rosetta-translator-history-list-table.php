@@ -98,7 +98,7 @@ class Rosetta_Translator_History_List_Table extends WP_List_Table {
 	public function no_items() {
 		printf(
 			/* translators: %s: Language name. */
-			esc_html__( 'This user hasn’t added any translations in %s.', 'rosetta' ),
+			esc_html__( 'No translations to show for this user in %s.', 'rosetta' ),
 			esc_html( $this->gp_locale->native_name )
 		);
 	}
