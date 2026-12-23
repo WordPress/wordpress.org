@@ -63,6 +63,16 @@ class Base {
 	}
 
 	/**
+	 * A validation callback for REST API Requests to ensure a parameter is a single value.
+	 *
+	 * @param mixed $value The parameter to be checked.
+	 * @return bool Whether the parameter is a scalar.
+	 */
+	public function validate_scalar_callback( $value ) {
+		return is_scalar( $value );
+	}
+
+	/**
 	 * A Permission Check callback which validates the request against the internal api-call token.
 	 *
 	 * @param \WP_REST_Request $request The Rest API Request.
