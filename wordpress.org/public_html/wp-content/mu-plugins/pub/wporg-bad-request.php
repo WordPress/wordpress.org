@@ -258,6 +258,21 @@ add_action( 'admin_init', function() {
 } );
 
 /**
+ * Detect bp-classic private message requests on sites without the BuddyPress messages component.
+ *
+ * The AJAX handler is registered regardless, and its template calls bp_has_message_threads().
+ *
+ * @see bp_dtheme_messages_template_loader()
+ */
+function check_bp_messages_component() {
+	if ( ! function_exists( 'bp_has_message_threads' ) ) {
+		die_bad_request( 'messages_filter without the BuddyPress messages component' );
+	}
+}
+add_action( 'wp_ajax_messages_filter', __NAMESPACE__ . '\check_bp_messages_component', 9 );
+add_action( 'wp_ajax_nopriv_messages_filter', __NAMESPACE__ . '\check_bp_messages_component', 9 );
+
+/**
  * Detect badly formed XMLRPC requests.
  * pingback.ping is not a valid multicall target, blocking due to the excessive requests.
  */
