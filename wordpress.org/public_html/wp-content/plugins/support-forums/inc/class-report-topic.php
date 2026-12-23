@@ -803,7 +803,6 @@ The WordPress.org Team',
 				'post_type'              => 'reported_topics',
 				'post_parent'            => $topic_id,
 				'posts_per_page'         => -1,
-				'no_found_rows'          => true,
 				'update_post_term_cache' => false,
 			)
 		);
