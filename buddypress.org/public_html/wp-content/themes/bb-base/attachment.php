@@ -4,16 +4,13 @@ if ( have_posts() ) :
 	while ( have_posts() ) :
 		the_post();
 
-		// This also populates the iconsize for the next line
 		$attachment_link = get_the_attachment_link($post->ID, true, array(450, 800));
-		$_post = &get_post($post->ID);
-		$classname = ($_post->iconsize[0] <= 128 ? 'small' : '') . 'attachment'; // This lets us style narrow icons specially
 		?>
 
 		<div class="post" id="post-<?php the_ID(); ?>">
 			<h1><a href="<?php the_permalink() ?>" rel="bookmark" title="<?php printf( esc_attr__( 'Permanent Link to %s', 'bborg' ), the_title_attribute( [ 'echo' => false ] ) ); ?>"><?php the_title(); ?></a></h1>
 			<label class="date"><?php the_time( 'F jS, Y' ); ?></label>
-			<p class="<?php echo esc_attr( $classname ); ?>"><?php echo wp_kses_post( $attachment_link ); ?><br /><?php echo esc_html( basename( $post->guid ) ); ?></p>
+			<p class="attachment"><?php echo wp_kses_post( $attachment_link ); ?><br /><?php echo esc_html( basename( $post->guid ) ); ?></p>
 			<?php
 				the_content( esc_html__( 'Check it out!', 'bborg' ) );
 				wp_link_pages( array(
