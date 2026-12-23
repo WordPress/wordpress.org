@@ -255,7 +255,6 @@ class Locale extends GP_Route {
 			$icon_project     = $project;
 			$icon_sub_project = $sub_project;
 
-			// The Waiting tab will have $sub_project's which are not sub-projects of $project
 			if ( $icon_sub_project->parent_project_id && (int) $icon_sub_project->parent_project_id !== (int) $icon_project->id ) {
 				$parent = GP::$project->get( (int) $icon_sub_project->parent_project_id );
 				if ( $parent ) {
