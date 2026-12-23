@@ -71,6 +71,26 @@ class Import_Connectors_Test extends TestCase {
 	}
 
 	/**
+	 * An object keyed by "0" is valid, but a JSON list must not have its indexes read as IDs.
+	 */
+	public function test_rejects_json_lists(): void {
+		$entry = '{"name":"Zero","type":"ai_provider","authentication":{"method":"none"}}';
+
+		$this->assertSame( array( '0' ), array_column( Import::parse_connector_json( '{"0":' . $entry . '}' ), 'id' ) );
+		$this->assertSame( array(), Import::parse_connector_json( '[' . $entry . ']' ) );
+		$this->assertSame( array(), Import::parse_connector_json( '[]' ) );
+	}
+
+	/**
+	 * An ID with a trailing newline is not a valid ID.
+	 */
+	public function test_rejects_ids_with_trailing_newline(): void {
+		$json = '{"abc\\n":{"name":"Newline","type":"ai_provider","authentication":{"method":"none"}}}';
+
+		$this->assertSame( array(), Import::parse_connector_json( $json ) );
+	}
+
+	/**
 	 * Entries missing a valid ID, name, type or authentication method, and files that aren't a JSON object, add no connectors.
 	 */
 	public function test_skips_invalid_entries(): void {

@@ -1729,8 +1729,9 @@ class Import {
 	 * @return array[] List of connectors with `id`, `name`, `type` and `authentication` keys.
 	 */
 	public static function parse_connector_json( $contents ) {
+		// Decode once without `true` too: as arrays, a JSON list looks like an object keyed by number.
 		$decoded = json_decode( $contents, true );
-		if ( ! is_array( $decoded ) ) {
+		if ( ! is_array( $decoded ) || ! is_object( json_decode( $contents ) ) ) {
 			return array();
 		}
 
@@ -1738,7 +1739,7 @@ class Import {
 		foreach ( $decoded as $id => $connector ) {
 			$id = (string) $id;
 			if (
-				! preg_match( '/^[a-z0-9_-]+$/', $id ) ||
+				! preg_match( '/^[a-z0-9_-]+\z/', $id ) ||
 				! is_array( $connector ) ||
 				! is_string( $connector['name'] ?? null ) || '' === $connector['name'] ||
 				! is_string( $connector['type'] ?? null ) || '' === $connector['type'] ||
