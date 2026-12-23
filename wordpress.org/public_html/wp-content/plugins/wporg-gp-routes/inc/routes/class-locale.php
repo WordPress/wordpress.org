@@ -182,11 +182,11 @@ class Locale extends GP_Route {
 			return $this->die_with_404();
 		}
 
-		$project_status = $project_icons = array();
-		foreach ( $sub_projects as $key => $sub_project ) {
+		$project_status = array();
+		foreach ( $sub_projects as $sub_project ) {
 			$project_status[ $sub_project->id ] = $this->get_project_status( $sub_project, $locale_slug, $set_slug );
-			$project_icons[ $sub_project->id ] = $this->get_project_icon( $project, $sub_project );
 		}
+		$project_icons = $this->get_project_icons( $project, $sub_projects );
 
 		$contributors_count = Plugin::get_contributors_count();
 
@@ -284,106 +284,149 @@ class Locale extends GP_Route {
 	}
 
 	/**
-	 * Returns markup for project icons.
+	 * Returns markup for project icons, batching plugin directory lookups into one switch_to_blog().
 	 *
-	 * @param GP_Project $project     A GlotPress project.
-	 * @param GP_Project $sub_project A sub project of a GlotPress project.
-	 * @param int        $size        Size of icon.
+	 * @param object   $project      A GlotPress project.
+	 * @param object[] $sub_projects List of sub-projects.
+	 * @param int      $size         Size of icon.
+	 * @return array HTML markup of icons, keyed by sub-project ID.
+	 */
+	private function get_project_icons( $project, array $sub_projects, int $size = 128 ): array {
+		$icons                 = [];
+		$plugin_post_ids       = [];
+		$can_load_plugin_icons = class_exists( 'WordPressdotorg\Plugin_Directory\Template' );
+		$meta_dashicons        = [
+			'forums'            => 'format-chat',
+			'rosetta'           => 'admin-site',
+			'plugins'           => 'admin-plugins',
+			'plugins-v3'        => 'admin-plugins',
+			'themes'            => 'admin-appearance',
+			'wordcamp'          => 'tickets',
+			'pattern-directory' => 'art',
+		];
+
+		foreach ( $sub_projects as $sub_project ) {
+			$icon_project     = $project;
+			$icon_sub_project = $sub_project;
+
+			// The Waiting tab will have $sub_project's which are not sub-projects of $project
+			if ( $icon_sub_project->parent_project_id && (int) $icon_sub_project->parent_project_id !== (int) $icon_project->id ) {
+				$parent = $this->get_project_by_id( (int) $icon_sub_project->parent_project_id );
+				if ( $parent ) {
+					$icon_project = $parent;
+
+					// In the case of Plugins, we may need to go up another level yet.
+					if ( ! empty( $parent->parent_project_id ) ) {
+						$grand_parent = $this->get_project_by_id( (int) $parent->parent_project_id );
+						if ( $grand_parent ) {
+							$icon_sub_project = $parent;
+							$icon_project     = $grand_parent;
+						}
+					}
+				}
+			}
+
+			switch ( $icon_project->slug ) {
+				case 'wp':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'wordpress-alt', 'wordpress-icon' );
+					break;
+
+				case 'meta':
+					if ( isset( $meta_dashicons[ $icon_sub_project->slug ] ) ) {
+						$icons[ $sub_project->id ] = $this->render_dashicon( $meta_dashicons[ $icon_sub_project->slug ] );
+					} elseif ( in_array( $icon_sub_project->slug, [ 'browsehappy', 'openverse' ], true ) ) {
+						$image_url                 = plugins_url(
+							sprintf( 'templates/images/%s.png', $icon_sub_project->slug ),
+							'wporg-gp-customizations/wporg-gp-customizations.php'
+						);
+						$icons[ $sub_project->id ] = sprintf(
+							'<div class="icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
+							esc_url( $image_url ),
+							$size,
+							$size
+						);
+					} else {
+						$icons[ $sub_project->id ] = $this->render_dashicon( 'networking' );
+					}
+					break;
+
+				case 'wp-themes':
+					$screenshot = gp_get_meta( 'wp-themes', $icon_sub_project->id, 'screenshot' );
+					if ( $screenshot ) {
+						$icons[ $sub_project->id ] = sprintf(
+							'<div class="theme icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
+							esc_url( 'https://i0.wp.com/' . $screenshot . '?w=' . ( $size * 2 ) . '&strip=all' ),
+							$size,
+							$size
+						);
+					} else {
+						$icons[ $sub_project->id ] = $this->render_dashicon( 'admin-appearance' );
+					}
+					break;
+
+				case 'wp-plugins':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'admin-plugins' );
+
+					if ( $can_load_plugin_icons ) {
+						$directory_post_id = (int) gp_get_meta( 'wp-plugins', $icon_sub_project->id, 'directory-post-id' );
+						if ( $directory_post_id ) {
+							$plugin_post_ids[ $sub_project->id ] = $directory_post_id;
+						}
+					}
+					break;
+
+				case 'apps':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'smartphone' );
+					break;
+
+				case 'patterns':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'art' );
+					break;
+
+				default:
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'translation' );
+					break;
+			}
+		}
+
+		if ( $plugin_post_ids ) {
+			$unique_post_ids = array_values( array_unique( $plugin_post_ids ) );
+			$plugin_icons    = [];
+
+			switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
+
+			if ( count( $unique_post_ids ) > 1 ) {
+				wp_cache_get_multiple( $unique_post_ids, 'posts' );
+				update_postmeta_cache( $unique_post_ids );
+			}
+
+			foreach ( $unique_post_ids as $post_id ) {
+				$plugin_icons[ $post_id ] = \WordPressdotorg\Plugin_Directory\Template::get_plugin_icon( $post_id, 'html' );
+			}
+
+			restore_current_blog();
+
+			foreach ( $plugin_post_ids as $sub_project_id => $post_id ) {
+				if ( ! empty( $plugin_icons[ $post_id ] ) ) {
+					$icons[ $sub_project_id ] = $plugin_icons[ $post_id ];
+				}
+			}
+		}
+
+		return $icons;
+	}
+
+	/**
+	 * Returns markup for a single project icon.
+	 *
+	 * @param object $project     A GlotPress project.
+	 * @param object $sub_project A sub project of a GlotPress project.
+	 * @param int    $size        Size of icon.
 	 * @return string HTML markup of an icon.
 	 */
 	private function get_project_icon( $project, $sub_project, $size = 128 ) {
-		// The Waiting tab will have $sub_project's which are not sub-projects of $project
-		if ( $sub_project->parent_project_id && (int) $sub_project->parent_project_id !== (int) $project->id ) {
-			$parent = $this->get_project_by_id( $sub_project->parent_project_id );
-			if ( $parent ) {
-				$project = $parent;
-
-				// In the case of Plugins, we may need to go up another level yet.
-				if ( ! empty( $parent->parent_project_id ) ) {
-					$grand_parent = $this->get_project_by_id( $parent->parent_project_id );
-					if ( $grand_parent ) {
-						$sub_project = $parent;
-						$project     = $grand_parent;
-					}
-				}
-			}
-		}
-
-		if ( 'wp' === $project->slug ) {
-			return $this->render_dashicon( 'wordpress-alt', 'wordpress-icon' );
-		}
-
-		if ( 'meta' === $project->slug ) {
-			$meta_dashicons = [
-				'forums'            => 'format-chat',
-				'rosetta'           => 'admin-site',
-				'plugins'           => 'admin-plugins',
-				'plugins-v3'        => 'admin-plugins',
-				'themes'            => 'admin-appearance',
-				'wordcamp'          => 'tickets',
-				'pattern-directory' => 'art',
-			];
-
-			if ( isset( $meta_dashicons[ $sub_project->slug ] ) ) {
-				return $this->render_dashicon( $meta_dashicons[ $sub_project->slug ] );
-			}
-
-			if ( in_array( $sub_project->slug, [ 'browsehappy', 'openverse' ], true ) ) {
-				$image_file = sprintf( 'templates/images/%s.png', $sub_project->slug );
-				$image_url  = plugins_url( $image_file, 'wporg-gp-customizations/wporg-gp-customizations.php' );
-
-				return sprintf(
-					'<div class="icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
-					esc_url( $image_url ),
-					(int) $size,
-					(int) $size
-				);
-			}
-
-			return $this->render_dashicon( 'networking' );
-		}
-
-		if ( 'wp-themes' === $project->slug ) {
-			$screenshot = gp_get_meta( 'wp-themes', $sub_project->id, 'screenshot' );
-			if ( $screenshot ) {
-				return sprintf(
-					'<div class="theme icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
-					esc_url( 'https://i0.wp.com/' . $screenshot . '?w=' . ( (int) $size * 2 ) . '&strip=all' ),
-					(int) $size,
-					(int) $size
-				);
-			}
-
-			return $this->render_dashicon( 'admin-appearance' );
-		}
-
-		if ( 'wp-plugins' === $project->slug ) {
-			if ( class_exists( 'WordPressdotorg\Plugin_Directory\Template' ) ) {
-				$directory_post_id = gp_get_meta( 'wp-plugins', $sub_project->id, 'directory-post-id' );
-				if ( $directory_post_id ) {
-					switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
-					$icon = \WordPressdotorg\Plugin_Directory\Template::get_plugin_icon( $directory_post_id, 'html' );
-					restore_current_blog();
-
-					if ( $icon ) {
-						return $icon;
-					}
-				}
-			}
-
-			return $this->render_dashicon( 'admin-plugins' );
-		}
-
-		$project_dashicons = [
-			'apps'     => 'smartphone',
-			'patterns' => 'art',
-		];
-
-		if ( isset( $project_dashicons[ $project->slug ] ) ) {
-			return $this->render_dashicon( $project_dashicons[ $project->slug ] );
-		}
-
-		return $this->render_dashicon( 'translation' );
+		return $this->get_project_icons( $project, [ $sub_project ], (int) $size )[ $sub_project->id ]
+			?? $this->render_dashicon( 'translation' );
 	}
 
 	/**
