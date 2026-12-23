@@ -341,8 +341,8 @@ class Locale extends GP_Route {
 			switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
 
 			if ( count( $unique_post_ids ) > 1 ) {
-				wp_cache_get_multiple( $unique_post_ids, 'posts' );
-				update_postmeta_cache( $unique_post_ids );
+				// This function is no longer marked as "private" since WP 6.1.
+				_prime_post_caches( $unique_post_ids, false );
 			}
 
 			foreach ( $unique_post_ids as $post_id ) {
