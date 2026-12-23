@@ -192,8 +192,8 @@ class WPorg_Handbook_Navigation {
 		// The list of pages varies by this, so the cache key must account for it.
 		$can_read_private = current_user_can( get_post_type_object( $post_type )->cap->read_private_posts );
 
-		// Cache key includes post type, parent ID, sort column, private-read capability, and optional exclusions.
-		$cache_key = 'page_ids:' . $post_type . ':' . $parent_id . ':' . $sort_column . ':' . ( $can_read_private ? '1' : '0' );
+		// Cache key includes post type, parent ID, sort column, private-read capability, posts last_changed, and optional exclusions.
+		$cache_key = 'page_ids:' . $post_type . ':' . $parent_id . ':' . $sort_column . ':' . ( $can_read_private ? '1' : '0' ) . ':' . wp_cache_get_last_changed( 'posts' );
 		if ( $exclude ) {
 			$cache_key .= ':' . str_replace( ' ', '', $exclude );
 		}
@@ -227,7 +227,7 @@ class WPorg_Handbook_Navigation {
 			) );
 
 			if ( $handbook_pages ) {
-				wp_cache_add( $cache_key, $handbook_pages, $cache_group, 2 * MINUTE_IN_SECONDS );
+				wp_cache_add( $cache_key, $handbook_pages, $cache_group, HOUR_IN_SECONDS );
 			}
 		}
 
