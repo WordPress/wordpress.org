@@ -186,11 +186,14 @@ class WPorg_Handbook_Navigation {
 			}
 		}
 
-		// The list of pages varies by this, so the cache key must account for it.
-		$can_read_private = current_user_can( get_post_type_object( get_post_type( $post ) )->cap->read_private_posts );
+		$post_type = get_post_type( $post );
+		$parent_id = wp_get_post_parent_id( $post );
 
-		// Cache key format is pages:{post ID}:{sort column}:{source_post}:{can read private}(:{excluded})?.
-		$cache_key = 'pages:' . $post->ID . ':' . $sort_column . ':' . ( $source_post ? '1' : '0' ) . ':' . ( $can_read_private ? '1' : '0' );
+		// The list of pages varies by this, so the cache key must account for it.
+		$can_read_private = current_user_can( get_post_type_object( $post_type )->cap->read_private_posts );
+
+		// Cache key format is page_ids:{post type}:{parent ID}:{sort column}:{can read private}(:{excluded})?.
+		$cache_key = 'page_ids:' . $post_type . ':' . $parent_id . ':' . $sort_column . ':' . ( $can_read_private ? '1' : '0' );
 		if ( $exclude ) {
 			$cache_key .= ':' . str_replace( ' ', '', $exclude );
 		}
@@ -201,23 +204,26 @@ class WPorg_Handbook_Navigation {
 			$post_status[] = 'private';
 		}
 
-		$parent_id = wp_get_post_parent_id( $post );
+		$orderby = $sort_column;
+		if ( 'menu_order' === $sort_column ) {
+			$orderby = array(
+				'menu_order' => 'ASC',
+				'post_title' => 'ASC',
+			);
+		}
 
-		// Get the hierarchically and menu_order ordered list of handbook pages.
+		// Get the hierarchically and menu_order ordered list of handbook page IDs.
 		$handbook_pages = wp_cache_get( $cache_key, $cache_group );
 		if ( false === $handbook_pages ) {
-			if ( 'menu_order' === $sort_column ) {
-				$sort_column = array( 'menu_order' => 'ASC', 'post_title' => 'ASC' );
-			}
-
 			$handbook_pages = get_posts( array(
 				'exclude'        => $exclude,
 				'post_parent'    => $parent_id,
 				'post_status'    => $post_status,
-				'post_type'      => get_post_type( $post ),
-				'orderby'        => $sort_column,
+				'post_type'      => $post_type,
+				'orderby'        => $orderby,
 				'order'          => 'ASC',
 				'posts_per_page' => -1,
+				'fields'         => 'ids',
 			) );
 
 			if ( $handbook_pages ) {
@@ -229,23 +235,19 @@ class WPorg_Handbook_Navigation {
 
 		// Determine the previous and next handbook pages.
 		if ( $handbook_pages ) {
-			$current_page  = wp_list_filter( $handbook_pages, array( 'ID' => $post->ID ) );
-			$current_index = array_keys( $current_page );
+			$current_index = array_search( (int) $post->ID, $handbook_pages, true );
 
-			if ( ! empty( $current_index ) ) {
-				$current_index = $current_index[0];
-				$current_page  = $current_page[ $current_index ];
-
+			if ( false !== $current_index ) {
 				// The previous post is the post's immediate sibling.
 				// It's debatable if it should be the last leaf node of the previous
 				// sibling's last child (since if you are on that leaf node, the next
 				// post is the current post). That's what the custom menu-based
 				// navigation does, but it is easier to do there than here.
 				if ( $get_prev && array_key_exists( $current_index - 1, $handbook_pages ) ) {
-					$prev = $handbook_pages[ $current_index - 1 ];
-					$prev = (object) array(
-						'url'   => get_the_permalink( $prev->ID ),
-						'title' => get_the_title( $prev->ID ),
+					$prev_id = $handbook_pages[ $current_index - 1 ];
+					$prev    = (object) array(
+						'url'   => get_the_permalink( $prev_id ),
+						'title' => get_the_title( $prev_id ),
 					);
 				}
 
@@ -263,13 +265,15 @@ class WPorg_Handbook_Navigation {
 				// The next post may be this post's first child.
 				if ( $get_next && ! $source_post ) {
 					$children = get_posts( array(
-						'exclude'        => $exclude,
-						'post_parent'    => $post->ID,
-						'post_status'    => $post_status,
-						'post_type'      => get_post_type( $post ),
-						'orderby'        => $sort_column,
-						'order'          => 'ASC',
-						'posts_per_page' => 1,
+						'exclude'                => $exclude,
+						'post_parent'            => $post->ID,
+						'post_status'            => $post_status,
+						'post_type'              => $post_type,
+						'orderby'                => $orderby,
+						'order'                  => 'ASC',
+						'posts_per_page'         => 1,
+						'update_post_meta_cache' => false,
+						'update_post_term_cache' => false,
 					) );
 					if ( $children ) {
 						$next = (object) array(
@@ -281,10 +285,10 @@ class WPorg_Handbook_Navigation {
 
 				// If no next yet, get next sibling.
 				if ( $get_next && ! $next && array_key_exists( $current_index + 1, $handbook_pages ) ) {
-					$next = $handbook_pages[ $current_index + 1 ];
-					$next = (object) array(
-						'url'   => get_the_permalink( $next->ID ),
-						'title' => get_the_title( $next->ID ),
+					$next_id = $handbook_pages[ $current_index + 1 ];
+					$next    = (object) array(
+						'url'   => get_the_permalink( $next_id ),
+						'title' => get_the_title( $next_id ),
 					);
 				}
 
