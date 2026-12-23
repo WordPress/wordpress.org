@@ -36,7 +36,7 @@ if ( $author ) {
 	$user_id = get_user_by( 'slug', $author )->ID ?? 0;
 
 	$tickets = $wpdb->get_col( $wpdb->prepare(
-		"SELECT `ticket`
+		"SELECT DISTINCT `ticket`
 		FROM `trac_github_prs`
 		WHERE trac = %s AND author = %d",
 		$trac,
