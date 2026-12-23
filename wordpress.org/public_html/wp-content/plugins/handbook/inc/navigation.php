@@ -192,7 +192,7 @@ class WPorg_Handbook_Navigation {
 		// The list of pages varies by this, so the cache key must account for it.
 		$can_read_private = current_user_can( get_post_type_object( $post_type )->cap->read_private_posts );
 
-		// Cache key format is page_ids:{post type}:{parent ID}:{sort column}:{can read private}(:{excluded})?.
+		// Cache key includes post type, parent ID, sort column, private-read capability, and optional exclusions.
 		$cache_key = 'page_ids:' . $post_type . ':' . $parent_id . ':' . $sort_column . ':' . ( $can_read_private ? '1' : '0' );
 		if ( $exclude ) {
 			$cache_key .= ':' . str_replace( ' ', '', $exclude );
