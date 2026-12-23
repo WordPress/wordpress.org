@@ -720,14 +720,7 @@ The WordPress.org Team',
 			return;
 		}
 
-		$previous_reports = get_posts(
-			array(
-				'post_type' => 'reported_topics',
-				'post_parent' => $topic_id,
-				'posts_per_page' => -1
-			)
-		);
-		$is_reported      = has_term( 'modlook', 'topic-tag', $topic_id );
+		$is_reported = has_term( 'modlook', 'topic-tag', $topic_id );
 
 		if ( $is_reported ) {
 			$report_text = esc_html__( 'This topic has been reported', 'wporg-forums' );
@@ -801,7 +794,21 @@ The WordPress.org Team',
 		);
 
 		// Moderators should be able to see previous topic reports.
-		if ( current_user_can( 'moderate' ) && ! empty( $previous_reports ) ) {
+		if ( ! current_user_can( 'moderate' ) ) {
+			return;
+		}
+
+		$previous_reports = get_posts(
+			array(
+				'post_type'              => 'reported_topics',
+				'post_parent'            => $topic_id,
+				'posts_per_page'         => -1,
+				'no_found_rows'          => true,
+				'update_post_term_cache' => false,
+			)
+		);
+
+		if ( ! empty( $previous_reports ) ) {
 			$lines = array();
 
 			// List the latest report first.
