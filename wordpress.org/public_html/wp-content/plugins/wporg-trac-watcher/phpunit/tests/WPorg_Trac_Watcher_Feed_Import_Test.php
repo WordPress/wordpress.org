@@ -43,10 +43,16 @@ class WPorg_Trac_Watcher_Feed_Import_Test extends WPorg_Trac_Watcher_TestCase {
 	protected array $arrivals = array();
 
 	/**
-	 * Serves the fake timeline in place of Trac.
+	 * Empties the Trac table and serves the fake timeline in place of Trac.
 	 */
 	public function setUp(): void {
+		global $wpdb;
+
 		parent::setUp();
+
+		// The table can already hold a site's own import, which the tests would take as theirs. The rollback restores it.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The plugin's own table.
+		$wpdb->query( "DELETE FROM {$this->svn['trac_table']}" );
 
 		$this->timeline = array();
 		$this->requests = array();
