@@ -3,6 +3,48 @@
 defined( 'ABSPATH' ) or die();
 
 /**
+ * Marks a job's apply link as coming from the job board, so the hiring side can tell.
+ *
+ * Web links get `utm` parameters, unless the poster already set some. Email links get a
+ * default subject, and a body that asks for the listing's URL.
+ *
+ * @param string $apply_url A `mailto:` or web address to apply at.
+ * @param int    $post_id   Job ID.
+ * @return string
+ */
+function jobswp_add_apply_referral( $apply_url, $post_id ) {
+	if ( '' === $apply_url || 'mailto:' === $apply_url ) {
+		return $apply_url;
+	}
+
+	if ( str_starts_with( $apply_url, 'mailto:' ) ) {
+		$subject = sprintf(
+			/* translators: %s: Job title. */
+			__( 'Job Application: %s', 'jobswp' ),
+			html_entity_decode( get_the_title( $post_id ), ENT_QUOTES | ENT_HTML5, 'UTF-8' )
+		);
+		$body = sprintf(
+			/* translators: %s: URL of the job listing. */
+			__( "Please include the URL of the job you're applying for: %s", 'jobswp' ),
+			get_permalink( $post_id )
+		) . "\r\n" . __( 'Please ensure that you include all details that have been requested in the listing by the poster.', 'jobswp' );
+
+		return $apply_url . '?subject=' . rawurlencode( $subject ) . '&body=' . rawurlencode( $body );
+	}
+
+	// Appended by hand: add_query_arg() rewrites the poster's parameters, turning `entry.1` into `entry_1`.
+	list( $url, $fragment ) = array_pad( explode( '#', $apply_url, 2 ), 2, null );
+
+	if ( preg_match( '/[?&]utm_[a-z_]+=/i', $url ) ) {
+		return $apply_url;
+	}
+
+	$url .= ( str_contains( $url, '?' ) ? '&' : '?' ) . 'utm_source=jobs.wordpress.net&utm_medium=referral';
+
+	return null === $fragment ? $url : "$url#$fragment";
+}
+
+/**
  * Returns the value of a job's meta field, for display.
  *
  * @param int $post_id The post ID
