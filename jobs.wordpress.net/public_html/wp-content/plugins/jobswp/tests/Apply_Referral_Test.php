@@ -63,6 +63,8 @@ class Apply_Referral_Test extends TestCase {
 			'https://example.org/form?entry.1=a'  => "https://example.org/form?entry.1=a&$tag",
 			'https://example.org/careers#apply'   => "https://example.org/careers?$tag#apply",
 			'https://example.org/?utm_source=own' => 'https://example.org/?utm_source=own',
+			'https://example.org/?a=1&utm_term=b' => 'https://example.org/?a=1&utm_term=b',
+			'https://example.org/?to=/x?utm_id=1' => "https://example.org/?to=/x?utm_id=1&$tag",
 		);
 
 		foreach ( $cases as $url => $expected ) {

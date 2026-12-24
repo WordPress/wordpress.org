@@ -35,7 +35,8 @@ function jobswp_add_apply_referral( $apply_url, $post_id ) {
 	// Appended by hand: add_query_arg() rewrites the poster's parameters, turning `entry.1` into `entry_1`.
 	list( $url, $fragment ) = array_pad( explode( '#', $apply_url, 2 ), 2, null );
 
-	if ( preg_match( '/[?&]utm_[a-z_]+=/i', $url ) ) {
+	// Only the link's own parameters count, not those of an address passed in one of them.
+	if ( preg_match( '/^[^?]*\?(?:.*&)?utm_[a-z_]+=/i', $url ) ) {
 		return $apply_url;
 	}
 
