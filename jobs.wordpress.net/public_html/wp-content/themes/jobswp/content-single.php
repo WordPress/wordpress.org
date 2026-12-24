@@ -27,7 +27,8 @@ if ( $howtoapply_raw ) {
 		}
 	}
 	if ( 'email' === $howtoapply_method ) {
-		$apply_url  = jobswp_add_apply_referral( 'mailto:' . sanitize_email( $howtoapply_raw ), get_the_ID() );
+		$email      = sanitize_email( $howtoapply_raw );
+		$apply_url  = $email ? jobswp_add_apply_referral( 'mailto:' . $email, get_the_ID() ) : '';
 		$apply_text = __( 'Apply via Email', 'jobswp' );
 	} elseif ( 'web' === $howtoapply_method ) {
 		$raw_url = $howtoapply_raw;

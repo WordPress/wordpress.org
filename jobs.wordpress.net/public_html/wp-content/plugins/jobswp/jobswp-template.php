@@ -25,7 +25,7 @@ function jobswp_add_apply_referral( $apply_url, $post_id ) {
 		);
 		$body = sprintf(
 			/* translators: %s: URL of the job listing. */
-			__( "Please include the URL of the job you're applying for: %s", 'jobswp' ),
+			__( 'Please include the URL of the job you’re applying for: %s', 'jobswp' ),
 			get_permalink( $post_id )
 		) . "\r\n" . __( 'Please ensure that you include all details that have been requested in the listing by the poster.', 'jobswp' );
 
