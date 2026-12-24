@@ -173,6 +173,35 @@ class Translation_Memory_Client_Test extends GP_UnitTestCase {
 	}
 
 	/**
+	 * Partial matches of the same translation are listed once, with the best score, wherever the API puts it.
+	 */
+	public function test_duplicate_partial_matches_keep_the_best_score() {
+		$this->matches = array(
+			array(
+				'score'  => 0.8,
+				'source' => 'Al Category',
+				'text'   => 'Alle categorie',
+			),
+			array(
+				'score'  => 0.7,
+				'source' => 'All Posts',
+				'text'   => 'Alle berichten',
+			),
+			array(
+				'score'  => 0.9,
+				'source' => 'All Category',
+				'text'   => 'Alle categorie',
+			),
+		);
+
+		$suggestions = Translation_Memory_Client::query( 'All Categories', 'nl' );
+
+		$this->assertSame( array( 'Alle categorie', 'Alle berichten' ), wp_list_pluck( $suggestions, 'translation' ) );
+		$this->assertSame( 0.9, $suggestions[0]['similarity_score'] );
+		$this->assertSame( 'All Category', $suggestions[0]['source'] );
+	}
+
+	/**
 	 * Nothing can be reordered with a single exact match, so the current translations aren't looked up.
 	 */
 	public function test_single_exact_match_does_not_look_up_current_translations() {

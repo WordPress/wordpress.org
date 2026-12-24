@@ -261,9 +261,13 @@ class Translation_Memory_Client {
 			$groups[ $group ][] = $suggestion;
 		}
 
+		// A duplicate keeps the place of the first one, with the best score: the API doesn't promise to sort by score.
 		$ranked = [];
 		foreach ( array_merge( ...array_values( $groups ) ) as $suggestion ) {
-			$ranked[ $suggestion['translation'] ] ??= $suggestion;
+			$key = $suggestion['translation'];
+			if ( ! isset( $ranked[ $key ] ) || $suggestion['similarity_score'] > $ranked[ $key ]['similarity_score'] ) {
+				$ranked[ $key ] = $suggestion;
+			}
 		}
 
 		return array_values( $ranked );
