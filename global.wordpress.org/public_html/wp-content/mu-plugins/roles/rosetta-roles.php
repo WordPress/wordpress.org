@@ -12,6 +12,7 @@ if ( ! class_exists( 'GP_Locales' ) ) {
 }
 
 require __DIR__ . '/cross-locale-pte.php';
+require __DIR__ . '/class-rosetta-translator-history.php';
 
 class Rosetta_Roles {
 	/**
@@ -83,6 +84,7 @@ class Rosetta_Roles {
 		$this->gp_locale = $gp_locale;
 
 		add_action( 'admin_menu', array( $this, 'register_translation_editors_page' ) );
+		add_action( 'admin_menu', array( new Rosetta_Translator_History( $gp_locale ), 'register_page' ) );
 		add_filter( 'set-screen-option', array( $this, 'save_custom_screen_options' ), 10, 3 );
 		add_action( 'after_setup_theme', array( $this, 'register_resources_nav_menu' ) );
 

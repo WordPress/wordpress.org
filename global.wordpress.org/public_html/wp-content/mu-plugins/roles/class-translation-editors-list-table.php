@@ -312,13 +312,19 @@ class Rosetta_Translation_Editors_List_Table extends WP_List_Table {
 			);
 
 			$actions = array(
-				'edit'   => sprintf(
+				'edit'    => sprintf(
 					'<a href="%s">%s<span class="screen-reader-text"> &#8220;%s&#8221;</span></a>',
 					esc_url( $edit_link ),
 					esc_html__( 'Edit', 'rosetta' ),
 					esc_html( $user->user_login )
 				),
-				'delete' => sprintf(
+				'history' => sprintf(
+					'<a href="%s">%s<span class="screen-reader-text"> &#8220;%s&#8221;</span></a>',
+					esc_url( Rosetta_Translator_History::get_url( $user ) ),
+					esc_html__( 'History', 'rosetta' ),
+					esc_html( $user->user_login )
+				),
+				'delete'  => sprintf(
 					'<a href="%s" class="submitdelete">%s<span class="screen-reader-text"> &#8220;%s&#8221;</span></a>',
 					esc_url( $delete_url ),
 					esc_html__( 'Remove', 'rosetta' ),
