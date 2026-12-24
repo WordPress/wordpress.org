@@ -166,8 +166,23 @@ function get_whitelist() {
 			'zunaid321', // @Zunaid Amin on Slack
 		) ),
 		'core-ai' => array_merge( get_committers(), array(
+			'berislav.grgicak', // @Bero on Slack
+			'bpayton', // @Brandon Payton on Slack
+			'dkotter', // @Darin Kotter on Slack
+			'gziolo',
 			'isotropic', // @James LePage on Slack
+			'jason_the_adams', // @Jason Adams on Slack
+			'jorgefilipecosta',
+			'justlevine',
+			'karmatosed',
+			'laurisaarni', // @Lauri Saarni on Slack
+			'migueluy', // @Miguel Lezama on Slack
+			'mikeyarce',
 			'neel33', // @Neill McShea on Slack
+			'nikskyverge', // @Nik McLaughlin on Slack
+			'ovidiu-galatan',
+			'psykro', // @Jonathan on Slack
+			'superdav42',
 		) ),
 		'core-upgrade-install' => array_merge( get_committers(), array(
 			'afragen',
