@@ -74,13 +74,13 @@ function wporg_jobs_blocks_job_field( int $post_id, string $key ): string {
 			$method = wporg_jobs_blocks_job_field( $post_id, 'howtoapply_method' );
 			if ( 'email' === $method ) {
 				$email = sanitize_email( $value );
-				return $email ? 'mailto:' . $email : '';
+				return $email ? jobswp_add_apply_referral( 'mailto:' . $email, $post_id ) : '';
 			}
 			if ( 'web' === $method ) {
 				if ( '' !== $value && 0 !== strpos( $value, 'http' ) ) {
 					$value = 'http://' . $value;
 				}
-				return esc_url_raw( $value );
+				return esc_url_raw( jobswp_add_apply_referral( $value, $post_id ) );
 			}
 			return '';
 
