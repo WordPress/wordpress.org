@@ -139,6 +139,17 @@ class Tests_API_Responses extends TestCase {
 				[ $flag => false ]
 			];
 		}
+
+		// Branches past their end of active support or security support, per https://www.php.net/supported-versions.php.
+		$data[] = [
+			[ 'php_version' => '8.4' ],
+			[ 'is_supported' => false ],
+		];
+		$data[] = [
+			[ 'php_version' => '8.2' ],
+			[ 'is_secure' => false ],
+		];
+
 		return $data;
 	}
 
