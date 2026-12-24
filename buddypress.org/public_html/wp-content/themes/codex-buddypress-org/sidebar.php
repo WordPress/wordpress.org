@@ -1,3 +1,11 @@
+<?php
+/**
+ * The sidebar for the BuddyPress Codex.
+ *
+ * @package codex-buddypress-org
+ */
+
+?>
 </div>
 <div class="sidebar">
 
