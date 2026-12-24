@@ -36,6 +36,7 @@ class Plugins_Info_API_Request {
 		'block_assets'           => false,
 		'author_block_count'     => false,
 		'author_block_rating'    => false,
+		'connectors'             => false,
 		'language_packs'         => false,
 		'versions'               => false,
 		'screenshots'            => false,
@@ -208,6 +209,11 @@ class Plugins_Info_API_Request {
 		// If it's a block search, include blocks in the response by default
 		if ( ! empty( $this->args->block ) ) {
 			$fields = array_merge( $fields, self::$query_plugins_fields_defaults_block );
+		}
+
+		// When browsing connectors, include the connector data by default.
+		if ( isset( $this->args->browse ) && 'connectors' === $this->args->browse ) {
+			$fields['connectors'] = true;
 		}
 
 		$fields = array_merge( $fields, $this->requested_fields );

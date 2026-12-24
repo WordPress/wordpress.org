@@ -300,6 +300,9 @@ class Plugin extends Base {
 		// Fun fact: ratings are stored as 1-5 in postmeta, but returned as percentages by the API
 		$result['author_block_rating'] = get_post_meta( $post_id, 'author_block_rating', true ) ? 20 * get_post_meta( $post_id, 'author_block_rating', true ) : $result['rating'];
 
+		// Connectors the plugin provides, if any.
+		$result['connectors'] = get_post_meta( $post_id, 'connectors', true ) ?: [];
+
 		// Blueprints, if available
 		$result['blueprints'] = array_values( Template::get_blueprints( $post ) ) ?: [];
 
