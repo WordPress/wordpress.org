@@ -329,25 +329,27 @@ const CLOSE_REASON_ICONS = array(
 );
 
 /**
- * Icons, text, and tones of the statuses of plugins and themes in the sidebar, by status; published ones have none.
+ * Icons, text, and tones of the statuses of plugins and themes in the sidebar, by status; published ones have no status line.
+ *
+ * Tones follow the author card on the plugin edit screen.
  *
  * @var array[]
  */
 const ITEM_STATUSES = array(
 	// Plugins.
-	'new'       => array( '⏳', 'Pending initial review', 'warning' ),
-	'pending'   => array( '🔍', 'In review', 'warning' ),
-	'approved'  => array( '✅', 'Approved', 'warning' ),
-	'closed'    => array( '🔒', 'Closed', 'error' ),
-	'disabled'  => array( '🔒', 'Disabled', 'error' ),
-	'rejected'  => array( '🚫', 'Rejected', 'muted' ),
+	'new'       => array( '⏳', 'Pending initial review', 'requested' ),
+	'pending'   => array( '🔍', 'In review', 'requested' ),
+	'approved'  => array( '✅', 'Approved', 'approved' ),
+	'closed'    => array( '🔒', 'Closed', 'closed' ),
+	'disabled'  => array( '🔒', 'Disabled', 'closed' ),
+	'rejected'  => array( '🚫', 'Rejected', 'rejected' ),
 
 	// Themes.
-	'draft'     => array( '⏳', 'In review or rejected', 'warning' ),
-	'suspend'   => array( '⛔', 'Suspended', 'error' ),
-	'suspended' => array( '⛔', 'Suspended', 'error' ),
-	'delist'    => array( '', 'Delisted', 'muted' ),
-	'delisted'  => array( '', 'Delisted', 'muted' ),
+	'draft'     => array( '⏳', 'In review or rejected', 'requested' ),
+	'suspend'   => array( '⛔', 'Suspended', 'closed' ),
+	'suspended' => array( '⛔', 'Suspended', 'closed' ),
+	'delist'    => array( '', 'Delisted', 'inactive' ),
+	'delisted'  => array( '', 'Delisted', 'inactive' ),
 );
 
 /**
@@ -393,9 +395,17 @@ function get_item_status_label( string $post_status, string $close_reason = '' )
  * @param string $reviewer     Reviewer assigned to a plugin in review, see get_assigned_reviewer().
  * @param string $close_reason Why a plugin was closed or disabled, e.g. security-issue.
  * @param string $rejection    Why a plugin was rejected, in words.
- * @return array The item's tone, and its status: icon, text, and tooltip. Empty if published.
+ * @param int    $last_updated When the item was last updated, as a timestamp.
+ * @return array The item's tone, and its status: icon, text, and tooltip. Only a tone if published.
  */
-function get_item_status( string $post_status, string $reviewer = '', string $close_reason = '', string $rejection = '' ): array {
+function get_item_status( string $post_status, string $reviewer = '', string $close_reason = '', string $rejection = '', int $last_updated = 0 ): array {
+	if ( 'publish' === $post_status ) {
+		return array(
+			// Gray after two years without an update, like the author card.
+			'tone' => ( $last_updated && $last_updated < time() - 2 * YEAR_IN_SECONDS ) ? 'inactive' : 'open',
+		);
+	}
+
 	if ( ! isset( ITEM_STATUSES[ $post_status ] ) ) {
 		return array();
 	}
