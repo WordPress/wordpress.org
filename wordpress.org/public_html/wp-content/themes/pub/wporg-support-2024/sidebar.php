@@ -20,9 +20,7 @@
 
 	<?php if ( function_exists( 'is_bbpress' ) && ( is_bbpress() ) || is_page() ) : ?>
 
-		<?php $has_forum_feeds = bbp_is_single_forum() || ( bb_is_intl_forum() && bb_base_topic_search_query( false ) ); ?>
-
-		<?php if ( $has_forum_feeds ) : ?>
+		<?php if ( bbp_is_single_forum() || ( bb_is_intl_forum() && bb_base_topic_search_query( false ) ) ) : ?>
 
 			<?php
 				// Always run: this also unhooks the `view=all` argument from forum permalinks, including the feed links below.
@@ -119,12 +117,12 @@
 
 		<?php endif; ?>
 
-		<?php if ( $has_forum_feeds || ( bbp_is_single_view() && ! wporg_support_is_compat_view() ) || is_tax( 'topic-tag' ) ) : ?>
+		<?php if ( bbp_is_single_forum() || ( bbp_is_single_view() && ! wporg_support_is_compat_view() ) || is_tax( 'topic-tag' ) ) : ?>
 
 			<div>
 				<h2><?php esc_html_e( 'Feeds', 'wporg-forums' ); ?></h2>
 				<ul class="forum-feeds">
-					<?php if ( $has_forum_feeds ) : ?>
+					<?php if ( bbp_is_single_forum() ) : ?>
 						<li><a class="feed" href="<?php bbp_forum_permalink(); ?>feed/"><?php esc_html_e( 'RSS Recent Posts', 'wporg-forums' ); ?></a></li>
 						<li><a class="feed" href="<?php bbp_forum_permalink(); ?>feed/?type=topic"><?php esc_html_e( 'RSS Recent Topics', 'wporg-forums' ); ?></a></li>
 					<?php else : ?>
