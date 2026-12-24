@@ -132,6 +132,9 @@
 	 * @param {HTMLElement} button       The Show-all button to detach after the transition.
 	 */
 	function reveal( reveal_root, gallery_wrap, button ) {
+		// The figures are no longer clipped, so they take part in the tab order again.
+		syncClippedFigures( gallery_wrap, 0 );
+
 		/*
 		 * Bump lazy figures to eager so the browser starts decoding them
 		 * immediately. We DON'T wait on the loads — that would stall the
@@ -274,6 +277,31 @@
 		 */
 		var meaningfulOverflow = gallery_wrap.scrollHeight > capPx + 200;
 		reveal_root.classList.toggle( 'has-no-overflow', ! meaningfulOverflow );
+		syncClippedFigures( gallery_wrap, meaningfulOverflow ? capPx : 0 );
+	}
+
+	/**
+	 * Makes the screenshots that the clip hides inert until Show all is pressed.
+	 *
+	 * The clip is `overflow: hidden`, so the hidden figures stay in the tab
+	 * order. Tab then walks through screenshots nobody can see, and the browser
+	 * scrolls the clipped wrap to show each one. A figure is clipped when its
+	 * Enlarge button (or the figure, when it has no control) ends below the cap.
+	 * Every figure is released when the cap is 0 or when the CSS does not clip
+	 * the wrap (below 600px).
+	 *
+	 * @param {HTMLElement} gallery_wrap The clipped container holding the figures.
+	 * @param {number}      capPx        Height of the collapsed wrap in pixels, or 0 for no clip.
+	 */
+	function syncClippedFigures( gallery_wrap, capPx ) {
+		// Measure inside the wrap, so a wrap that focus already scrolled still gives the right answer.
+		var origin = gallery_wrap.getBoundingClientRect().top - gallery_wrap.scrollTop;
+		// On phones the CSS removes the clip and the Show-all button, so nothing is hidden.
+		var clipped = capPx > 0 && 'hidden' === getComputedStyle( gallery_wrap ).overflowY;
+		gallery_wrap.querySelectorAll( 'figure.wp-block-image' ).forEach( function ( fig ) {
+			var control = fig.querySelector( 'button, a[href]' ) || fig;
+			fig.inert   = clipped && fig.offsetHeight > 0 && control.getBoundingClientRect().bottom - origin > capPx;
+		} );
 	}
 
 	/**
@@ -310,6 +338,13 @@
 			img.addEventListener( 'load', resync );
 			img.addEventListener( 'error', resync );
 		} );
+
+		// The broken-figure sweep (3 s) hides tiles and moves the layout, so check once more after it.
+		setTimeout( function () {
+			if ( ! reveal_root.classList.contains( 'is-revealed' ) ) {
+				syncOverflowState( reveal_root, gallery_wrap );
+			}
+		}, 3100 );
 
 		// Resize re-evaluates because column-count flips at 600px.
 		var raf = 0;
