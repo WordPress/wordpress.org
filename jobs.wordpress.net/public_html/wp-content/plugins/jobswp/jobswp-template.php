@@ -36,8 +36,11 @@ function jobswp_add_apply_referral( $apply_url, $post_id ) {
 	list( $url, $fragment ) = array_pad( explode( '#', $apply_url, 2 ), 2, null );
 
 	// Only the link's own parameters count, not those of an address passed in one of them.
-	if ( preg_match( '/^[^?]*\?(?:.*&)?utm_[a-z_]+=/i', $url ) ) {
-		return $apply_url;
+	$query = str_contains( $url, '?' ) ? explode( '?', $url, 2 )[1] : '';
+	foreach ( explode( '&', $query ) as $pair ) {
+		if ( str_starts_with( strtolower( urldecode( explode( '=', $pair, 2 )[0] ) ), 'utm_' ) ) {
+			return $apply_url;
+		}
 	}
 
 	$url .= ( str_contains( $url, '?' ) ? '&' : '?' ) . 'utm_source=jobs.wordpress.net&utm_medium=referral';
