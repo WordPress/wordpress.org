@@ -1,7 +1,16 @@
+<?php
+/**
+ * The sidebar for the bbPress Codex.
+ *
+ * @package codex-bbpress-org
+ */
+
+?>
 </div>
 <div class="sidebar">
 
-	<?php if ( is_page() || is_front_page() ) :
+	<?php
+	if ( get_post() && ( is_page() || is_front_page() ) ) :
 
 		$toc = Codex_Loader::create_page_toc();
 
