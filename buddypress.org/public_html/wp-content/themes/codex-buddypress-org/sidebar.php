@@ -1,7 +1,7 @@
 </div>
 <div class="sidebar">
 
-	<?php if ( is_page() || is_front_page() ): ?>
+	<?php if ( get_post() && ( is_page() || is_front_page() ) ) : ?>
 
 		<?php if ( $toc = Codex_Loader::create_page_toc() ): ?>
 		<div class="widget table-of-contents-widget listified">
