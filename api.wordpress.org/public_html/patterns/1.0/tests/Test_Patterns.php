@@ -138,6 +138,28 @@ class Test_Patterns extends TestCase {
 	}
 
 	/**
+	 * Core's patterns are previewed in every block editor, so they shouldn't point at full-size photos.
+	 *
+	 * @covers ::use_smaller_photos()
+	 *
+	 * @group e2e
+	 */
+	public function test_core_patterns_use_smaller_photos(): void {
+		$response = send_request( '/patterns/1.0/?pattern-keywords=11&per_page=100&locale=en_US' );
+		$this->assertResponseHasPattern( $response );
+
+		$contents = implode( "\n", array_column( json_decode( $response->body ), 'pattern_content' ) );
+		preg_match_all( '#https://pd\.w\.org/[^\s"\'<>()?]+#', $contents, $matches );
+
+		$this->assertNotEmpty( $matches[0] );
+		$this->assertSame(
+			array(),
+			array_values( array_unique( preg_grep( '/-\d+x\d+\.\w+$/', $matches[0], PREG_GREP_INVERT ) ) ),
+			'These photos are full size. Add them to `use_smaller_photos()`.'
+		);
+	}
+
+	/**
 	 * Patterns whose data has broken Core clients before.
 	 *
 	 * @covers ::main()
