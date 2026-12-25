@@ -34,7 +34,7 @@ class Make_Core_Trac_Components {
 
 	function __construct( $api ) {
 		$make_site = explode( '/', home_url( '' ) );
-		$trac = $make_site[3];
+		$trac      = $make_site[3];
 		if ( $make_site[2] !== 'make.wordpress.org' || ! in_array( $trac, $this->tracs_supported ) ) {
 			return;
 		}
@@ -97,45 +97,48 @@ class Make_Core_Trac_Components {
 		add_shortcode( 'logged-out', array( $this, 'shortcode_logged_in' ) );
 
 		$labels = array(
-			'name' => 'Component Pages',
-			'menu_name' => 'Components',
-			'singular_name' => 'Component Page',
-			'add_new' => 'Add New Page',
-			'add_new_item' => 'Add New Page',
-			'edit_item' => 'Edit Component',
-			'new_item' => 'New Page',
-			'view_item' => 'View Component Page',
-			'search_items' => 'Search Components',
-			'not_found' => 'No components found.',
+			'name'               => 'Component Pages',
+			'menu_name'          => 'Components',
+			'singular_name'      => 'Component Page',
+			'add_new'            => 'Add New Page',
+			'add_new_item'       => 'Add New Page',
+			'edit_item'          => 'Edit Component',
+			'new_item'           => 'New Page',
+			'view_item'          => 'View Component Page',
+			'search_items'       => 'Search Components',
+			'not_found'          => 'No components found.',
 			'not_found_in_trash' => 'No components found in trash.',
-			'parent_item_colon' => 'Parent Component:',
-			'all_items' => 'All Components',
+			'parent_item_colon'  => 'Parent Component:',
+			'all_items'          => 'All Components',
 		);
 
-		register_post_type( self::POST_TYPE_NAME, array(
-			'public' => true,
-			'show_ui' => true,
-			'labels' => $labels,
-			'capabilities' => array(
-				'create_posts'           => 'edit_others_posts',
-				'delete_published_posts' => 'manage_options',
-			),
-			'menu_icon' => 'dashicons-admin-generic',
-			'menu_position' => 19,
-			'capability_type' => 'post',
-			'map_meta_cap' => true,
-			'hierarchical' => true,
-			'supports' => array( 'title', 'editor', 'page-attributes', 'revisions', 'author' ),
-			'register_meta_box_cb' => array( $this, 'register_meta_box_cb' ),
-			'has_archive' => true,
-			'rewrite' => array(
-				'slug' => 'components',
-				'with_front' => false,
-				'feeds' => true,
-				'pages' => true,
-			),
-			'delete_with_user' => false,
-		) );
+		register_post_type(
+			self::POST_TYPE_NAME,
+			array(
+				'public'               => true,
+				'show_ui'              => true,
+				'labels'               => $labels,
+				'capabilities'         => array(
+					'create_posts'           => 'edit_others_posts',
+					'delete_published_posts' => 'manage_options',
+				),
+				'menu_icon'            => 'dashicons-admin-generic',
+				'menu_position'        => 19,
+				'capability_type'      => 'post',
+				'map_meta_cap'         => true,
+				'hierarchical'         => true,
+				'supports'             => array( 'title', 'editor', 'page-attributes', 'revisions', 'author' ),
+				'register_meta_box_cb' => array( $this, 'register_meta_box_cb' ),
+				'has_archive'          => true,
+				'rewrite'              => array(
+					'slug'       => 'components',
+					'with_front' => false,
+					'feeds'      => true,
+					'pages'      => true,
+				),
+				'delete_with_user'     => false,
+			)
+		);
 	}
 
 	function pre_get_posts( $query ) {
@@ -153,7 +156,7 @@ class Make_Core_Trac_Components {
 			return $posts;
 		}
 		// Poor man's hierarchy sort
-		$parents = array_filter( wp_list_pluck( $posts, 'post_parent' ) );
+		$parents      = array_filter( wp_list_pluck( $posts, 'post_parent' ) );
 		$new_ordering = array();
 		foreach ( $posts as $post ) {
 			if ( $post->post_parent ) {
@@ -295,7 +298,7 @@ class Make_Core_Trac_Components {
 
 		// Add current-menu-item class to the components menu item.
 		reset( $components_menu_item );
-		$components_item_index = key( $components_menu_item );
+		$components_item_index                           = key( $components_menu_item );
 		$menu_items[ $components_item_index ]->classes[] = 'current-menu-item';
 
 		return $menu_items;
@@ -452,7 +455,7 @@ class Make_Core_Trac_Components {
 		if ( ! is_singular( self::POST_TYPE_NAME ) && ! is_post_type_archive( self::POST_TYPE_NAME ) ) {
 			return;
 		}
-?>
+		?>
 <style>
 .component-info .compact { display: none }
 .postcontent { padding-left: 0; }
@@ -513,18 +516,20 @@ td.maintainers img.avatar { margin-right: 5px; }
 
 		if ( $post->post_parent ) {
 			$top_level = '<h4>This is a subcomponent of the <a href="' . esc_url( get_permalink( $post->post_parent ) ) . '">' . esc_html( get_post( $post->post_parent )->post_title ) . '</a> component.</h4>';
-			$content = $top_level . "\n\n" . $content;
+			$content   = $top_level . "\n\n" . $content;
 		}
 
-		$subcomponents_query = new WP_Query( array(
-			'post_type' => self::POST_TYPE_NAME,
-			'post_status' => 'publish',
-			'post_parent' => $post->ID,
-			'update_post_term_cache' => false,
-			'update_post_meta_cache' => false,
-			'meta_key' => '_page_is_subcomponent',
-			'meta_value' => '1',
-		) );
+		$subcomponents_query = new WP_Query(
+			array(
+				'post_type'              => self::POST_TYPE_NAME,
+				'post_status'            => 'publish',
+				'post_parent'            => $post->ID,
+				'update_post_term_cache' => false,
+				'update_post_meta_cache' => false,
+				'meta_key'               => '_page_is_subcomponent',
+				'meta_value'             => '1',
+			)
+		);
 
 		$subcomponents = array();
 		if ( $subcomponents_query->have_posts() ) {
@@ -534,12 +539,14 @@ td.maintainers img.avatar { margin-right: 5px; }
 			echo wp_kses_post( wp_sprintf( '<h4>Subcomponents: %l.</h4>', $subcomponents ) );
 		}
 
-		$recent_posts = new WP_Query( array(
-			'post_type' => 'post',
-			'post_status' => 'publish',
-			'posts_per_page' => 5,
-			'tag_slug__in' => $post->post_name
-		) );
+		$recent_posts = new WP_Query(
+			array(
+				'post_type'      => 'post',
+				'post_status'    => 'publish',
+				'posts_per_page' => 5,
+				'tag_slug__in'   => $post->post_name
+			)
+		);
 		if ( $recent_posts->have_posts() ) {
 			echo '<h3>Recent posts on the make/' . esc_html( $this->trac ) . " blog</h3>\n<ul>";
 			while ( $recent_posts->have_posts() ) {
@@ -552,12 +559,14 @@ td.maintainers img.avatar { margin-right: 5px; }
 		}
 
 		switch_to_blog( 34 ); // Blog ID of make/test
-		$flow_posts = new WP_Query( array(
-			'post_type' => 'post',
-			'post_status' => 'publish',
-			'posts_per_page' => 5,
-			'tag_slug__in' => $post->post_name
-		) );
+		$flow_posts = new WP_Query(
+			array(
+				'post_type'      => 'post',
+				'post_status'    => 'publish',
+				'posts_per_page' => 5,
+				'tag_slug__in'   => $post->post_name
+			)
+		);
 		if ( $flow_posts->have_posts() ) {
 			echo "<h3>Recent posts on the make/test blog</h3>\n<ul>";
 			while ( $flow_posts->have_posts() ) {
@@ -595,7 +604,8 @@ td.maintainers img.avatar { margin-right: 5px; }
 			echo '<p>Component maintainers:</p>';
 			echo '<ul class="maintainers">';
 			foreach ( $maintainers as $maintainer ) {
-				printf( '<li><a href="//profiles.wordpress.org/%s/">%s %s</a></li>',
+				printf(
+					'<li><a href="//profiles.wordpress.org/%s/">%s %s</a></li>',
 					esc_attr( $maintainer->user_nicename ),
 					get_avatar( $maintainer->user_email, 36 ),
 					esc_html( $maintainer->display_name ?: $maintainer->user_login )
@@ -651,7 +661,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		}
 
 		$type_filled = array_fill_keys( array( 'defect (bug)', 'enhancement', 'feature request', 'task (blessed)' ), 0 );
-		$rows = wp_cache_get( 'trac_tickets_by_component_type_milestone' );
+		$rows        = wp_cache_get( 'trac_tickets_by_component_type_milestone' );
 		if ( ! $rows ) {
 			$rows = $this->api->get_tickets_by_component_type_milestone();
 			if ( ! $rows ) {
@@ -679,9 +689,9 @@ td.maintainers img.avatar { margin-right: 5px; }
 			wp_cache_add( 'trac_tickets_by_component_unreplied', $component_unreplied, '', 300 );
 		}
 
-		$this->breakdown_component_type = $component_type;
+		$this->breakdown_component_type           = $component_type;
 		$this->breakdown_component_milestone_type = $component_milestone_type;
-		$this->breakdown_component_unreplied = $component_unreplied;
+		$this->breakdown_component_unreplied      = $component_unreplied;
 
 		return true;
 	}
@@ -692,9 +702,9 @@ td.maintainers img.avatar { margin-right: 5px; }
 			return;
 		}
 
-		$component_type = $this->breakdown_component_type;
+		$component_type           = $this->breakdown_component_type;
 		$component_milestone_type = $this->breakdown_component_milestone_type;
-		$component_count = isset( $component_type[ $component ] ) ? array_sum( $component_type[ $component ] ) : 0;
+		$component_count          = isset( $component_type[ $component ] ) ? array_sum( $component_type[ $component ] ) : 0;
 
 		if ( is_singular() ) {
 			$heading = 'No open tickets!';
@@ -736,7 +746,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 
 		$num_open_tickets_string = sprintf( _n( '%s open ticket', '%s open tickets', $component_count ), $component_count );
 
-		$last_x = "<strong class='compact'>" . $num_open_tickets_string . ".</strong> Last " . self::last_x_days . " days: <span title='" . wp_sprintf( '%l', $history_line ) . "'>";
+		$last_x  = "<strong class='compact'>" . $num_open_tickets_string . ".</strong> Last " . self::last_x_days . " days: <span title='" . wp_sprintf( '%l', $history_line ) . "'>";
 		$last_x .= '<span class="history' . $direction . '"></span>';
 		$last_x .= sprintf( '%+d', $history['change'] ) . ' ' . _n( 'ticket', 'tickets', abs( $history['change'] ) ) . "</span>\n\n";
 
@@ -828,7 +838,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		$next_milestone = $this->api->get_tickets_in_next_milestone( $component );
 
 		if ( $next_milestone ) {
-			$count = count( $next_milestone );
+			$count                 = count( $next_milestone );
 			$next_milestone_object = (object) $next_milestone[0];
 			echo '<h3>' . sprintf(
 				/* translators: 1: Number of tickets, 2: Milestone name. */
@@ -885,7 +895,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		ob_start();
 
 		$topics = explode( ' ', $attr[0] );
-		$both = in_array( 'focus', $topics ) && in_array( 'component', $topics );
+		$both   = in_array( 'focus', $topics ) && in_array( 'component', $topics );
 
 		echo '<select class="tickets-by-topic" data-location="' . esc_url( $this->trac_url() . '/' ) . '">';
 		if ( $both ) {
@@ -898,7 +908,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		echo '<option value="" selected="selected">' . esc_html( $default ) . '</option>';
 		if ( in_array( 'focus', $topics ) ) {
 			$focuses = array( 'accessibility', 'admin', 'coding-standards', 'css', 'docs', 'javascript', 'multisite', 'performance', 'php-compatibility', 'privacy', 'rest-api', 'rtl', 'sustainability', 'template', 'ui', 'ui-copy' );
-			
+
 			foreach ( $focuses as $focus ) {
 				echo '<option value="focus/' . esc_attr( rawurlencode( $focus ) ) . '">' . esc_html( $focus ) . ( $both ? ' (focus)' : '' ) . '</option>';
 			}
@@ -941,7 +951,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		$arrow = '';
 		if ( $history['change'] ) {
 			$direction = $history['change'] > 0 ? 'growing' : 'shrinking';
-			$arrow = '<span class="history ' . $direction . '"></span>';
+			$arrow     = '<span class="history ' . $direction . '"></span>';
 		}
 
 		echo '<tr>';
@@ -968,7 +978,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		if ( $history['change'] ) {
 			$count = sprintf( "%+d", $history['change'] );
 			if ( $history['change'] > 0 ) {
-				$count = $this->trac_query_link( $count, ['component' => $component, 'time' => date( 'm/d/y', strtotime( '-7 days' ) ) ] );
+				$count = $this->trac_query_link( $count, [ 'component' => $component, 'time' => date( 'm/d/y', strtotime( '-7 days' ) ) ] );
 			}
 			echo '<td class="right">' . wp_kses_post( $arrow ) . ' ' . wp_kses_post( $count ) . '</td>';
 		} else {

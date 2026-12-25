@@ -13,7 +13,7 @@ class wporg_trac_notifications {
 	protected $api;
 	protected $components;
 
-	protected $tracs_supported = array( 'core', 'meta', /* 'themes', 'plugins' */ );
+	protected $tracs_supported       = array( 'core', 'meta', /* 'themes', 'plugins' */ );
 	protected $tracs_supported_extra = array( /* 'bbpress', 'buddypress', 'gsoc', 'glotpress' */ );
 
 	function __construct() {
@@ -61,7 +61,7 @@ class wporg_trac_notifications {
 	}
 
 	function ticket_link( $ticket ) {
-		$ticket = (object) $ticket;
+		$ticket     = (object) $ticket;
 		$status_res = $ticket->status;
 		if ( $ticket->resolution ) {
 			$status_res .= ': ' . $ticket->resolution;
@@ -114,7 +114,7 @@ class wporg_trac_notifications {
 	}
 
 	function make_components_tree( $components ) {
-		$tree = array();
+		$tree          = array();
 		$subcomponents = array(
 			'Comments'          => array( 'Notes', 'Pings/Trackbacks' ),
 			'Editor'            => array( 'Autosave', 'Quick/Bulk Edit', 'TinyMCE' ),
@@ -208,10 +208,12 @@ class wporg_trac_notifications {
 		}
 		$tickets = array_intersect( $queried_tickets, $subscribed_tickets );
 		$tickets = array_map( 'intval', array_values( $tickets ) );
-		wp_send_json_success( array(
-			'tickets' => $tickets,
-			'nonce' => wp_create_nonce( 'manage_ticket_notifications' )
-		) );
+		wp_send_json_success(
+			array(
+				'tickets' => $tickets,
+				'nonce'   => wp_create_nonce( 'manage_ticket_notifications' )
+			)
+		);
 	}
 
 	function trac_notifications_box_render() {
@@ -239,11 +241,11 @@ class wporg_trac_notifications {
 		$ticket_subscriptions = $meta['get_trac_ticket_subscriptions'];
 		$participants         = $meta['get_trac_ticket_participants'];
 
-		$focuses = explode( ', ', $focuses );
-		$stars = $ticket_subscriptions['starred'];
+		$focuses    = explode( ', ', $focuses );
+		$stars      = $ticket_subscriptions['starred'];
 		$star_count = count( $stars );
 
-		$unblocked_participants = array_diff( $participants, $ticket_subscriptions['blocked'] );
+		$unblocked_participants      = array_diff( $participants, $ticket_subscriptions['blocked'] );
 		$all_receiving_notifications = array_unique( array_merge( $stars, $unblocked_participants ) );
 		natcasesort( $all_receiving_notifications );
 
@@ -316,14 +318,14 @@ class wporg_trac_notifications {
 
 					natcasesort( $stars ); foreach ( $stars as $follower ) :
 					// foreach ( $all_receiving_notifications as $follower ) :
-						if ( $username === $follower ) {
-							continue;
-						}
+					if ( $username === $follower ) {
+						continue;
+					}
 
 						$follower_obj = get_user_by( 'login', $follower );
-						if ( ! $follower_obj ) {
-							continue;
-						}
+					if ( ! $follower_obj ) {
+						continue;
+					}
 
 					?>
 						<a title="<?php echo esc_attr( $follower ); ?>" href="<?php echo esc_url( 'https://profiles.wordpress.org/' . $follower . '/' ); ?>">
@@ -345,11 +347,11 @@ class wporg_trac_notifications {
 				<span class="preferences"><span class="grid-toggle"><a href="#" class="grid dashicons dashicons-screenoptions"></a> <a href="#" class="names dashicons dashicons-exerpt-view dashicons-excerpt-view"></a></span> <a href="<?php echo esc_url( home_url( 'notifications/' ) ); ?>">Preferences</a></span>
 		</fieldset>
 	</div>
-	<?php
+		<?php
 		$this->ticket_notes( $ticket, $username, $meta );
 		$send = array(
 			'notifications-box' => ob_get_clean(),
-			'nonce' => wp_create_nonce( 'manage_ticket_notifications' )
+			'nonce'             => wp_create_nonce( 'manage_ticket_notifications' )
 		);
 
 		$followers = array();
@@ -425,11 +427,11 @@ class wporg_trac_notifications {
 				$mapping[ count( $activity['tickets'] ) ]
 			);
 
-				foreach ( $activity['tickets'] as $t ) {
-					if ( $t['id'] != $ticket['id'] ) {
-						$output .= ' ' . $this->ticket_link( $t );
-					}
+			foreach ( $activity['tickets'] as $t ) {
+				if ( $t['id'] != $ticket['id'] ) {
+					$output .= ' ' . $this->ticket_link( $t );
 				}
+			}
 				$output .= '.';
 		}
 
@@ -535,9 +537,9 @@ class wporg_trac_notifications {
 		ob_start();
 		$components = $this->api->get_components();
 		$milestones = $this->api->get_milestones();
-		$focuses = $this->get_trac_focuses();
+		$focuses    = $this->get_trac_focuses();
 
-		$username = wp_get_current_user()->user_login;
+		$username      = wp_get_current_user()->user_login;
 		$notifications = $this->api->get_trac_notifications_for_user( $username );
 
 		if ( $_POST && isset( $_POST['trac-nonce'] ) ) {
@@ -549,7 +551,7 @@ class wporg_trac_notifications {
 				if ( ! empty( $_POST['notifications'][ $type ] ) ) {
 					foreach ( $_POST['notifications'][ $type ] as $value => $on ) {
 						if ( empty( $notifications[ $type ][ $value ] ) ) {
-							$changes['insert'][] = compact( 'username', 'type', 'value' );
+							$changes['insert'][]              = compact( 'username', 'type', 'value' );
 							$notifications[ $type ][ $value ] = true;
 						}
 					}
@@ -563,10 +565,10 @@ class wporg_trac_notifications {
 				}
 			}
 			if ( empty( $_POST['notifications']['newticket'] ) && ! empty( $notifications['newticket'] ) ) {
-				$changes['delete'][] = array( 'username' => $username, 'type' => 'newticket' );
+				$changes['delete'][]        = array( 'username' => $username, 'type' => 'newticket' );
 				$notifications['newticket'] = false;
 			} elseif ( ! empty( $_POST['notifications']['newticket'] ) && empty( $notifications['newticket'] ) ) {
-				$changes['insert'][] = array( 'username' => $username, 'type' => 'newticket', 'value' => '1' );
+				$changes['insert'][]        = array( 'username' => $username, 'type' => 'newticket', 'value' => '1' );
 				$notifications['newticket'] = true;
 			}
 			$this->api->update_notifications( $changes );
@@ -667,7 +669,7 @@ class wporg_trac_notifications {
 			echo '<p class="select-all"><a href="#" data-action="select-all">select all</a> &bull; <a href="#" data-action="clear-all">clear all</a></p>';
 			echo "<ul>\n";
 			$components_tree = $this->make_components_tree( $components );
-			$breakpoints = array( 'Export', 'Media', 'Script Loader' );
+			$breakpoints     = array( 'Export', 'Media', 'Script Loader' );
 			foreach ( $components_tree as $component => $subcomponents ) {
 				if ( in_array( $component, $breakpoints ) ) {
 					echo '</ul><ul>';
@@ -692,7 +694,7 @@ class wporg_trac_notifications {
 			echo '<ul>';
 			foreach ( $milestones as $milestone ) {
 				$checked = ! empty( $notifications['milestone'][ $milestone['name'] ] );
-				$class = '';
+				$class   = '';
 				if ( ! empty( $milestone['completed'] ) ) {
 					$class = 'completed-milestone';
 					if ( $checked ) {

@@ -22,7 +22,7 @@ class Trac_Notifications_HTTP_Server {
 			exit;
 		}
 
-		if ( ! hash_equals( $this->secret,  $secret ) ) {
+		if ( ! hash_equals( $this->secret, $secret ) ) {
 			header( ( $_SERVER["SERVER_PROTOCOL"] ?: 'HTTP/1.0' ) . ' 403 Forbidden', true, 403 );
 			exit;
 		}
