@@ -4,6 +4,7 @@ namespace WordPressdotorg\GlotPress\Routes\Routes;
 
 use GP;
 use GP_Locales;
+use GP_Project;
 use GP_Route;
 use stdClass;
 use WordPressdotorg\GlotPress\Rosetta_Roles\Plugin as Rosetta_Roles;
@@ -26,11 +27,32 @@ class Locale extends GP_Route {
 	private $roles_adapter = null;
 
 	/**
+	 * In-memory cache for projects by ID per instance.
+	 *
+	 * @var array
+	 */
+	private $projects_cache = [];
+
+	/**
 	 * In-memory cache for active sub projects per instance.
 	 *
 	 * @var array
 	 */
 	private $sub_projects_cache = [];
+
+	/**
+	 * In-memory cache for single-project statuses per instance.
+	 *
+	 * @var array
+	 */
+	private $project_status_cache = [];
+
+	/**
+	 * In-memory cache for user favorites per instance.
+	 *
+	 * @var array
+	 */
+	private $user_favorites_cache = [];
 
 	public function __construct() {
 		parent::__construct();
@@ -90,9 +112,9 @@ class Locale extends GP_Route {
 		}
 
 		// Filter out the Waiting Tab if the current user cannot validate strings
-		if ( 'waiting' != $default_project_tab ) {
-			foreach ( $top_level_projects as $i => $project ) {
-				if ( 'waiting' == $project->slug ) {
+		if ( 'waiting' !== $default_project_tab ) {
+			foreach ( $top_level_projects as $i => $tl_project ) {
+				if ( 'waiting' === $tl_project->slug ) {
 					unset( $top_level_projects[ $i ] );
 					break;
 				}
@@ -101,9 +123,10 @@ class Locale extends GP_Route {
 
 		$project_path = $project_path ?: $default_project_tab;
 
-		$project = GP::$project->by_path( $project_path );
+		// Load and cache project; render 404 if not found.
+		$project = $this->get_project_by_path( $project_path );
 		if ( ! $project ) {
-			return $this->die_with_404();
+			return;
 		}
 
 		$paged_sub_projects = $this->get_paged_active_sub_projects(
@@ -119,36 +142,60 @@ class Locale extends GP_Route {
 			)
 		);
 
-		$data['project']                = $project;
-		$data['sub_projects']           = $paged_sub_projects['projects'];
-		$data['pages']                  = $paged_sub_projects['pages'];
-		$data['locale']                 = $locale_slug;
-		$data['set_slug']               = $set_slug;
-		$data['filter']                 = $paged_sub_projects['filter'];
-		$data['search']                 = $search;
-		$data                           = apply_filters( 'gp_subprojects', $data );
-		$paged_sub_projects['projects'] = $data['sub_projects'];
-		$paged_sub_projects['pages']    = $data['pages'];
+		/**
+		 * Filters the sub-projects listed on a locale's project tab.
+		 *
+		 * @param array $data {
+		 *     @type GP_Project   $project      The project whose sub-projects are listed.
+		 *     @type GP_Project[] $sub_projects Sub-projects on the current page, keyed by project ID.
+		 *     @type array        $pages {
+		 *         @type int $pages    Total number of pages.
+		 *         @type int $page     Current page.
+		 *         @type int $per_page Sub-projects per page.
+		 *         @type int $results  Total number of sub-projects.
+		 *     }
+		 *     @type string       $locale       Slug of the locale.
+		 *     @type string       $set_slug     Slug of the translation set.
+		 *     @type string|bool  $filter       The filter to apply, or false.
+		 *     @type string       $search       The search string.
+		 * }
+		 */
+		$data = apply_filters(
+			'gp_subprojects',
+			array(
+				'project'      => $project,
+				'sub_projects' => $paged_sub_projects['projects'],
+				'pages'        => $paged_sub_projects['pages'],
+				'locale'       => $locale_slug,
+				'set_slug'     => $set_slug,
+				'filter'       => $paged_sub_projects['filter'],
+				'search'       => $search,
+			)
+		);
 
-		$sub_projects = $paged_sub_projects['projects'];
-		$pages        = $paged_sub_projects['pages'];
+		$sub_projects = $data['sub_projects'];
+		$pages        = $data['pages'];
 		$filter       = $paged_sub_projects['filter'];
 		unset( $paged_sub_projects );
 
-		$project_status = $project_icons = array();
-		foreach ( $sub_projects as $key => $sub_project ) {
-			$project_status[ $sub_project->id ] = $this->get_project_status( $sub_project, $locale_slug, $set_slug );
-			$project_icons[ $sub_project->id ] = $this->get_project_icon( $project, $sub_project );
+		if ( $page > 1 && empty( $sub_projects ) ) {
+			return $this->die_with_404();
 		}
+
+		$project_status = array();
+		foreach ( $sub_projects as $sub_project ) {
+			$project_status[ $sub_project->id ] = $this->get_project_status( $sub_project, $locale_slug, $set_slug );
+		}
+		$project_icons = $this->get_project_icons( $project, $sub_projects );
 
 		$contributors_count = Plugin::get_contributors_count();
 
 		$can_create_locale_glossary = GP::$permission->current_user_can( 'admin' );
-		$locale_glossary_translation_set = GP::$translation_set->by_project_id_slug_and_locale( 0, $set_slug, $locale_slug );
-		$locale_glossary = false;
-		if ( $locale_glossary_translation_set ) {
-			$locale_glossary = GP::$glossary->by_set_id( $locale_glossary_translation_set->id );
-		}
+
+		[
+			'translation_set' => $locale_glossary_translation_set,
+			'glossary'        => $locale_glossary,
+		] = $this->get_locale_glossary_details( $locale_slug, $set_slug );
 
 		$this->tmpl( 'locale-projects', get_defined_vars() );
 	}
@@ -172,123 +219,213 @@ class Locale extends GP_Route {
 			return $this->die_with_404();
 		}
 
-		$project = GP::$project->by_path( $project_path );
+		// Load and cache project; render 404 if not found.
+		$project = $this->get_project_by_path( $project_path );
 		if ( ! $project ) {
-			return $this->die_with_404();
+			return;
 		}
 
-		$sub_project = GP::$project->by_path( $project_path . '/' . $sub_project_path );
+		// Load and cache sub-project; render 404 if not found.
+		$sub_project = $this->get_project_by_path( $project_path . '/' . $sub_project_path );
 		if ( ! $sub_project ) {
-			return $this->die_with_404();
+			return;
 		}
 
 		$project_status = $this->get_project_status( $sub_project, $locale_slug, $set_slug );
-		$sub_project_status = $this->get_project_status( $sub_project, $locale_slug, $set_slug, null, false );
+		$sub_project_status = $this->get_project_status( $sub_project, $locale_slug, $set_slug, false );
 
 		$project_icon = $this->get_project_icon( $project, $sub_project, 64 );
 
 		$contributors_count = Plugin::get_contributors_count();
 
 		$sub_project_statuses = array();
+		$sub_project_slugs    = array();
 		$sub_projects         = $this->get_active_sub_projects( $sub_project, true );
 		if ( $sub_projects ) {
 			foreach ( $sub_projects as $key => $_sub_project ) {
-				$sub_project_statuses[ $_sub_project->slug ] = $this->get_project_status(
+				$sub_project_statuses[ $_sub_project->id ] = $this->get_project_status(
 					$_sub_project,
 					$locale_slug,
 					$set_slug,
-					null,
 					false
 				);
+
+				if ( (int) $_sub_project->parent_project_id === (int) $sub_project->id ) {
+					$sub_project_slugs[ $_sub_project->slug ] = $_sub_project->id;
+				}
 			}
 		}
-
-		$sub_project_slugs = array_keys( $sub_project_statuses );
 
 		$locale_contributors = $this->get_locale_contributors( $sub_project, $locale_slug, $set_slug );
 
 		$can_create_locale_glossary = GP::$permission->current_user_can( 'admin' );
-		$locale_glossary_translation_set = GP::$translation_set->by_project_id_slug_and_locale( 0, $set_slug, $locale_slug );
-		$locale_glossary = GP::$glossary->by_set_id( $locale_glossary_translation_set->id );
+
+		[
+			'translation_set' => $locale_glossary_translation_set,
+			'glossary'        => $locale_glossary,
+		] = $this->get_locale_glossary_details( $locale_slug, $set_slug );
 
 		$this->tmpl( 'locale-project', get_defined_vars() );
 	}
 
 	/**
-	 * Returns markup for project icons.
+	 * Generates HTML markup for a Dashicon inside a wrapper.
 	 *
-	 * @param GP_Project $project     A GlotPress project.
-	 * @param GP_Project $sub_project A sub project of a GlotPress project.
-	 * @param int        $size        Size of icon.
-	 * @return string HTML markup of an icon.
+	 * @param string $dashicon      The Dashicon name (without the 'dashicons-' prefix).
+	 * @param string $wrapper_class Optional. CSS class for the wrapper div. Default 'default-icon'.
+	 * @return string HTML markup of the icon.
 	 */
-	private function get_project_icon( $project, $sub_project, $size = 128 ) {
-		// The Waiting tab will have $sub_project's which are not sub-projects of $project
-		if ( $sub_project->parent_project_id && $sub_project->parent_project_id !== $project->id ) {
-			$project = GP::$project->get( $sub_project->parent_project_id );
-			// In the case of Plugins, we may need to go up another level yet
-			if ( $project->parent_project_id ) {
-				$sub_project = $project;
-				$project = GP::$project->get( $sub_project->parent_project_id );
+	private function render_dashicon( string $dashicon, string $wrapper_class = 'default-icon' ): string {
+		return sprintf(
+			'<div class="%s"><span class="dashicons dashicons-%s"></span></div>',
+			esc_attr( $wrapper_class ),
+			esc_attr( $dashicon )
+		);
+	}
+
+	/**
+	 * Returns markup for project icons, batching plugin directory lookups into one switch_to_blog().
+	 *
+	 * @param object   $project      A GlotPress project.
+	 * @param object[] $sub_projects List of sub-projects.
+	 * @param int      $size         Size of icon.
+	 * @return array HTML markup of icons, keyed by sub-project ID.
+	 */
+	private function get_project_icons( $project, array $sub_projects, int $size = 128 ): array {
+		$icons                 = [];
+		$plugin_post_ids       = [];
+		$can_load_plugin_icons = class_exists( 'WordPressdotorg\Plugin_Directory\Template' );
+		$meta_dashicons        = [
+			'forums'            => 'format-chat',
+			'rosetta'           => 'admin-site',
+			'plugins'           => 'admin-plugins',
+			'plugins-v3'        => 'admin-plugins',
+			'themes'            => 'admin-appearance',
+			'wordcamp'          => 'tickets',
+			'pattern-directory' => 'art',
+		];
+
+		foreach ( $sub_projects as $sub_project ) {
+			$icon_project     = $project;
+			$icon_sub_project = $sub_project;
+
+			if ( $icon_sub_project->parent_project_id && (int) $icon_sub_project->parent_project_id !== (int) $icon_project->id ) {
+				$parent = $this->get_project_by_id( (int) $icon_sub_project->parent_project_id );
+				if ( $parent ) {
+					$icon_project = $parent;
+
+					// In the case of Plugins, we may need to go up another level yet.
+					if ( ! empty( $parent->parent_project_id ) ) {
+						$grand_parent = $this->get_project_by_id( (int) $parent->parent_project_id );
+						if ( $grand_parent ) {
+							$icon_sub_project = $parent;
+							$icon_project     = $grand_parent;
+						}
+					}
+				}
+			}
+
+			switch ( $icon_project->slug ) {
+				case 'wp':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'wordpress-alt', 'wordpress-icon' );
+					break;
+
+				case 'meta':
+					if ( isset( $meta_dashicons[ $icon_sub_project->slug ] ) ) {
+						$icons[ $sub_project->id ] = $this->render_dashicon( $meta_dashicons[ $icon_sub_project->slug ] );
+					} elseif ( in_array( $icon_sub_project->slug, [ 'browsehappy', 'openverse' ], true ) ) {
+						$image_url                 = plugins_url(
+							sprintf( 'templates/images/%s.png', $icon_sub_project->slug ),
+							'wporg-gp-customizations/wporg-gp-customizations.php'
+						);
+						$icons[ $sub_project->id ] = sprintf(
+							'<div class="icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
+							esc_url( $image_url ),
+							$size,
+							$size
+						);
+					} else {
+						$icons[ $sub_project->id ] = $this->render_dashicon( 'networking' );
+					}
+					break;
+
+				case 'wp-themes':
+					$screenshot = gp_get_meta( 'wp-themes', $icon_sub_project->id, 'screenshot' );
+					if ( $screenshot ) {
+						$icons[ $sub_project->id ] = sprintf(
+							'<div class="theme icon"><img src="%s" width="%d" height="%d" decoding="async"></div>',
+							esc_url( 'https://i0.wp.com/' . $screenshot . '?w=' . ( $size * 2 ) . '&strip=all' ),
+							$size,
+							$size
+						);
+					} else {
+						$icons[ $sub_project->id ] = $this->render_dashicon( 'admin-appearance' );
+					}
+					break;
+
+				case 'wp-plugins':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'admin-plugins' );
+
+					if ( $can_load_plugin_icons ) {
+						$directory_post_id = (int) gp_get_meta( 'wp-plugins', $icon_sub_project->id, 'directory-post-id' );
+						if ( $directory_post_id ) {
+							$plugin_post_ids[ $sub_project->id ] = $directory_post_id;
+						}
+					}
+					break;
+
+				case 'apps':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'smartphone' );
+					break;
+
+				case 'patterns':
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'art' );
+					break;
+
+				default:
+					$icons[ $sub_project->id ] = $this->render_dashicon( 'translation' );
+					break;
 			}
 		}
 
-		switch ( $project->slug ) {
-			case 'wp':
-				return '<div class="wordpress-icon"><span class="dashicons dashicons-wordpress-alt"></span></div>';
-			case 'meta':
-				switch ( $sub_project->slug ) {
-					case 'forums':
-						return '<div class="default-icon"><span class="dashicons dashicons-format-chat"></span></div>';
-					case 'rosetta':
-						return '<div class="default-icon"><span class="dashicons dashicons-admin-site"></span></div>';
-					case 'plugins':
-					case 'plugins-v3':
-						return '<div class="default-icon"><span class="dashicons dashicons-admin-plugins"></span></div>';
-					case 'themes':
-						return '<div class="default-icon"><span class="dashicons dashicons-admin-appearance"></span></div>';
-					case 'wordcamp':
-						return '<div class="default-icon"><span class="dashicons dashicons-tickets"></span></div>';
-					case 'pattern-directory':
-						return '<div class="default-icon"><span class="dashicons dashicons-art"></span></div>';
-					case 'browsehappy':
-						return '<div class="icon"><img src="' . plugins_url( 'templates/images/browsehappy.png', 'wporg-gp-customizations/wporg-gp-customizations.php' ) . '" width="' . $size . '" height="' . $size . '"></div>';
-					case 'openverse':
-						return '<div class="icon"><img src="' . plugins_url( 'templates/images/openverse.png', 'wporg-gp-customizations/wporg-gp-customizations.php' ) . '" width="' . $size . '" height="' . $size . '"></div>';
-					default:
-						return '<div class="default-icon"><span class="dashicons dashicons-networking"></span></div>';
-				}
-			case 'wp-themes':
-				$screenshot = gp_get_meta( 'wp-themes', $sub_project->id, 'screenshot' );
-				if ( $screenshot ) {
-					return '<div class="theme icon"><img src="' . esc_url( 'https://i0.wp.com/' . $screenshot . '?w=' . ( $size * 2 ) . '&strip=all' ) . '" width="' . $size . '" height="' . $size . '"></div>';
-				} else {
-					return '<div class="default-icon"><span class="dashicons dashicons-admin-appearance"></span></div>';
-				}
-			case 'wp-plugins':
-				$icon = '';
+		if ( $plugin_post_ids ) {
+			$unique_post_ids = array_values( array_unique( $plugin_post_ids ) );
+			$plugin_icons    = [];
 
-				if ( class_exists( 'WordPressdotorg\Plugin_Directory\Template' ) ) {
-					$directory_post_id = gp_get_meta( 'wp-plugins', $sub_project->id, 'directory-post-id' );
-					if ( $directory_post_id ) {
-						switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
-						$icon = \WordPressdotorg\Plugin_Directory\Template::get_plugin_icon( $directory_post_id, 'html' );
-						restore_current_blog();
-					}
-				}
+			switch_to_blog( WPORG_PLUGIN_DIRECTORY_BLOGID );
 
-				if ( $icon ) {
-					return $icon;
-				}
+			if ( count( $unique_post_ids ) > 1 ) {
+				// This function is no longer marked as "private" since WP 6.1.
+				_prime_post_caches( $unique_post_ids, false );
+			}
 
-				return '<div class="default-icon"><span class="dashicons dashicons-admin-plugins"></span></div>';
-			case 'apps':
-				return '<div class="default-icon"><span class="dashicons dashicons-smartphone"></span></div>';
-			case 'patterns':
-				return '<div class="default-icon"><span class="dashicons dashicons-art"></span></div>';
-			default:
-				return '<div class="default-icon"><span class="dashicons dashicons-translation"></span></div>';
+			foreach ( $unique_post_ids as $post_id ) {
+				$plugin_icons[ $post_id ] = \WordPressdotorg\Plugin_Directory\Template::get_plugin_icon( $post_id, 'html' );
+			}
+
+			restore_current_blog();
+
+			foreach ( $plugin_post_ids as $sub_project_id => $post_id ) {
+				if ( ! empty( $plugin_icons[ $post_id ] ) ) {
+					$icons[ $sub_project_id ] = $plugin_icons[ $post_id ];
+				}
+			}
 		}
+
+		return $icons;
+	}
+
+	/**
+	 * Returns markup for a single project icon.
+	 *
+	 * @param object $project     A GlotPress project.
+	 * @param object $sub_project A sub project of a GlotPress project.
+	 * @param int    $size        Size of icon.
+	 * @return string HTML markup of an icon.
+	 */
+	private function get_project_icon( $project, $sub_project, $size = 128 ) {
+		return $this->get_project_icons( $project, [ $sub_project ], (int) $size )[ $sub_project->id ]
+			?? $this->render_dashicon( 'translation' );
 	}
 
 	/**
@@ -300,7 +437,7 @@ class Locale extends GP_Route {
 	 * @param string $locale Slug of a GlotPress locale.
 	 * @return array List of translation set slugs.
 	 */
-	private function get_locale_variants( $locale ) {
+	private function get_locale_variants( string $locale ): array {
 		global $wpdb;
 
 		return $wpdb->get_col( $wpdb->prepare(
@@ -308,6 +445,30 @@ class Locale extends GP_Route {
 			$locale,
 			2 // wp/dev
 		) );
+	}
+
+	/**
+	 * Retrieves the locale glossary and its translation set for a given locale and set.
+	 *
+	 * @param string $locale_slug Slug of the locale.
+	 * @param string $set_slug    Slug of the translation set.
+	 * @return array {
+	 *     @type GP_Translation_Set|false $translation_set The root translation set, if found.
+	 *     @type GP_Glossary|false        $glossary        The glossary instance, if found.
+	 * }
+	 */
+	private function get_locale_glossary_details( string $locale_slug, string $set_slug ): array {
+		$translation_set = GP::$translation_set->by_project_id_slug_and_locale( 0, $set_slug, $locale_slug );
+		$glossary        = false;
+
+		if ( $translation_set ) {
+			$glossary = GP::$glossary->by_set_id( $translation_set->id );
+		}
+
+		return [
+			'translation_set' => $translation_set,
+			'glossary'        => $glossary,
+		];
 	}
 
 	/**
@@ -319,7 +480,7 @@ class Locale extends GP_Route {
 	 * @param string     $locale_slug Slug of the locale.
 	 * @return array List of user IDs.
 	 */
-	private function get_translation_editors( $project, $locale_slug ) {
+	private function get_translation_editors( GP_Project $project, string $locale_slug ): array {
 		global $wpdb;
 
 		$editors = [
@@ -333,7 +494,7 @@ class Locale extends GP_Route {
 
 		// Collect parent project IDs.
 		while ( $parent_project_id && ! in_array( $parent_project_id, $project_ids, true ) ) {
-			$parent_project = GP::$project->get( $parent_project_id );
+			$parent_project = $this->get_project_by_id( $parent_project_id );
 
 			if ( ! $parent_project ) {
 				break;
@@ -375,7 +536,7 @@ class Locale extends GP_Route {
 	 * @param string     $set_slug    Slug of the translation set.
 	 * @return array Contributors.
 	 */
-	private function get_locale_contributors( $project, $locale_slug, $set_slug ) {
+	private function get_locale_contributors( GP_Project $project, string $locale_slug, string $set_slug ): array {
 		global $wpdb;
 
 		$locale_contributors = [
@@ -390,12 +551,82 @@ class Locale extends GP_Route {
 		// Get the translation editors of the project.
 		$editors = $this->get_translation_editors( $project, $locale_slug );
 
+		// Deduplicate editor IDs before processing to avoid redundant iterations.
+		$editors['project']   = array_unique( array_map( 'intval', $editors['project'] ) );
+		$editors['inherited'] = array_unique( array_map( 'intval', $editors['inherited'] ) );
+
+		// Collect project IDs: parent project, active sub-projects, and sub-sub-projects (e.g. wp/dev/admin/network).
+		$sub_projects = $this->get_active_sub_projects( $project, true );
+		$projects     = [ (int) $project->id => $project ];
+
+		foreach ( $sub_projects as $sub_project ) {
+			$projects[ (int) $sub_project->id ] = $sub_project;
+		}
+
+		// Batch-fetch all matching translation set IDs in a single query.
+		$project_ids = array_values( array_filter( array_map( 'intval', array_keys( $projects ) ) ) );
+
+		$translation_set_ids = [];
+		if ( ! empty( $project_ids ) ) {
+			$translation_set_ids = $wpdb->get_col(
+				$wpdb->prepare(
+					"SELECT id
+					FROM {$wpdb->gp_translation_sets}
+					WHERE
+						project_id IN ( " . implode( ', ', array_fill( 0, count( $project_ids ), '%d' ) ) . ' )
+						AND slug = %s
+						AND locale = %s',
+					array_merge( $project_ids, [ $set_slug, $locale_slug ] )
+				)
+			);
+		}
+
+		// Batch-fetch contributors across all translation sets.
+		$contributors = [];
+		if ( ! empty( $translation_set_ids ) ) {
+			$contributors = $this->get_locale_contributors_by_translation_set( $translation_set_ids );
+		}
+
+		// Collect and deduplicate all user IDs to prime user caches in a single request.
+		$user_ids = array_merge(
+			$editors['project'],
+			$editors['inherited'],
+			wp_list_pluck( $contributors, 'user_id' )
+		);
+		$user_ids = array_unique( array_filter( array_map( 'intval', $user_ids ) ) );
+
+		if ( ! empty( $user_ids ) ) {
+			// Check which users are already in the object cache using the public Cache API.
+			$uncached_user_ids = array_keys(
+				array_filter(
+					wp_cache_get_multiple( $user_ids, 'users' ),
+					static fn( $user ) => empty( $user )
+				)
+			);
+
+			// Batch-load missing users from wp_users without touching usermeta.
+			if ( ! empty( $uncached_user_ids ) ) {
+				$users = $wpdb->get_results(
+					$wpdb->prepare(
+						"SELECT * FROM {$wpdb->users} WHERE ID IN ( " . implode( ', ', array_fill( 0, count( $uncached_user_ids ), '%d' ) ) . ' )',
+						...$uncached_user_ids
+					)
+				);
+				foreach ( (array) $users as $user ) {
+					update_user_caches( $user );
+				}
+			}
+		}
+		unset( $user_ids, $uncached_user_ids, $users );
+
+		// Sorts special characters as well.
+		$collator   = class_exists( 'Collator' ) ? Collator::create( $locale_slug ) : null;
 		$editor_ids = [];
 
-		// Get the names of the translation editors.
-		foreach ( [ 'project', 'inherited'] as $editor_source ) {
+		// WP_User::get_data_by() rather than get_user_by(), which would also load wp_usermeta.
+		foreach ( [ 'project', 'inherited' ] as $editor_source ) {
 			foreach ( $editors[ $editor_source ] as $editor_id ) {
-				$user = get_user_by( 'id', $editor_id );
+				$user = \WP_User::get_data_by( 'id', $editor_id );
 				if ( ! $user ) {
 					continue;
 				}
@@ -406,116 +637,72 @@ class Locale extends GP_Route {
 					'email'        => $user->user_email,
 				);
 
-				$editor_ids[] = $editor_id;
+				// Store editor IDs.
+				$editor_ids[ (int) $editor_id ] = true;
 			}
 
-			uasort( $locale_contributors['editors'][ $editor_source ], function( $a, $b ) {
-				return strcasecmp( $a->display_name, $b->display_name );
-			} );
+			uasort(
+				$locale_contributors['editors'][ $editor_source ],
+				static fn( $a, $b ) => strcasecmp( $a->display_name, $b->display_name )
+			);
 		}
 
 		unset( $editors );
 
-		// Get the contributors of the project.
-		$contributors = array();
+		// Aggregate contributors and detailed counts.
+		foreach ( $contributors as $contributor ) {
+			$user_id    = (int) $contributor->user_id;
+			$project_id = (int) $contributor->project_id;
 
-		// In case the project has a translation set, like /wp-themes/twentysixteen.
-		$translation_set = GP::$translation_set->by_project_id_slug_and_locale( $project->id, $set_slug, $locale_slug );
-		if ( $translation_set ) {
-			$contributors = array_merge(
-				$contributors,
-				$this->get_locale_contributors_by_translation_set( $translation_set )
-			);
-		}
-
-		// Check if the project has sub-projects, like /wp-plugins/wordpress-importer.
-		$sub_projects = $wpdb->get_col( $wpdb->prepare( "
-			SELECT id
-			FROM {$wpdb->gp_projects}
-			WHERE
-				parent_project_id = %d
-				AND active = 1
-		", $project->id ) );
-
-		foreach ( $sub_projects as $sub_project ) {
-			$translation_set = GP::$translation_set->by_project_id_slug_and_locale( $sub_project, $set_slug, $locale_slug );
-			if ( ! $translation_set ) {
-				continue;
+			if ( ! isset( $projects[ $project_id ] ) ) {
+				$projects[ $project_id ] = $this->get_project_by_id( $project_id );
 			}
 
-			$contributors = array_merge(
-				$contributors,
-				$this->get_locale_contributors_by_translation_set( $translation_set )
-			);
-		}
+			$detail = (object) [
+				'total_count'   => (int) $contributor->total_count,
+				'current_count' => (int) $contributor->current_count,
+				'waiting_count' => (int) $contributor->waiting_count,
+				'fuzzy_count'   => (int) $contributor->fuzzy_count,
+				'project'       => $projects[ $project_id ],
+			];
 
-		$projects = [];
-
-		// Get the names of the contributors.
-		foreach ( $contributors as $contributor ) {
-			if ( isset( $locale_contributors['contributors'][ $contributor->user_id ] ) ) {
-				// Update last updated and counts per status.
-				$locale_contributors['contributors'][ $contributor->user_id ]->last_update = max(
-					$locale_contributors['contributors'][ $contributor->user_id ]->last_update,
-					$contributor->last_update
-				);
-
-				$locale_contributors['contributors'][ $contributor->user_id ]->total_count   += $contributor->total_count;
-				$locale_contributors['contributors'][ $contributor->user_id ]->current_count += $contributor->current_count;
-				$locale_contributors['contributors'][ $contributor->user_id ]->waiting_count += $contributor->waiting_count;
-				$locale_contributors['contributors'][ $contributor->user_id ]->fuzzy_count   += $contributor->fuzzy_count;
-
-				if ( ! isset( $projects[ $contributor->project_id ] ) ) {
-					$projects[ $contributor->project_id ] = GP::$project->get( $contributor->project_id );
+			if ( ! isset( $locale_contributors['contributors'][ $user_id ] ) ) {
+				$user = \WP_User::get_data_by( 'id', $user_id );
+				if ( ! $user ) {
+					continue;
 				}
 
-				$locale_contributors['contributors'][ $contributor->user_id ]->detailed[ $contributor->project_id ] = (object) [
-					'total_count'   => $contributor->total_count,
-					'current_count' => $contributor->current_count,
-					'waiting_count' => $contributor->waiting_count,
-					'fuzzy_count'   => $contributor->fuzzy_count,
-					'project'       => $projects[ $contributor->project_id ],
-				];
-
-				continue;
-			}
-
-			$user = get_user_by( 'id', $contributor->user_id );
-			if ( ! $user ) {
-				continue;
-			}
-
-			if ( ! isset( $projects[ $contributor->project_id ] ) ) {
-				$projects[ $contributor->project_id ] = GP::$project->get( $contributor->project_id );
-			}
-
-			$locale_contributors['contributors'][ $contributor->user_id ] = (object) array(
-				'login'         => $user->user_login,
-				'nicename'      => $user->user_nicename,
-				'display_name'  => $user->display_name ?: $user->user_nicename,
-				'email'         => $user->user_email,
-				'last_update'   => $contributor->last_update,
-				'total_count'   => $contributor->total_count,
-				'current_count' => $contributor->current_count,
-				'waiting_count' => $contributor->waiting_count,
-				'fuzzy_count'   => $contributor->fuzzy_count,
-				'detailed'      => [
-					$contributor->project_id => (object) [
-						'total_count'   => $contributor->total_count,
-						'current_count' => $contributor->current_count,
-						'waiting_count' => $contributor->waiting_count,
-						'fuzzy_count'   => $contributor->fuzzy_count,
-						'project'       => $projects[ $contributor->project_id ],
+				$locale_contributors['contributors'][ $user_id ] = (object) array(
+					'login'         => $user->user_login,
+					'nicename'      => $user->user_nicename,
+					'display_name'  => $user->display_name ?: $user->user_nicename,
+					'email'         => $user->user_email,
+					'last_update'   => $contributor->last_update,
+					'total_count'   => (int) $contributor->total_count,
+					'current_count' => (int) $contributor->current_count,
+					'waiting_count' => (int) $contributor->waiting_count,
+					'fuzzy_count'   => (int) $contributor->fuzzy_count,
+					'detailed'      => [
+						$project_id => $detail,
 					],
-				],
-				'is_editor'     => in_array( $user->ID, $editor_ids ),
-			);
+					'is_editor'     => isset( $editor_ids[ $user_id ] ),
+				);
+			} else {
+				$entry                          = $locale_contributors['contributors'][ $user_id ];
+				$entry->last_update             = max( $entry->last_update, $contributor->last_update );
+				$entry->total_count            += (int) $contributor->total_count;
+				$entry->current_count          += (int) $contributor->current_count;
+				$entry->waiting_count          += (int) $contributor->waiting_count;
+				$entry->fuzzy_count            += (int) $contributor->fuzzy_count;
+				$entry->detailed[ $project_id ] = $detail;
+			}
 		}
 		unset( $contributors, $editor_ids );
 
-		uasort( $locale_contributors['contributors'], function( $a, $b ) {
-			return $b->total_count <=> $a->total_count;
-		} );
+		uasort(
+			$locale_contributors['contributors'],
+			static fn( $a, $b ) => $b->total_count <=> $a->total_count
+		);
 
 		// Same one-year cutoff as the Current/Past Translation Contributors on the Polyglots teams page.
 		$active_cutoff = gmdate( 'Y-m-d H:i:s', strtotime( '-365 days' ) );
@@ -530,100 +717,197 @@ class Locale extends GP_Route {
 	}
 
 	/**
-	 * Retrieves contributors of a translation set.
+	 * Retrieves contributors of translation sets.
 	 *
-	 * @param GP_Translation_Set $translation_set A translation set.
-	 * @return array List of user IDs.
+	 * Aggregates user contributions across multiple translation sets in a single query.
+	 *
+	 * @param array $set_ids List of translation set IDs.
+	 * @return array List of contributor aggregated rows.
 	 */
-	private function get_locale_contributors_by_translation_set( $translation_set ) {
+	private function get_locale_contributors_by_translation_set( array $set_ids ): array {
 		global $wpdb;
 
-		$contributors = $wpdb->get_results( $wpdb->prepare( "
-			SELECT
-				`t`.`user_id` as `user_id`,
-				`o`.`project_id` as `project_id`,
-				MAX( `t`.`date_added` ) AS `last_update`,
-				COUNT( * ) as `total_count`,
-				COUNT( CASE WHEN `t`.`status` = 'current' THEN `t`.`status` END ) AS `current_count`,
-				COUNT( CASE WHEN `t`.`status` = 'waiting' THEN `t`.`status` END ) AS `waiting_count`,
-				COUNT( CASE WHEN `t`.`status` = 'fuzzy' THEN `t`.`status` END ) AS `fuzzy_count`
-			FROM `{$wpdb->gp_translations}` as `t`
-			JOIN `{$wpdb->gp_originals}` as `o`
-				ON `t`.`original_id` = `o`.`id` AND `o`.`status` = '+active'
-			WHERE
-				`t`.`translation_set_id` = %d
-				AND `t`.`user_id` IS NOT NULL AND `t`.`user_id` != 0
-				AND `t`.`status` IN( 'current', 'waiting', 'fuzzy' )
-			GROUP BY `t`.`user_id`
-		", $translation_set->id ) );
+		$set_ids = array_values( array_filter( array_map( 'intval', $set_ids ) ) );
 
-		return $contributors;
+		if ( empty( $set_ids ) ) {
+			return [];
+		}
+
+		$contributors = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT
+					`t`.`user_id` AS `user_id`,
+					`o`.`project_id` AS `project_id`,
+					MAX( `t`.`date_added` ) AS `last_update`,
+					COUNT( * ) AS `total_count`,
+					COUNT( CASE WHEN `t`.`status` = 'current' THEN `t`.`status` END ) AS `current_count`,
+					COUNT( CASE WHEN `t`.`status` = 'waiting' THEN `t`.`status` END ) AS `waiting_count`,
+					COUNT( CASE WHEN `t`.`status` = 'fuzzy' THEN `t`.`status` END ) AS `fuzzy_count`
+				FROM `{$wpdb->gp_translations}` AS `t`
+				JOIN `{$wpdb->gp_originals}` AS `o`
+					ON `t`.`original_id` = `o`.`id` AND `o`.`status` = '+active'
+				WHERE
+					`t`.`translation_set_id` IN ( " . implode( ', ', array_fill( 0, count( $set_ids ), '%d' ) ) . " )
+					AND `t`.`user_id` IS NOT NULL AND `t`.`user_id` != 0
+					AND `t`.`status` IN ( 'current', 'waiting', 'fuzzy' )
+				GROUP BY `t`.`user_id`, `o`.`project_id`",
+				...$set_ids
+			)
+		);
+
+		return (array) $contributors;
+	}
+
+	/**
+	 * Sanitizes an array of values into a comma-separated list of integers for direct SQL interpolation.
+	 *
+	 * @param array $ids List of numeric IDs.
+	 * @return string Comma-separated string of sanitized integers.
+	 */
+	private function prepare_in_int_list( array $ids ) {
+		$sanitized = array_filter( array_map( 'intval', $ids ) );
+
+		return implode( ', ', $sanitized );
+	}
+
+	/**
+	 * Calculates the completion percentage with asymmetric rounding.
+	 *
+	 * > 50% rounds down so that a project with all strings except 1 translated shows 99% instead of 100%.
+	 * < 50% rounds up so that a project with just a few strings shows 1% instead of 0%.
+	 *
+	 * @param int $current Translated strings count.
+	 * @param int $all     Total strings count.
+	 * @return int Percentage complete (0–100).
+	 */
+	private function calculate_percent_complete( $current, $all ) {
+		if ( ! $all ) {
+			return 0;
+		}
+
+		$percent = ( $current / $all ) * 100;
+
+		return (int) ( ( $percent > 50 ) ? floor( $percent ) : ceil( $percent ) );
 	}
 
 	/**
 	 * Calculates the status of a project.
 	 *
-	 * @param GP_Project $project           The GlotPress project.
-	 * @param string     $locale            Slug of GlotPress locale.
-	 * @param string     $set_slug          Slug of the translation set.
-	 * @param object     $status            The status object.
-	 * @param bool       $calc_sub_projects Whether sub projects should be calculated too.
-	 *                                      Default true.
-	 * @return object The status of a project.
+	 * @param object $project           The GlotPress project.
+	 * @param string $locale            Slug of GlotPress locale.
+	 * @param string $set_slug          Slug of the translation set.
+	 * @param bool   $calc_sub_projects Whether sub projects should be calculated too.
+	 *                                  Default true.
+	 * @return stdClass The status of a project.
 	 */
-	private function get_project_status( $project, $locale, $set_slug, $status = null, $calc_sub_projects = true ) {
-		if ( null === $status ) {
-			$status = new stdClass;
-			$status->sub_projects_count     = 0;
-			$status->waiting_count          = 0;
-			$status->current_count          = 0;
-			$status->fuzzy_count            = 0;
-			$status->untranslated_count     = 0;
-			$status->changesrequested_count = 0;
-			$status->all_count              = 0;
-			$status->percent_complete       = 0;
+	private function get_project_status( object $project, string $locale, string $set_slug, bool $calc_sub_projects = true ): stdClass {
+		// Virtual Patterns projects use their pattern slug as ID, so the key can't cast it to int.
+		$cache_key = $project->parent_project_id . ':' . $project->id . ':' . $locale . ':' . $set_slug;
+
+		if ( ! isset( $this->project_status_cache[ $cache_key ] ) ) {
+			$single_status = new stdClass();
+
+			$single_status->sub_projects_count     = 0;
+			$single_status->waiting_count          = 0;
+			$single_status->current_count          = 0;
+			$single_status->fuzzy_count            = 0;
+			$single_status->untranslated_count     = 0;
+			$single_status->changesrequested_count = 0;
+			$single_status->all_count              = 0;
+			$single_status->percent_complete       = 0;
+
+			$single_status = apply_filters( 'gp_get_project_status', $single_status, $project, $locale, $set_slug );
+			if ( empty( $single_status->is_pattern ) ) {
+				$set = GP::$translation_set->by_project_id_slug_and_locale(
+					$project->id,
+					$set_slug,
+					$locale
+				);
+
+				if ( $set ) {
+					$single_status->sub_projects_count     += 1;
+					$single_status->waiting_count          += (int) $set->waiting_count();
+					$single_status->current_count          += (int) $set->current_count();
+					$single_status->fuzzy_count            += (int) $set->fuzzy_count();
+					$single_status->untranslated_count     += (int) $set->untranslated_count();
+					$single_status->changesrequested_count += (int) $set->changesrequested_count();
+					$single_status->all_count              += (int) $set->all_count();
+
+					$single_status->percent_complete = $this->calculate_percent_complete(
+						$single_status->current_count,
+						$single_status->all_count
+					);
+				}
+			}
+
+			$this->project_status_cache[ $cache_key ] = $single_status;
 		}
 
-		$status = apply_filters( 'gp_get_project_status', $status, $project, $locale, $set_slug );
+		$status = clone $this->project_status_cache[ $cache_key ];
+
 		if ( isset( $status->is_pattern ) && $status->is_pattern ) {
 			return $status;
-		}
-
-		$set = GP::$translation_set->by_project_id_slug_and_locale(
-			$project->id,
-			$set_slug,
-			$locale
-		);
-
-		if ( $set ) {
-			$status->sub_projects_count += 1;
-			$status->waiting_count          += (int) $set->waiting_count();
-			$status->current_count          += (int) $set->current_count();
-			$status->fuzzy_count            += (int) $set->fuzzy_count();
-			$status->untranslated_count     += (int) $set->untranslated_count();
-			$status->changesrequested_count += (int) $set->changesrequested_count();
-			$status->all_count              += (int) $set->all_count();
-
-			if ( $status->all_count ) {
-				/*
-				 * > 50% round down, so that a project with all strings except 1 translated shows 99%, instead of 100%.
-				 * < 50% round up, so that a project with just a few strings shows 1%, instead of 0%.
-				 */
-				$percent_complete = ( $status->current_count / $status->all_count * 100 );
-				$status->percent_complete = ( $percent_complete > 50 ) ? floor( $percent_complete ) : ceil( $percent_complete );
-			}
 		}
 
 		if ( $calc_sub_projects ) {
 			$sub_projects = $this->get_active_sub_projects( $project, true );
 			if ( $sub_projects ) {
 				foreach ( $sub_projects as $sub_project ) {
-					$this->get_project_status( $sub_project, $locale, $set_slug, $status, false );
+					$sub_status = $this->get_project_status( $sub_project, $locale, $set_slug, false );
+
+					$status->sub_projects_count     += $sub_status->sub_projects_count;
+					$status->waiting_count          += $sub_status->waiting_count;
+					$status->current_count          += $sub_status->current_count;
+					$status->fuzzy_count            += $sub_status->fuzzy_count;
+					$status->untranslated_count     += $sub_status->untranslated_count;
+					$status->changesrequested_count += $sub_status->changesrequested_count;
+					$status->all_count              += $sub_status->all_count;
 				}
+
+				$status->percent_complete = $this->calculate_percent_complete(
+					$status->current_count,
+					$status->all_count
+				);
 			}
 		}
 
 		return $status;
+	}
+
+	/**
+	 * Retrieves a project by path with 404 handling and in-memory caching.
+	 *
+	 * @param string $path Project path.
+	 * @return GP_Project|false The project object, or false on 404.
+	 */
+	private function get_project_by_path( string $path ): GP_Project|false {
+		$project = GP::$project->by_path( $path );
+		if ( ! $project ) {
+			$this->die_with_404();
+			return false;
+		}
+
+		$this->projects_cache[ (int) $project->id ] = $project;
+
+		return $project;
+	}
+
+	/**
+	 * Retrieves a project by ID with in-memory caching.
+	 *
+	 * @param int $project_id The project ID.
+	 * @return GP_Project|false The project object, or false if not found.
+	 */
+	private function get_project_by_id( int $project_id ): GP_Project|false {
+		if ( ! $project_id ) {
+			return false;
+		}
+
+		if ( ! array_key_exists( $project_id, $this->projects_cache ) ) {
+			$this->projects_cache[ $project_id ] = GP::$project->get( $project_id );
+		}
+
+		return $this->projects_cache[ $project_id ];
 	}
 
 	/**
@@ -634,7 +918,7 @@ class Locale extends GP_Route {
 	 *                                       Default false.
 	 * @return array List of sub projects.
 	 */
-	private function get_active_sub_projects( $project, $with_sub_projects = false ) {
+	private function get_active_sub_projects( GP_Project $project, bool $with_sub_projects = false ): array {
 		global $wpdb;
 
 		$cache_key = (int) $project->id . ':' . (int) $with_sub_projects;
@@ -692,6 +976,7 @@ class Locale extends GP_Route {
 		}
 		unset( $_projects, $children_by_parent );
 
+		// Skip $projects_cache as child projects are not re-fetched via get_project_by_id().
 		$this->sub_projects_cache[ $cache_key ] = $projects;
 
 		return $projects;
@@ -700,15 +985,15 @@ class Locale extends GP_Route {
 	/**
 	 * Retrieves active sub projects with paging.
 	 *
-	 * @param GP_Project $project           The parent project
+	 * @param GP_Project $project           The parent project.
 	 * @param array $args {
-	 *	@type int    $per_page Number of items per page. Default 20
-	 *	@type int    $page     The page of results to view. Default 1.
-	 *	@type string $orderby  The field to order by, id or name. Default id.
-	 *	@type string $order    The sorting order, ASC or DESC. Default ASC.
-	 *	@type string $search   The search string
-	 *	@type string $set_slug The translation set to view.
-	 *	@type string $locale   The locale of the translation set to view.
+	 *     @type int         $per_page        Number of items per page. Default 20.
+	 *     @type int         $page            The page of results to view. Default 1.
+	 *     @type string      $search          The search string. Default ''.
+	 *     @type string      $set_slug        The translation set to view.
+	 *     @type string      $locale          The locale of the translation set to view.
+	 *     @type string|bool $filter          The filter to apply, or false. Default false.
+	 *     @type bool        $without_editors Whether to exclude projects with editors. Default false.
 	 * }
 	 * @return array List of sub projects.
 	 */
@@ -718,38 +1003,63 @@ class Locale extends GP_Route {
 		$defaults = array(
 			'per_page'        => 20,
 			'page'            => 1,
-			'search'          => false,
+			'search'          => '',
 			'set_slug'        => '',
 			'locale'          => '',
 			'filter'          => false,
 			'without_editors' => false,
 		);
-		$r = wp_parse_args( $args, $defaults );
-		extract( $r, EXTR_SKIP );
 
+		[
+			'per_page'        => $per_page,
+			'page'            => $page,
+			'search'          => $search,
+			'set_slug'        => $set_slug,
+			'locale'          => $locale,
+			'filter'          => $filter,
+			'without_editors' => $without_editors,
+		] = wp_parse_args( $args, $defaults );
+
+		$page     = max( 1, (int) $page );
+		$per_page = (int) $per_page;
+
+		$offset    = 0;
 		$limit_sql = '';
-		if ( $per_page ) {
-			$limit_sql = $wpdb->prepare( 'LIMIT %d, %d', ( $page - 1 ) * $per_page, $per_page );
+		if ( $per_page > 0 ) {
+			if ( $page > intdiv( PHP_INT_MAX, $per_page ) ) {
+				return [
+					'pages'    => [
+						'pages'    => 0,
+						'page'     => $page,
+						'per_page' => $per_page,
+						'results'  => 0,
+					],
+					'projects' => [],
+					'filter'   => $filter,
+				];
+			}
+
+			$offset    = ( $page - 1 ) * $per_page;
+			$limit_sql = sprintf( 'LIMIT %d, %d', $offset, $per_page );
 		}
 
 		/*
-		 * Conditions are split by which table they reference. When $stats_where is
-		 * non-empty, the stats lookup is wrapped in a derived table so the join is
-		 * driven from the (typically small) qualifying stats set; otherwise we LEFT
-		 * JOIN stats directly so projects with no status row still appear.
+		 * Conditions and bound parameters are split by clause ($stats_where,
+		 * $tp_where, $filter_order_by). When $stats_where is non-empty, the
+		 * stats lookup is wrapped in a derived table so the join is driven from
+		 * the qualifying stats set; otherwise we LEFT JOIN stats directly so
+		 * projects with no status row still appear.
 		 */
-		$tp_where    = $wpdb->prepare( 'AND tp.parent_project_id = %d', $project->id );
-		$stats_where = '';
-
-		$search_sql = '';
-		if ( $search ) {
-			$esc_search = '%%' . $wpdb->esc_like( $search ) . '%%';
-			$search_sql = $wpdb->prepare( ' AND ( tp.name LIKE %s OR tp.slug LIKE %s )', $esc_search, $esc_search );
-		}
+		$stats_where  = '';
+		$stats_params = array( $locale, $set_slug );
+		$tp_where     = ' AND tp.parent_project_id = %d';
+		$tp_params    = array( (int) $project->id );
+		$order_params = array();
 
 		// Special Waiting Project Tab
 		// This removes the parent_project_id restriction and replaces it with all-translation-editor-projects
-		if ( 'waiting' == $project->slug && is_user_logged_in() && $this->roles_adapter ) {
+		if ( 'waiting' === $project->slug && is_user_logged_in() && $this->roles_adapter ) {
+			$tp_params = array();
 
 			if ( ! $filter ) {
 				$filter = 'strings-waiting-and-fuzzy';
@@ -762,10 +1072,12 @@ class Locale extends GP_Route {
 
 			// Limit to only showing base-level projects.
 			$base_level_project_sql = '';
-			$base_level_project_ids = $wpdb->get_col( "SELECT id FROM {$wpdb->gp_projects} WHERE parent_project_id IS NULL AND active = 1" );
+			$base_level_project_ids = wp_list_pluck( $this->get_active_top_level_projects(), 'id' );
 			if ( $base_level_project_ids ) {
-				$ids = implode( ', ', array_map( 'intval', $base_level_project_ids ) );
-				$base_level_project_sql = " AND tp.parent_project_id IN( $ids )";
+				$ids = $this->prepare_in_int_list( $base_level_project_ids );
+				if ( ! empty( $ids ) ) {
+					$base_level_project_sql = " AND tp.parent_project_id IN( $ids )";
+				}
 			}
 
 			// Check to see if they have any special approval permissions.
@@ -778,7 +1090,7 @@ class Locale extends GP_Route {
 				$allowed_projects = array_diff( $allowed_projects, $base_level_project_ids );
 
 				// Check to see if they can approve for all projects in this locale.
-				if ( Rosetta_Roles::LOCALE_MANAGER_ROLE === $role || in_array( 'all', $allowed_projects ) ) {
+				if ( Rosetta_Roles::LOCALE_MANAGER_ROLE === $role || in_array( 'all', $allowed_projects, true ) ) {
 					$can_approve_for_all = true;
 					$allowed_projects = array();
 				}
@@ -792,12 +1104,16 @@ class Locale extends GP_Route {
 				$stats_where = ' AND stats.has_pending = 1';
 				$tp_where    = ' AND ( (';
 
+				/*
+				 * The current user can approve for a small set of projects.
+				 * We only need to check against tp.id and not tp_sub.id in this case as we've overriding the parent_project_id check.
+				 */
+				$ids = '';
 				if ( $allowed_projects ) {
-					/*
-					 * The current user can approve for a small set of projects.
-					 * We only need to check against tp.id and not tp_sub.id in this case as we've overriding the parent_project_id check.
-					 */
-					$ids = implode( ', ', array_map( 'intval', $allowed_projects ) );
+					$ids = $this->prepare_in_int_list( $allowed_projects );
+				}
+
+				if ( $ids ) {
 					$tp_where .= "tp.id IN( $ids )" . $base_level_project_sql;
 				} else {
 					$tp_where .= '0=1';
@@ -805,11 +1121,15 @@ class Locale extends GP_Route {
 
 				$tp_where .= ') OR (';
 
+				/*
+				 * The current user can approve all sub-projects of a base level project.
+				 */
+				$ids = '';
 				if ( $allowed_base_level_projects ) {
-					/*
-					 * The current user can approve all sub-projects of a base level project.
-					 */
-					$ids = implode( ', ', array_map( 'intval', $allowed_base_level_projects ) );
+					$ids = $this->prepare_in_int_list( $allowed_base_level_projects );
+				}
+
+				if ( $ids ) {
 					$tp_where .= "tp.parent_project_id IN( $ids )";
 				} else {
 					$tp_where .= '0=1';
@@ -825,29 +1145,37 @@ class Locale extends GP_Route {
 			// Exclude projects which have an assigned editor.
 			if ( $without_editors ) {
 				$project_ids_with_editor = $wpdb->get_col( $wpdb->prepare(
-					"SELECT DISTINCT(project_id) FROM `translate_translation_editors` WHERE (locale = %s OR locale = 'all-locales') AND project_id != 0 AND user_id != %d",
+					"SELECT DISTINCT(project_id) FROM {$wpdb->wporg_translation_editors} WHERE (locale = %s OR locale = 'all-locales') AND project_id != 0 AND user_id != %d",
 					$locale,
 					$user_id
 				) );
 				if ( $project_ids_with_editor ) {
-					$project_ids_with_editor = implode( ', ', array_map( 'intval', $project_ids_with_editor ) );
-					$tp_where .= " AND tp.id NOT IN( $project_ids_with_editor )";
+					$ids = $this->prepare_in_int_list( $project_ids_with_editor );
+					if ( ! empty( $ids ) ) {
+						$tp_where .= " AND tp.id NOT IN( $ids )";
+					}
+					unset( $project_ids_with_editor, $ids );
 				}
 			}
 		}
 
-		$tp_where .= $search_sql;
+		if ( '' !== $search ) {
+			$tp_where    .= ' AND ( tp.name LIKE %s OR tp.slug LIKE %s )';
+			$search_param = '%' . $wpdb->esc_like( $search ) . '%';
+			$tp_params[]  = $search_param;
+			$tp_params[]  = $search_param;
+		}
 
 		$filter_order_by = '';
 		$sort_order = 'DESC';
 		$filter_name = $filter;
-		if ( $filter && '-asc' == substr( $filter, -4 ) ) {
+		if ( $filter && str_ends_with( $filter, '-asc' ) ) {
 			$sort_order = 'ASC';
 			$filter_name = substr( $filter, 0, -4 );
 		}
 		switch ( $filter_name ) {
 			default:
-				if ( ! is_user_logged_in() || ! in_array( $project->slug, array( 'waiting', 'wp-themes', 'wp-plugins' ) ) ) {
+				if ( ! is_user_logged_in() || ! in_array( $project->slug, array( 'waiting', 'wp-themes', 'wp-plugins' ), true ) ) {
 					if ( 'wp' === $project->slug ) {
 						$filter_order_by = 'stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name DESC';
 					} else {
@@ -855,13 +1183,15 @@ class Locale extends GP_Route {
 					}
 					break;
 				}
+				// Fall through.
 			case 'special':
-				// Float favorites to the start, but only if they have untranslated strings
-				$user_fav_projects = array_map( 'esc_sql', $this->get_user_favorites( $project->slug ) );
+				$user_fav_projects = $this->get_user_favorites( $project->slug );
 
 				// Float Favorites to the start, float fully translated to the bottom, order the rest by name
-				if ( $user_fav_projects ) {
-					$filter_order_by = 'FIELD( tp.path, "' . implode( '", "', $user_fav_projects ) . '" ) > 0 AND stats.untranslated > 0 DESC, stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name ASC';
+				if ( ! empty( $user_fav_projects ) ) {
+					$fav_placeholders = implode( ', ', array_fill( 0, count( $user_fav_projects ), '%s' ) );
+					$order_params     = array_merge( $order_params, $user_fav_projects );
+					$filter_order_by  = "tp.path IN( {$fav_placeholders} ) AND stats.untranslated > 0 DESC, stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name ASC";
 				} else {
 					$filter_order_by = 'stats.untranslated > 0 DESC, stats.untranslated DESC, tp.name ASC';
 				}
@@ -869,15 +1199,15 @@ class Locale extends GP_Route {
 
 			case 'favorites':
 				// Only list favorites
-				$user_fav_projects = array_map( 'esc_sql', $this->get_user_favorites( $project->slug ) );
+				$user_fav_projects = $this->get_user_favorites( $project->slug );
 
-				if ( $user_fav_projects ) {
-					$tp_where .= ' AND tp.path IN( "' . implode( '", "', $user_fav_projects ) . '" )';
+				if ( ! empty( $user_fav_projects ) ) {
+					$tp_where .= ' AND tp.path IN( ' . implode( ', ', array_fill( 0, count( $user_fav_projects ), '%s' ) ) . ' )';
+					$tp_params = array_merge( $tp_params, $user_fav_projects );
 				} else {
 					$tp_where .= ' AND 0=1';
 				}
 				$filter_order_by = 'stats.untranslated > 0 DESC, tp.name ASC';
-
 				break;
 
 			case 'strings-remaining':
@@ -886,12 +1216,12 @@ class Locale extends GP_Route {
 				break;
 
 			case 'strings-waiting-and-fuzzy':
-				$stats_where    .= ' AND stats.has_pending = 1';
+				$stats_where     = ' AND stats.has_pending = 1';
 				$filter_order_by = "tp.path LIKE 'wp/%%' DESC, (stats.fuzzy + stats.waiting) $sort_order, tp.name ASC";
 				break;
 
 			case 'strings-waiting-and-fuzzy-by-modified-date':
-				$stats_where    .= ' AND stats.has_pending = 1 AND stats.date_modified > "0000-00-00 00:00:00"';
+				$stats_where     = ' AND stats.has_pending = 1 AND stats.date_modified > "0000-00-00 00:00:00"';
 				$filter_order_by = "stats.date_modified $sort_order, tp.name ASC";
 				break;
 
@@ -910,6 +1240,11 @@ class Locale extends GP_Route {
 		/*
 		 * Find all child projects with translation sets that match the current locale/slug.
 		 *
+		 * Two dedicated queries are used instead of the deprecated SQL_CALC_FOUND_ROWS:
+		 * 1. Data query: Fetches current page records with ORDER BY and LIMIT.
+		 * 2. Count query: Fetches the total matching rows using COUNT(*) without ORDER BY
+		 *    or LIMIT, avoiding expensive filesorts and full table scans.
+		 *
 		 * When the filter requires a stats row (waiting/fuzzy/untranslated/etc.), the
 		 * stats lookup is wrapped in a derived table that pre-filters by locale +
 		 * condition. The optimizer then drives the join from that small set and
@@ -919,8 +1254,7 @@ class Locale extends GP_Route {
 		 * with no status row for this locale still appear (ordered last by NULL).
 		 */
 		if ( $stats_where ) {
-			$sql = "
-				SELECT SQL_CALC_FOUND_ROWS tp.*
+			$from_where = "
 				FROM (
 					SELECT project_id, `all`, `current`, waiting, fuzzy, untranslated, date_modified
 					FROM {$wpdb->project_translation_status} stats
@@ -930,76 +1264,109 @@ class Locale extends GP_Route {
 				INNER JOIN {$wpdb->gp_projects} tp ON tp.id = stats.project_id
 				WHERE tp.active = 1
 					$tp_where
-				ORDER BY $filter_order_by
-				$limit_sql
 			";
 		} else {
-			$sql = "
-				SELECT SQL_CALC_FOUND_ROWS tp.*
+			$from_where = "
 				FROM {$wpdb->gp_projects} tp
 					LEFT JOIN {$wpdb->project_translation_status} stats ON stats.project_id = tp.id AND stats.locale = %s AND stats.locale_slug = %s
 				WHERE tp.active = 1
 					$tp_where
-				ORDER BY $filter_order_by
-				$limit_sql
 			";
 		}
 
-		$_projects = $project->many( $sql, $locale, $set_slug );
+		// Fetch records for the current page.
+		$sql           = "SELECT tp.* $from_where ORDER BY $filter_order_by $limit_sql";
+		$sql_params    = array_merge( $stats_params, $tp_params, $order_params );
+		$_projects     = $project->many( $sql, ...$sql_params );
+		$fetched_count = count( $_projects );
 
-		$results = (int) $project->found_rows();
-		$pages = (int) ceil( $results / $per_page );
+		if ( $fetched_count < $per_page && ( 1 === $page || $fetched_count > 0 ) ) {
+			$results = $offset + $fetched_count;
+		} else {
+			if ( $stats_where ) {
+				$count_sql    = "SELECT COUNT(*) $from_where";
+				$count_params = array_merge( $stats_params, $tp_params );
+			} else {
+				// The LEFT JOIN is on stats' unique (project_id, locale, locale_slug) key, so it can't change the count.
+				$count_sql    = "SELECT COUNT(*) FROM {$wpdb->gp_projects} tp WHERE tp.active = 1 $tp_where";
+				$count_params = $tp_params;
+			}
 
-		$projects = array();
-		foreach ( $_projects as $project ) {
-			$projects[ $project->id ] = $project;
+			// phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- $count_sql is dynamically constructed for pagination and safely bound via $count_params.
+			$results = (int) $wpdb->get_var( $count_params ? $wpdb->prepare( $count_sql, ...$count_params ) : $count_sql );
+
+			if ( $fetched_count > 0 ) {
+				$results = max( $results, $offset + $fetched_count );
+			}
 		}
 
-		return array(
-			'pages' => compact( 'pages', 'page', 'per_page', 'results' ),
+		$pages = (int) ceil( $results / $per_page );
+
+		// Skip $projects_cache as get_project_icon() only looks up top-level parent projects.
+		$projects = array();
+		foreach ( $_projects as $sub_project ) {
+			$projects[ $sub_project->id ] = $sub_project;
+		}
+
+		return [
+			'pages'    => [
+				'pages'    => $pages,
+				'page'     => $page,
+				'per_page' => $per_page,
+				'results'  => $results,
+			],
 			'projects' => $projects,
-			'filter' => $filter,
+			'filter'   => $filter,
+		];
+	}
+
+	/**
+	 * Helper to fetch and format user favorites by meta key and prefix.
+	 *
+	 * @param int    $user_id  The user ID.
+	 * @param string $meta_key Usermeta key name.
+	 * @param string $prefix   GlotPress path prefix (e.g. 'wp-themes').
+	 * @return array Formatted favorite slugs.
+	 */
+	private function get_favorites_for_meta( int $user_id, string $meta_key, string $prefix ): array {
+		return array_values(
+			array_map(
+				static fn( $slug ) => "{$prefix}/{$slug}",
+				array_filter( (array) get_user_meta( $user_id, $meta_key, true ) )
+			)
 		);
 	}
 
 	/**
 	 * Retrieves a list of projects which the current user has favorited.
 	 *
+	 * @param string|false $project_slug Project slug to filter by, or false for all.
 	 * @return array List of favorited items, eg [ 'wp-themes/twentyten', 'wp-themes/twentyeleven' ]
 	 */
-	function get_user_favorites( $project_slug = false ) {
+	public function get_user_favorites( string|false $project_slug = false ): array {
 		if ( ! is_user_logged_in() ) {
 			return array();
 		}
 
-		$user_id = get_current_user_id();
+		$user_id   = get_current_user_id();
+		$cache_key = (int) $user_id . ':' . (string) $project_slug;
 
-		switch ( $project_slug ) {
-			default:
-				// Fall through to include both Themes and Plugins
-			case 'wp-themes':
-				// Theme favorites are stored as theme slugs, these map 1:1 to GlotPress projects.
-				$theme_favorites = array_map( function( $slug ) {
-					return "wp-themes/$slug";
-				}, (array) get_user_meta( $user_id, 'theme_favorites', true ) );
-
-				if ( 'wp-themes' === $project_slug ) {
-					return $theme_favorites;
-				}
-
-			case 'wp-plugins':
-				// Plugin favorites are stored as plugin slugs, these map 1:1 to GlotPress projects.
-				$plugin_favorites = array_map( function( $slug ) {
-					return "wp-plugins/$slug";
-				}, (array) get_user_meta( $user_id, 'plugin_favorites', true ) );
-
-				if ( 'wp-plugins' === $project_slug ) {
-					return $plugin_favorites;
-				}
+		if ( isset( $this->user_favorites_cache[ $cache_key ] ) ) {
+			return $this->user_favorites_cache[ $cache_key ];
 		}
 
-		// Return all favorites, for uses in things like the Waiting tab
-		return array_merge( $theme_favorites, $plugin_favorites );
+		$favorites = match ( $project_slug ) {
+			'wp-themes'  => $this->get_favorites_for_meta( $user_id, 'theme_favorites', 'wp-themes' ),
+			'wp-plugins' => $this->get_favorites_for_meta( $user_id, 'plugin_favorites', 'wp-plugins' ),
+			default      => array_merge(
+				$this->get_favorites_for_meta( $user_id, 'theme_favorites', 'wp-themes' ),
+				$this->get_favorites_for_meta( $user_id, 'plugin_favorites', 'wp-plugins' )
+			),
+		};
+
+		$this->user_favorites_cache[ $cache_key ] = $favorites;
+
+		return $favorites;
 	}
 
 	/**
@@ -1007,16 +1374,34 @@ class Locale extends GP_Route {
 	 *
 	 * @return array List of top level projects.
 	 */
-	public function get_active_top_level_projects() {
-		global $wpdb;
+	public function get_active_top_level_projects(): array {
+		$last_updated = get_option( 'wporg_projects_last_updated', 0 );
+		$cache_key    = 'active_top_level_projects:' . $last_updated;
+		$projects     = wp_cache_get( $cache_key, $this->cache_group );
 
-		return GP::$project->many( "
-			SELECT *
-			FROM {$wpdb->gp_projects}
-			WHERE
-				parent_project_id IS NULL
-				AND active = 1
-			ORDER BY FIELD( slug, 'waiting', 'wp', 'wp-themes', 'wp-plugins', 'patterns', 'meta', 'apps' )
-		" );
+		if ( false === $projects ) {
+			global $wpdb;
+
+			$projects_sql = "
+				SELECT *
+				FROM {$wpdb->gp_projects}
+				WHERE
+					parent_project_id IS NULL
+					AND active = 1
+				ORDER BY FIELD( slug, 'waiting', 'wp', 'wp-themes', 'wp-plugins', 'patterns', 'meta', 'apps' )
+			";
+
+			$projects = GP::$project->many( $projects_sql );
+
+			if ( ! empty( $projects ) ) {
+				wp_cache_set( $cache_key, $projects, $this->cache_group, DAY_IN_SECONDS );
+			}
+		}
+
+		foreach ( $projects as $project ) {
+			$this->projects_cache[ (int) $project->id ] = $project;
+		}
+
+		return $projects;
 	}
 }
