@@ -352,7 +352,14 @@ class Plugin {
 	 * Temporarily replace the forum subscriber list with any unincluded term subscribers.
 	 */
 	public function add_term_subscribers( $users ) {
-		return array_diff( $this->subscribers, $users );
+		$subscribers = array_diff( $this->subscribers, $users );
+
+		// bbPress checks the capabilities of each subscriber next, which would otherwise load them one by one.
+		foreach ( array_chunk( $subscribers, 100 ) as $user_ids ) {
+			cache_users( $user_ids );
+		}
+
+		return $subscribers;
 	}
 
 	/**
