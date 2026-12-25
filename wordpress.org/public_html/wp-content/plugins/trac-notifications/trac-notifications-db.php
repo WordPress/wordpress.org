@@ -74,6 +74,47 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		return compact( 'change', 'opened', 'reopened', 'closed', 'assigned', 'unassigned' );
 	}
 
+	/**
+	 * Get the history of every component at once, with the same counts as get_component_history().
+	 *
+	 * @param int $last_x_days Number of days to look back.
+	 * @return array[] Histories keyed by component name. Components without any activity are left out.
+	 */
+	public function get_component_histories( $last_x_days = 7 ) {
+		$days_ago = ( time() - ( 86400 * $last_x_days ) ) * 1000000;
+		$queries  = array(
+			"SELECT t.component, tc.newvalue as action, COUNT(DISTINCT tc.ticket) as count
+				FROM ticket_change tc INNER JOIN ticket t ON tc.ticket = t.id
+				WHERE tc.field = 'status' AND (tc.newvalue = 'closed' OR tc.newvalue = 'reopened')
+				AND tc.time >= %s GROUP BY t.component, tc.newvalue",
+			"SELECT component, 'opened' as action, COUNT(*) as count
+				FROM ticket WHERE time >= %s GROUP BY component",
+			"SELECT newvalue as component, 'assigned' as action, COUNT(*) as count
+				FROM ticket_change WHERE field = 'component' AND time >= %s GROUP BY newvalue",
+			"SELECT oldvalue as component, 'unassigned' as action, COUNT(*) as count
+				FROM ticket_change WHERE field = 'component' AND (newvalue IS NULL OR newvalue <> oldvalue) AND time >= %s GROUP BY oldvalue",
+		);
+
+		$no_history = array_fill_keys( array( 'change', 'opened', 'reopened', 'closed', 'assigned', 'unassigned' ), 0 );
+		$histories  = array();
+		foreach ( $queries as $query ) {
+			$rows = $this->db->get_results( $this->db->prepare( $query, $days_ago ), ARRAY_A );
+			foreach ( (array) $rows as $row ) {
+				$component = (string) $row['component'];
+				if ( ! isset( $histories[ $component ] ) ) {
+					$histories[ $component ] = $no_history;
+				}
+				$histories[ $component ][ $row['action'] ] = (int) $row['count'];
+			}
+		}
+
+		foreach ( $histories as $component => $history ) {
+			$histories[ $component ]['change'] = $history['opened'] + $history['reopened'] + $history['assigned'] - $history['closed'] - $history['unassigned'];
+		}
+
+		return $histories;
+	}
+
 	function get_milestones() {
 		// Only show 3.8+, when this feature was launched.
 		return $this->db->get_results( "SELECT name, completed FROM milestone

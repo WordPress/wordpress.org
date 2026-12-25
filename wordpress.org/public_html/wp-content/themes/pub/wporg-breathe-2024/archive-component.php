@@ -33,7 +33,7 @@ if ( isset( $wporg_trac_notifications ) ) {
 		endif;
 
 		$cache = ob_get_clean();
-		set_transient( 'trac_components_page', $cache, 300 );
+		set_transient( 'trac_components_page', $cache, apply_filters( 'trac_components_page_cache_time', 300 ) );
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Component page content plus the table the component_table_row action renders.
 		echo $cache;
 	}

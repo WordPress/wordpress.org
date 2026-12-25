@@ -32,6 +32,21 @@ class Make_Core_Trac_Components {
 	 */
 	public $breakdown_component_unreplied;
 
+	/**
+	 * Ticket histories per component, memoized by get_component_row_history().
+	 * False when the Trac API call failed.
+	 *
+	 * @var array|false|null
+	 */
+	public $component_histories;
+
+	/**
+	 * Whether Trac failed to answer, in which case the component table stops asking it.
+	 *
+	 * @var bool
+	 */
+	public $trac_failed = false;
+
 	function __construct( $api ) {
 		$make_site = explode( '/', home_url( '' ) );
 		$trac = $make_site[3];
@@ -52,6 +67,7 @@ class Make_Core_Trac_Components {
 		add_action( 'wp_head', array( $this, 'wp_head' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'wp_enqueue_scripts' ) );
 		add_action( 'component_table_row', array( $this, 'component_table_row' ) );
+		add_filter( 'trac_components_page_cache_time', array( $this, 'component_table_cache_time' ) );
 		add_filter( 'manage_component_posts_columns', array( $this, 'manage_posts_columns' ) );
 		add_action( 'manage_component_posts_custom_column', array( $this, 'manage_posts_custom_column' ), 10, 2 );
 		add_filter( 'wp_nav_menu_objects', array( $this, 'highlight_menu_component_link' ) );
@@ -653,8 +669,12 @@ td.maintainers img.avatar { margin-right: 5px; }
 		$type_filled = array_fill_keys( array( 'defect (bug)', 'enhancement', 'feature request', 'task (blessed)' ), 0 );
 		$rows = wp_cache_get( 'trac_tickets_by_component_type_milestone' );
 		if ( ! $rows ) {
+			if ( $this->trac_failed ) {
+				return false;
+			}
 			$rows = $this->api->get_tickets_by_component_type_milestone();
 			if ( ! $rows ) {
+				$this->trac_failed = true;
 				return false; // API error.
 			}
 			wp_cache_add( 'trac_tickets_by_component_type_milestone', $rows, '', 300 );
@@ -675,7 +695,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 
 		$component_unreplied = wp_cache_get( 'trac_tickets_by_component_unreplied' );
 		if ( ! $component_unreplied ) {
-			$component_unreplied = $this->api->get_unreplied_ticket_counts_by_component();
+			$component_unreplied = $this->api->get_unreplied_ticket_counts_by_component() ?? false;
 			wp_cache_add( 'trac_tickets_by_component_unreplied', $component_unreplied, '', 300 );
 		}
 
@@ -918,6 +938,51 @@ td.maintainers img.avatar { margin-right: 5px; }
 		return ob_get_clean();
 	}
 
+	/**
+	 * Returns the last week's ticket history of a component, for its row in the component table.
+	 *
+	 * The first row fetches the histories of all components. Trac's side of the API is deployed
+	 * separately: until it knows that call, each row asks for its own history.
+	 *
+	 * @param string $component Component name.
+	 * @return array
+	 */
+	protected function get_component_row_history( $component ) {
+		if ( ! isset( $this->component_histories ) ) {
+			$histories                 = $this->api->get_component_histories( self::last_x_days );
+			$this->component_histories = is_array( $histories ) ? $histories : false;
+		}
+
+		$no_history = array( 'change' => 0 );
+		if ( is_array( $this->component_histories ) ) {
+			return $this->component_histories[ $component ] ?? $no_history;
+		}
+
+		if ( ! $this->trac_failed ) {
+			$history = $this->api->get_component_history( $component, self::last_x_days );
+			if ( $history ) {
+				return $history;
+			}
+			$this->trac_failed = true;
+		}
+
+		return $no_history; // Incorrect, but allows full table render.
+	}
+
+	/**
+	 * Shortens how long the component table is cached when Trac data is missing from it.
+	 *
+	 * @param int $seconds Cache time in seconds.
+	 * @return int
+	 */
+	public function component_table_cache_time( $seconds ) {
+		if ( $this->trac_failed || false === $this->breakdown_component_unreplied ) {
+			return min( $seconds, 60 );
+		}
+
+		return $seconds;
+	}
+
 	function component_table_row( $post ) {
 		$result = $this->generate_component_breakdowns();
 		if ( ! $result ) {
@@ -926,11 +991,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 
 		$component = str_replace( '&amp;', '&', $post->post_title );
 
-		$history = $this->api->get_component_history( $component );
-
-		if ( ! $history ) {
-			return;
-		}
+		$history = $this->get_component_row_history( $component );
 
 		static $once = true;
 		if ( $once ) {
