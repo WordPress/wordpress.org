@@ -373,7 +373,8 @@ class Plugin_I18n {
 
 		// A code string is a whole original, and its project too large to search for fragments.
 		if ( ! empty( $args['code_i18n'] ) ) {
-			$originals = array_intersect( $originals, array( $content ) );
+			// array_keys() finds every exact match in one pass; array_intersect() is far slower on thousands of originals.
+			$originals = array_fill_keys( array_keys( $originals, (string) $content, true ), (string) $content );
 		}
 
 		// Sort the originals so as to process long strings first.
