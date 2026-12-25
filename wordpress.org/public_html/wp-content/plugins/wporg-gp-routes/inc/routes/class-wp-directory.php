@@ -131,9 +131,12 @@ class WP_Directory extends GP_Route {
 		", $project->id ) );
 
 		$project_ids = array_merge( array( $project->id ), $sub_projects );
-		$translation_set_ids = $wpdb->get_col( "
-			SELECT `id` FROM {$wpdb->gp_translation_sets} WHERE `project_id` IN ( " . implode( ',', $project_ids ) . ")
-		" );
+		$translation_set_ids = $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT `id` FROM {$wpdb->gp_translation_sets} WHERE `project_id` IN ( " . implode( ',', array_fill( 0, count( $project_ids ), '%d' ) ) . ' )',
+				$project_ids
+			)
+		);
 
 		if ( ! $translation_set_ids ) {
 			return array();
@@ -150,16 +153,21 @@ class WP_Directory extends GP_Route {
 		}
 		$days[] = $date_end->format( 'Y-m-d' );
 
-		$counts = $wpdb->get_results( "
+		$counts = $wpdb->get_results(
+			$wpdb->prepare(
+				"
 			SELECT
 				DATE(date_modified) AS `day`, COUNT(*) AS `count`, `status`
 			FROM {$wpdb->gp_translations}
 			WHERE
-				`translation_set_id` IN (" . implode( ',', $translation_set_ids ) . ")
+				`translation_set_id` IN (" . implode( ',', array_fill( 0, count( $translation_set_ids ), '%d' ) ) . ')
 				AND date_modified >= ( CURDATE() - INTERVAL 7 DAY )
 			GROUP BY `status`, `day`
 			ORDER BY `day` DESC
-		" );
+		',
+				$translation_set_ids
+			)
+		);
 
 		$status = array( 'current', 'waiting', 'rejected' );
 		$data = [];
