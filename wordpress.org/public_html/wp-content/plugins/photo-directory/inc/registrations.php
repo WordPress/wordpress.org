@@ -252,6 +252,7 @@ class Registrations {
 			'public'                => true,
 			'hierarchical'          => false,
 			'sort'                  => false,
+			'meta_box_sanitize_cb'  => [ Tags::class, 'sanitize_submitted_tags' ],
 			'update_count_callback' => '_update_post_term_count',
 			'show_admin_column'     => true,
 			'show_in_rest'          => true,
