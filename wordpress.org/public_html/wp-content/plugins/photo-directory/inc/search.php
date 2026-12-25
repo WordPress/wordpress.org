@@ -104,17 +104,37 @@ class Search {
 	 * @return string
 	 */
 	public static function limit_partial_matching( $where, $query ) {
-		global $wpdb;
-
-		if ( ! is_admin() && $query->is_search() && $query->is_main_query() ) {
-			$where = preg_replace(
+		if ( self::is_search( $query ) ) {
+			$where = preg_replace_callback(
 				"/LIKE '(\{\w+\})([^\{]+)(\{\w+\})'/",
-				"REGEXP '\\\\\\\\b$2.*'",
+				[ __CLASS__, 'convert_like_to_word_start_match' ],
 				$where
 			);
 		}
 
 		return $where;
+	}
+
+	/**
+	 * Converts a LIKE comparison into a REGEXP that matches the start of a word.
+	 *
+	 * Punctuation around the search term is ignored, and any within it is matched
+	 * literally instead of being treated as regular expression syntax.
+	 *
+	 * @param string[] $matches The LIKE comparison, and its escaped search term at index 2.
+	 * @return string
+	 */
+	protected static function convert_like_to_word_start_match( $matches ) {
+		// Undo the escaping for SQL strings, then the escaping for LIKE.
+		$term = stripslashes( stripslashes( $matches[2] ) );
+		$term = preg_replace( '/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/u', '', $term );
+
+		// Without a letter or number there is no word to match the start of.
+		if ( null === $term || '' === $term ) {
+			return $matches[0];
+		}
+
+		return "REGEXP '" . esc_sql( '\\b' . preg_quote( $term, '/' ) ) . "'";
 	}
 
 	/**
