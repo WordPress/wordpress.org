@@ -23,6 +23,13 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 	private static $log;
 
 	/**
+	 * File with the output of the stand-in for WP-CLI.
+	 *
+	 * @var string
+	 */
+	private static $reply;
+
+	/**
 	 * The dev and stable projects, indexed by slug.
 	 *
 	 * @var \GP_Project[]
@@ -35,8 +42,9 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 	public static function setUpBeforeClass(): void {
 		parent::setUpBeforeClass();
 
-		self::$log = tempnam( sys_get_temp_dir(), 'sync' );
-		define( 'WPORGTRANSLATE_WPCLI', 'echo >> ' . escapeshellarg( self::$log ) );
+		self::$log   = tempnam( sys_get_temp_dir(), 'sync' );
+		self::$reply = tempnam( sys_get_temp_dir(), 'sync' );
+		define( 'WPORGTRANSLATE_WPCLI', 'cat ' . escapeshellarg( self::$reply ) . '; echo >> ' . escapeshellarg( self::$log ) );
 	}
 
 	/**
@@ -46,7 +54,7 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 		parent::setUp();
 
 		// GP_UnitTestCase starts without locales.
-		foreach ( array( 'de', 'fr', 'ja' ) as $locale ) {
+		foreach ( array( 'af', 'de', 'fr', 'ja' ) as $locale ) {
 			$this->factory->locale->create(
 				array(
 					'slug'     => $locale,
@@ -70,6 +78,9 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 					'parent_project_id' => $plugin->id,
 				)
 			);
+
+			// The command always runs for the first locale without changes, to confirm that there are none.
+			$this->translate( $slug, 'af', array( array( 'translation_0' => 'Welkom' ) ), array( 'singular' => 'Welcome' ) );
 		}
 	}
 
@@ -98,7 +109,7 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 		$this->translate( 'dev', 'de', array( array( 'translation_0' => 'Hallo' ) ) );
 		$set = $this->translate( 'stable', 'de', $stable, $original );
 
-		$this->assertSame( $is_run ? array( 'de' ) : array(), $this->sync() );
+		$this->assertSame( $is_run ? array( 'af', 'de' ) : array( 'af' ), $this->sync() );
 
 		if ( ! $is_run ) {
 			// What the command does.
@@ -124,8 +135,8 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 		return array(
 			'same translation'               => array( array( $same ), false ),
 			'same and an old translation'    => array( array( array( 'status' => 'old' ) + $same, $same ), false ),
-			'other original'                 => array( array(), false, array( 'context' => 'greeting' ) ),
-			'no active originals'            => array( array(), true, array( 'status' => '-obsolete' ) ),
+			'no shared string'               => array( array(), true, array( 'context' => 'greeting' ) ),
+			'obsolete original'              => array( array(), true, array( 'status' => '-obsolete' ) ),
 			'no translation'                 => array( array(), true ),
 			'other translation'              => array( array( array( 'translation_0' => 'Servus' ) ), true ),
 			'other case'                     => array( array( array( 'translation_0' => 'hallo' ) ), true ),
@@ -165,7 +176,39 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 			$this->translate( 'stable', $locale, array( array( 'translation_0' => 'fr' === $locale ? 'B' : 'A' ) ) );
 		}
 
-		$this->assertSame( array( 'fr' ), $this->sync() );
+		$this->assertSame( array( 'af', 'fr' ), $this->sync() );
+	}
+
+	/**
+	 * Nothing is skipped if the command changes a locale which looked the same.
+	 */
+	public function test_nothing_is_skipped_if_the_command_disagrees() {
+		foreach ( array( 'de', 'fr' ) as $locale ) {
+			$this->translate( 'dev', $locale, array( array( 'translation_0' => 'A' ) ) );
+			$this->translate( 'stable', $locale, array( array( 'translation_0' => 'A' ) ) );
+		}
+
+		$this->assertSame( array( 'af', 'de', 'fr' ), $this->sync( '1 translations were synced for af/default.' ) );
+		$this->assertSame( array( 'af' ), $this->sync( '0 translations were synced for af/default.' ) );
+	}
+
+	/**
+	 * The check is given up after ten locales in a row which have something to sync.
+	 */
+	public function test_nothing_is_skipped_after_many_changes() {
+		$locales = array( 'b0', 'b1', 'b2', 'b3', 'b4', 'b5', 'b6', 'b7', 'b8', 'b9', 'de', 'fr' );
+		foreach ( $locales as $i => $locale ) {
+			$this->factory->locale->create(
+				array(
+					'slug'     => $locale,
+					'nplurals' => 2,
+				)
+			);
+			$this->translate( 'dev', $locale, array( array( 'translation_0' => 'A' ) ) );
+			$this->translate( 'stable', $locale, array( array( 'translation_0' => $i < 10 ? 'B' : 'A' ) ) );
+		}
+
+		$this->assertSame( array_merge( array( 'af' ), $locales ), $this->sync() );
 	}
 
 	/**
@@ -175,7 +218,7 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 		$this->translate( 'dev', 'de', array( array( 'translation_0' => 'Hallo' ) ) );
 		$this->translate( 'stable', 'fr', array( array( 'translation_0' => 'Bonjour' ) ) );
 
-		$this->assertSame( array( 'de' ), $this->sync() );
+		$this->assertSame( array( 'af', 'de' ), $this->sync() );
 	}
 
 	/**
@@ -193,7 +236,7 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 			'dev'    => $this->translate( 'dev', 'de', array( array( 'translation_0' => 'Hallo' ) ) ),
 			'stable' => $this->translate( 'stable', 'de', array( array( 'translation_0' => 'Hallo' ) ) ),
 		);
-		$this->assertSame( array(), $this->sync() );
+		$this->assertSame( array( 'af' ), $this->sync() );
 
 		$id     = str_contains( $query, 'singular' ) ? $this->projects[ $project ]->id : $sets[ $project ]->id;
 		$filter = static function ( $sql ) use ( $query, $id ) {
@@ -206,7 +249,7 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 		$wpdb->suppress_errors( $suppress );
 		remove_filter( 'query', $filter );
 
-		$this->assertSame( array( 'de' ), $run );
+		$this->assertSame( array( 'af', 'de' ), $run );
 	}
 
 	/**
@@ -224,27 +267,33 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 	}
 
 	/**
-	 * Adds the translations of the string "Hello" to a project, and the string itself if it's missing.
+	 * Adds the translations of a string to a project, and the string itself if it's missing.
 	 *
 	 * @param string  $project      Slug of the project.
 	 * @param string  $locale       Slug of the locale.
 	 * @param array[] $translations Fields of the translations.
-	 * @param array   $original     Fields of the original.
+	 * @param array   $original     Fields of the original. The singular is "Hello" by default.
 	 * @return \GP_Translation_Set The translation set.
 	 */
 	private function translate( $project, $locale, $translations, $original = array() ) {
 		$project_id = $this->projects[ $project ]->id;
+		$original  += array( 'singular' => 'Hello' );
 		$set        = $this->factory->translation_set->create(
 			array(
+				'name'       => $locale,
 				'project_id' => $project_id,
 				'locale'     => $locale,
 			)
 		);
-		$existing   = GP::$original->find_one( array( 'project_id' => $project_id ) );
+		$existing   = GP::$original->find_one(
+			array(
+				'project_id' => $project_id,
+				'singular'   => $original['singular'],
+			)
+		);
 		$original   = $existing ? $existing : $this->factory->original->create(
 			$original + array(
 				'project_id' => $project_id,
-				'singular'   => 'Hello',
 				'status'     => '+active',
 			)
 		);
@@ -266,10 +315,12 @@ class Translation_Sync_Test extends GP_UnitTestCase {
 	/**
 	 * Runs the job.
 	 *
+	 * @param string $reply Output of the command.
 	 * @return string[] Locales for which the command was started.
 	 */
-	private function sync() {
+	private function sync( $reply = '' ) {
 		file_put_contents( self::$log, '' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A local file.
+		file_put_contents( self::$reply, $reply ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- A local file.
 
 		$project = explode( '/', $this->projects['dev']->path );
 		$sync    = new Translation_Sync();

@@ -90,14 +90,20 @@ class Translation_Sync {
 		$project_dest     = $this->get_dev_or_stable_project( $project->path );
 		$source_originals = null;
 		$dest_originals   = null;
+		$is_check_enabled = (bool) $project_dest;
+		$is_check_proven  = false;
+		$not_in_sync      = 0;
 
 		foreach ( $translation_sets as $translation_set ) {
 			// Starting a process is slow, don't do it for a locale which has nothing to sync.
-			if ( $project_dest ) {
+			$is_in_sync = false;
+			if ( $is_check_enabled ) {
 				$source_originals ??= $this->get_active_originals( $project->id );
 				$dest_originals   ??= $this->get_active_originals( $project_dest->id );
 
-				if ( $this->is_translation_set_in_sync( $translation_set, $source_originals, $project_dest, $dest_originals ) ) {
+				$is_in_sync = $this->is_translation_set_in_sync( $translation_set, $source_originals, $project_dest, $dest_originals );
+				if ( $is_in_sync && $is_check_proven ) {
+					$not_in_sync = 0;
 					continue;
 				}
 			}
@@ -120,6 +126,16 @@ class Translation_Sync {
 				$message .= 'Failure: ' . implode( "\n", $output ) . "\n";
 			} elseif ( $output ) {
 				$message .= implode( "\n", $output ) . "\n";
+			}
+
+			if ( $is_in_sync ) {
+				// The first time, the command has to agree. If it doesn't, GlotPress imports differently than the check expects.
+				$is_check_proven  = ! $return_var && ! $output;
+				$is_check_enabled = $is_check_proven;
+				$not_in_sync      = 0;
+			} elseif ( ++$not_in_sync >= 10 ) {
+				// Most likely all locales have something to sync, so don't spend time on checking the rest.
+				$is_check_enabled = false;
 			}
 		}
 
@@ -202,11 +218,22 @@ class Translation_Sync {
 		}
 
 		// Strings which don't exist in the destination project aren't imported.
-		$dest_keys = array_flip( $dest_originals['keys'] );
+		$dest_keys    = array_flip( $dest_originals['keys'] );
+		$has_compared = false;
 		foreach ( $source_translations as [ $key, $translation ] ) {
-			if ( isset( $dest_keys[ $key ] ) && ( $dest_translations[ $key ] ?? false ) !== $translation ) {
+			if ( ! isset( $dest_keys[ $key ] ) ) {
+				continue;
+			}
+
+			if ( ( $dest_translations[ $key ] ?? false ) !== $translation ) {
 				return false;
 			}
+
+			$has_compared = true;
+		}
+
+		if ( ! $has_compared ) {
+			return false;
 		}
 
 		// The import does this even if nothing was imported.
