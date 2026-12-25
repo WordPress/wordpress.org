@@ -20,8 +20,9 @@ class WP_Plugins extends WP_Directory {
 			return $this->die_with_404();
 		}
 
-		$rows = $wpdb->get_results( $wpdb->prepare(
-			"
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"
 			SELECT
 				path, locale, locale_slug,
 				(100 * stats.current/stats.all) as percent_complete,
@@ -31,9 +32,10 @@ class WP_Plugins extends WP_Directory {
 				LEFT JOIN {$wpdb->gp_projects} p ON stats.project_id = p.id
 			WHERE
 				p.parent_project_id = %d
-		",
-			$project->id
-		) );
+				",
+				$project->id
+			)
+		);
 
 		// Split out into $[Locale][Project] = %
 		$translation_locale_statuses = array();
