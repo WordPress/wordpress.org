@@ -61,6 +61,7 @@ function manually_load_plugin(): void {
 	require_once dirname( __DIR__ ) . '/inc/google-cloud-storage.php';
 	require_once dirname( __DIR__ ) . '/inc/rejection.php';
 	require_once dirname( __DIR__ ) . '/inc/retraction.php';
+	require_once dirname( __DIR__ ) . '/inc/search.php';
 }
 tests_add_filter( 'muplugins_loaded', __NAMESPACE__ . '\manually_load_plugin' );
 

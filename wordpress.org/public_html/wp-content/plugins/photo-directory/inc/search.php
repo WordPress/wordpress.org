@@ -106,15 +106,41 @@ class Search {
 	public static function limit_partial_matching( $where, $query ) {
 		global $wpdb;
 
-		if ( ! is_admin() && $query->is_search() && $query->is_main_query() ) {
-			$where = preg_replace(
-				"/LIKE '(\{\w+\})([^\{]+)(\{\w+\})'/",
-				"REGEXP '\\\\\\\\b$2.*'",
+		if ( self::is_search( $query ) ) {
+			// Until the query runs, wpdb replaces each `%` with a placeholder.
+			$wildcard = preg_quote( $wpdb->placeholder_escape(), '/' );
+			$where    = preg_replace_callback(
+				"/LIKE '{$wildcard}((?:[^'\\\\]|\\\\.)+){$wildcard}'/s",
+				[ __CLASS__, 'convert_like_to_word_start_match' ],
 				$where
 			);
 		}
 
 		return $where;
+	}
+
+	/**
+	 * Converts a LIKE comparison into a REGEXP that matches the start of a word.
+	 *
+	 * Punctuation around the search term is ignored, and any within it is matched
+	 * literally instead of being treated as regular expression syntax.
+	 *
+	 * @param string[] $matches The LIKE comparison, and its escaped search term at index 1.
+	 * @return string
+	 */
+	protected static function convert_like_to_word_start_match( $matches ) {
+		global $wpdb;
+
+		// Undo the escaping for SQL strings, then the escaping for LIKE.
+		$term = stripslashes( stripslashes( $wpdb->remove_placeholder_escape( $matches[1] ) ) );
+		$term = preg_replace( '/^[^\p{L}\p{M}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/u', '', $term );
+
+		// Without a letter or number there is no word to match the start of.
+		if ( null === $term || '' === $term ) {
+			return $matches[0];
+		}
+
+		return "REGEXP '" . esc_sql( '\\b' . preg_quote( $term, '/' ) ) . "'";
 	}
 
 	/**
@@ -130,7 +156,7 @@ class Search {
 		global $wpdb;
 
 		if ( self::is_search( $query ) ) {
-			$insert_at = strpos( $where, 'OR (' . $wpdb->prefix . 'posts.post_content REGEXP ' );
+			$insert_at = strpos( $where, 'OR (' . $wpdb->prefix . 'posts.post_content ' );
 			if ( $insert_at ) {
 				$or_tag = $wpdb->prepare( "OR
 					(
