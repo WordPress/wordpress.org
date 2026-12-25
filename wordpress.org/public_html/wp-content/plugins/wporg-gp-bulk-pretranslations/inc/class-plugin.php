@@ -102,6 +102,7 @@ class Plugin extends GP_Route {
 
 		$current_user_id       = get_current_user_id();
 		$pretranslations_added = 0;
+		$deepl_original_ids    = array();
 		foreach ( $bulk['row-ids'] as $_original_id ) {
 			$original_id = (int) $_original_id;
 
@@ -121,14 +122,23 @@ class Plugin extends GP_Route {
 				$openai->update_openai_tokens_used();
 			}
 			if ( 'bulk-pretranslation-deepl' === $bulk['action'] ) {
-				$deepl         = new DeepL();
-				$translation_0 = $deepl->get_suggestion_0( $original_id, $locale, $translation_set );
-				$deepl->update_deepl_chars_used();
+				// DeepL translates several strings per request, so these are translated after the loop.
+				$deepl_original_ids[] = $original_id;
 			}
 			if ( $translation_0 ) {
 				$translation_created = $this->store_pretranslation( $original_id, $translation_set->id, $translation_0, $current_user_id );
 				if ( $translation_created ) {
 					$pretranslations_added ++;
+				}
+			}
+		}
+
+		if ( $deepl_original_ids ) {
+			$deepl = new DeepL();
+			// Each batch is stored before the next one is requested.
+			foreach ( $deepl->get_suggestions( $deepl_original_ids, $locale, $translation_set ) as $original_id => $translation_0 ) {
+				if ( $translation_0 && $this->store_pretranslation( $original_id, $translation_set->id, $translation_0, $current_user_id ) ) {
+					++$pretranslations_added;
 				}
 			}
 		}
