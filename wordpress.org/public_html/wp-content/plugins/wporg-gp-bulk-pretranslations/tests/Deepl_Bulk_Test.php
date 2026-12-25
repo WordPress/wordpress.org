@@ -58,6 +58,8 @@ class Deepl_Bulk_Test extends GP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		$GLOBALS['wporg_gp_bulk_pretranslations_waits'] = array();
+
 		$this->factory->locale->create( array( 'slug' => 'de' ) );
 		$this->factory->locale->create( array( 'slug' => 'mk' ) );
 		$this->set = $this->factory->translation_set->create_with_project( array( 'locale' => 'de' ) );
@@ -363,22 +365,25 @@ class Deepl_Bulk_Test extends GP_UnitTestCase {
 	}
 
 	/**
-	 * When DeepL is down or refuses to serve the user, it gets one more request and then no more.
+	 * When DeepL stays unavailable or refuses to serve the user, the action stops and later rows are not counted.
 	 *
 	 * @dataProvider data_unavailable
 	 *
-	 * @param int $code The status code, or 0 for a connection error.
+	 * @param int   $code     The status code, or 0 for a connection error.
+	 * @param int[] $requests The number of strings in each request.
+	 * @param int[] $waits    The seconds waited between requests.
 	 */
-	public function test_stops_when_deepl_is_unavailable( int $code ) {
-		$originals     = $this->create_originals( 60 );
+	public function test_stops_when_deepl_is_unavailable( int $code, array $requests, array $waits ) {
+		$originals     = $this->create_originals( 160 );
 		$this->respond = fn( $strings, $position ) => 1 === $position
 			? $this->translated( $strings )
 			: ( $code ? $this->response( $code ) : new WP_Error( 'http_request_failed' ) );
 		$this->run_bulk_action( array_keys( $originals ) );
 
-		$this->assertSame( array( 50, 10, 1 ), array_map( 'count', $this->requests ) );
+		$this->assertSame( $requests, array_map( 'count', $this->requests ) );
+		$this->assertSame( $waits, $GLOBALS['wporg_gp_bulk_pretranslations_waits'] );
 		$this->assertSame( $this->get_expected( array_slice( $originals, 0, 50, true ) ), $this->get_stored() );
-		$this->assert_chars_used( $originals );
+		$this->assert_chars_used( array_slice( $originals, 0, 100 ) );
 	}
 
 	/**
@@ -388,25 +393,86 @@ class Deepl_Bulk_Test extends GP_UnitTestCase {
 	 */
 	public static function data_unavailable(): array {
 		return array(
-			'connection error'  => array( 0 ),
-			'wrong key'         => array( 403 ),
-			'too many requests' => array( 429 ),
-			'quota exceeded'    => array( 456 ),
-			'server error'      => array( 500 ),
-			'overloaded'        => array( 503 ),
+			'connection error'  => array( 0, array( 50, 50, 1, 1, 1 ), array() ),
+			'wrong key'         => array( 403, array( 50, 50, 1 ), array() ),
+			'too many requests' => array( 429, array( 50, 50, 50, 50, 50 ), array( 1, 2, 4 ) ),
+			'quota exceeded'    => array( 456, array( 50, 50, 1 ), array() ),
+			'server error'      => array( 500, array( 50, 50, 50, 50, 50 ), array( 1, 2, 4 ) ),
 		);
 	}
 
 	/**
-	 * A failure that is gone by the next request loses no strings.
+	 * A short outage or rate limit loses no strings, and the next strings are sent in batches again.
 	 */
 	public function test_temporary_failure() {
+		$originals     = $this->create_originals( 60 );
+		$this->respond = fn( $strings, $position ) => $position <= 3 ? $this->response( 429 ) : $this->translated( $strings );
+		$this->run_bulk_action( array_keys( $originals ) );
+
+		$this->assertSame( array( 50, 50, 50, 50, 10 ), array_map( 'count', $this->requests ) );
+		$this->assertSame( array( 1, 2, 4 ), $GLOBALS['wporg_gp_bulk_pretranslations_waits'] );
+		$this->assertSame( $this->get_expected( $originals ), $this->get_stored() );
+		$this->assert_chars_used( $originals );
+	}
+
+	/**
+	 * A failure never costs more requests than there are rows.
+	 */
+	public function test_requests_are_limited_to_the_number_of_rows() {
+		$this->respond = fn() => new WP_Error( 'http_request_failed' );
+		$this->run_bulk_action( array_keys( $this->create_originals( 1 ) ) );
+		$this->assertCount( 1, $this->requests );
+
+		$this->run_bulk_action( array_keys( $this->create_originals( 2 ) ) );
+		$this->assertCount( 3, $this->requests );
+	}
+
+	/**
+	 * After a batch without a response, the strings that work one by one are stored.
+	 */
+	public function test_slow_batch_falls_back_to_single_strings() {
 		$originals     = $this->create_originals( 5 );
-		$this->respond = fn( $strings, $position ) => 1 === $position ? $this->response( 503 ) : $this->translated( $strings );
+		$this->respond = fn( $strings ) => count( $strings ) > 1 ? new WP_Error( 'http_request_failed' ) : $this->translated( $strings );
 		$this->run_bulk_action( array_keys( $originals ) );
 
 		$this->assertSame( array( 5, 1, 1, 1, 1, 1 ), array_map( 'count', $this->requests ) );
 		$this->assertSame( $this->get_expected( $originals ), $this->get_stored() );
+	}
+
+	/**
+	 * With room for some strings in the quota, those are stored.
+	 */
+	public function test_quota_with_room_for_some_strings() {
+		$originals     = $this->create_originals( 10 );
+		$this->respond = fn( $strings, $position ) => count( $strings ) > 1 || $position > 4 ? $this->response( 456 ) : $this->translated( $strings );
+		$this->run_bulk_action( array_keys( $originals ) );
+
+		$this->assertSame( array( 10, 1, 1, 1, 1 ), array_map( 'count', $this->requests ) );
+		$this->assertSame( $this->get_expected( array_slice( $originals, 0, 3, true ) ), $this->get_stored() );
+	}
+
+	/**
+	 * A string that someone translates during the request doesn't get another translation.
+	 */
+	public function test_string_translated_during_the_request() {
+		$originals     = $this->create_originals( 3 );
+		$translated    = array_keys( $originals )[1];
+		$this->respond = function ( $strings ) use ( $translated ) {
+			$this->factory->translation->create(
+				array(
+					'original_id'        => $translated,
+					'translation_set_id' => $this->set->id,
+					'translation_0'      => 'Someone else',
+					'status'             => 'waiting',
+					'user_id'            => get_current_user_id(),
+				)
+			);
+			return $this->translated( $strings );
+		};
+		$this->run_bulk_action( array_keys( $originals ) );
+
+		$this->assertSame( 3, count( GP::$translation->find_many( array( 'translation_set_id' => $this->set->id ) ) ) );
+		$this->assertSame( array_replace( $this->get_expected( $originals ), array( $translated => 'Someone else' ) ), $this->get_stored() );
 	}
 
 	/**

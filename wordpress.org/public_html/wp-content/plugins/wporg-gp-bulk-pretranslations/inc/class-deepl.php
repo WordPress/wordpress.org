@@ -35,7 +35,7 @@ class Deepl extends Pretranslation {
 	/**
 	 * The number of consecutive failed requests after which DeepL is considered unavailable.
 	 */
-	private const MAX_CONSECUTIVE_FAILURES = 2;
+	private const MAX_CONSECUTIVE_FAILURES = 4;
 
 	/**
 	 * Gets the suggestion for the translation from Deepl.
@@ -61,7 +61,7 @@ class Deepl extends Pretranslation {
 	 * Gets the suggestions for several originals from Deepl, with as few requests as possible.
 	 *
 	 * Yields the suggestions of each request before sending the next one, so the caller can store them.
-	 * After a failed batch, the remaining strings are sent one by one, so that one string can't make others fail.
+	 * Stops when DeepL refuses the user or stays unavailable, instead of trying every string.
 	 *
 	 * @param int[]              $original_ids    The original IDs.
 	 * @param GP_Locale          $locale          The locale.
@@ -70,8 +70,9 @@ class Deepl extends Pretranslation {
 	 * @return Generator<int, string> The suggestions, keyed by original ID. Originals without a suggestion are left out.
 	 */
 	public function get_suggestions( array $original_ids, GP_Locale $locale, GP_Translation_Set $translation_set ): Generator {
-		$one_by_one = false;
-		$failures   = 0;
+		$one_by_one   = false;
+		$failures     = 0;
+		$max_failures = min( self::MAX_CONSECUTIVE_FAILURES, count( $original_ids ) );
 
 		foreach ( array_chunk( $original_ids, self::MAX_BATCH_STRINGS ) as $chunk ) {
 			$strings = array();
@@ -84,22 +85,41 @@ class Deepl extends Pretranslation {
 			}
 			$this->update_deepl_chars_used( $chars );
 
-			while ( $strings && $failures < self::MAX_CONSECUTIVE_FAILURES ) {
+			while ( $strings ) {
 				$batch        = $one_by_one ? array_slice( $strings, 0, 1, true ) : $this->get_next_batch( $strings );
 				$translations = $this->translate( array_values( $batch ), $locale, $translation_set );
 
 				if ( ! is_wp_error( $translations ) ) {
 					$failures = 0;
 					$strings  = array_diff_key( $strings, $batch );
-					yield from array_combine( array_keys( $batch ), $translations );
+					foreach ( array_combine( array_keys( $batch ), $translations ) as $original_id => $translation ) {
+						// Someone may have translated the string during the request.
+						if ( $this->should_pretranslate( $original_id, $translation_set ) ) {
+							yield $original_id => $translation;
+						}
+					}
 					continue;
 				}
 
-				// A rejected request says nothing about the other strings, any other failure likely affects them too.
-				$failures = 'deepl_rejected' === $translations->get_error_code() ? 0 : $failures + 1;
-				if ( count( $batch ) > 1 ) {
-					$one_by_one = true;
-				} else {
+				$error = $translations->get_error_code();
+				if ( 'deepl_refused' === $error && 1 === count( $batch ) ) {
+					return;
+				}
+				if ( 'deepl_busy' === $error || 'deepl_no_response' === $error ) {
+					++$failures;
+					if ( $failures >= $max_failures ) {
+						return;
+					}
+				}
+				if ( 'deepl_busy' === $error ) {
+					// Retry the same strings after 1, 2 and 4 seconds.
+					sleep( 2 ** ( $failures - 1 ) );
+					continue;
+				}
+
+				// The batch may be too large, too slow or over the quota, or have a bad string. One by one, the others can succeed.
+				$one_by_one = true;
+				if ( 1 === count( $batch ) ) {
 					$strings = array_diff_key( $strings, $batch );
 				}
 			}
@@ -137,8 +157,8 @@ class Deepl extends Pretranslation {
 	 * @param GP_Locale          $locale          The locale.
 	 * @param GP_Translation_Set $translation_set The translation set.
 	 *
-	 * @return string[]|WP_Error The translations, in the same order. An error with the code "deepl_rejected"
-	 *                           if the problem is in this request, or "deepl_unavailable" otherwise.
+	 * @return string[]|WP_Error The translations, in the same order. The error codes are "deepl_refused" (key, locale
+	 *                           or quota), "deepl_no_response", "deepl_rejected" (this request) and "deepl_busy".
 	 */
 	private function translate( array $strings, GP_Locale $locale, GP_Translation_Set $translation_set ) {
 		$gp_default_sort = get_user_option( 'gp_default_sort' );
@@ -147,11 +167,11 @@ class Deepl extends Pretranslation {
 		$deepl_url_pro   = 'https://api.deepl.com/v2/translate';
 		$deepl_url       = gp_array_get( $gp_default_sort, 'deepl_use_api_pro', false ) ? $deepl_url_pro : $deepl_url_free;
 		if ( empty( trim( $deepl_api_key ) ) ) {
-			return new WP_Error( 'deepl_unavailable' );
+			return new WP_Error( 'deepl_refused' );
 		}
 		$target_lang = $this->get_deepl_locale( $locale->slug );
 		if ( empty( $target_lang ) ) {
-			return new WP_Error( 'deepl_unavailable' );
+			return new WP_Error( 'deepl_refused' );
 		}
 
 		$options = array(
@@ -171,11 +191,14 @@ class Deepl extends Pretranslation {
 			$options
 		);
 		if ( is_wp_error( $deepl_response ) ) {
-			return new WP_Error( 'deepl_unavailable' );
+			return new WP_Error( 'deepl_no_response' );
 		}
 		$response_status = wp_remote_retrieve_response_code( $deepl_response );
 		if ( 200 !== $response_status ) {
-			return new WP_Error( in_array( $response_status, array( 400, 413 ), true ) ? 'deepl_rejected' : 'deepl_unavailable' );
+			if ( 403 === $response_status || 456 === $response_status ) {
+				return new WP_Error( 'deepl_refused' );
+			}
+			return new WP_Error( 429 === $response_status || $response_status >= 500 ? 'deepl_busy' : 'deepl_rejected' );
 		}
 
 		$body         = json_decode( wp_remote_retrieve_body( $deepl_response ), true );

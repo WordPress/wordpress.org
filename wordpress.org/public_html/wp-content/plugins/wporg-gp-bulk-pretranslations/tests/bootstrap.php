@@ -56,6 +56,7 @@ require_once "$_tests_dir/includes/functions.php";
  */
 function _manually_load_plugin() {
 	require_once _glotpress_path( '/tests/phpunit/includes/loader.php' );
+	require_once __DIR__ . '/lib/sleep-stub.php';
 	require_once dirname( __DIR__ ) . '/wporg-gp-bulk-pretranslations.php';
 }
 tests_add_filter( 'muplugins_loaded', '_manually_load_plugin' );
