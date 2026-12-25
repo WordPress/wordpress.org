@@ -814,7 +814,14 @@ class Template {
 		$locale = $locale ?? get_locale();
 		$blueprint_url = add_query_arg( 'lang', $locale, $blueprint_url );
 
-		return sprintf( 'https://playground.wordpress.net/?plugin=%s&blueprint-url=%s', esc_attr($post->post_name), rawurlencode($blueprint_url) );
+		$preview_url = sprintf( 'https://playground.wordpress.net/?plugin=%s&blueprint-url=%s', esc_attr( $post->post_name ), rawurlencode( $blueprint_url ) );
+
+		// Translate the Playground interface too, not only the WordPress site inside it.
+		if ( 'en_US' !== $locale ) {
+			$preview_url = add_query_arg( 'language', rawurlencode( $locale ), $preview_url );
+		}
+
+		return $preview_url;
 	}
 
 	/**
