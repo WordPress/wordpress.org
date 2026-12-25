@@ -314,14 +314,10 @@ class Favorites {
 					'validate_callback' => [ __CLASS__, 'validate_photo_slug_callback' ],
 				],
 				'favorite'    => [
-					'validate_callback' => function( $bool ) {
-						return is_numeric( $bool );
-					},
+					'type' => 'boolean',
 				],
 				'unfavorite'  => [
-					'validate_callback' => function( $bool ) {
-						return is_numeric( $bool );
-					},
+					'type' => 'boolean',
 				],
 			],
 			'permission_callback' => 'is_user_logged_in',
@@ -347,18 +343,15 @@ class Favorites {
 					}
 				],
 				'posts_per_page' => [
-					'required'          => false,
-					'default'           => 12,
-					'validate_callback' => function( $value ) {
-						return is_numeric( $value );
-					}
+					'type'    => 'integer',
+					'default' => 12,
+					'minimum' => 1,
+					'maximum' => 100,
 				],
 				'page' => [
-					'required'          => false,
-					'default'           => 1,
-					'validate_callback' => function( $value ) {
-						return is_numeric( $value );
-					}
+					'type'    => 'integer',
+					'default' => 1,
+					'minimum' => 1,
 				],
 			],
 			'permission_callback' => '__return_true',
@@ -457,7 +450,7 @@ class Favorites {
 		if ( ! $photo || ( ! isset( $request['favorite'] ) && ! isset( $request['unfavorite'] ) ) ) {
 			$result['error'] = 'Unknown Action';
 		} else {
-			$result['favorite'] = ( isset( $request['favorite'] ) && '1' === $request['favorite'] )
+			$result['favorite'] = ! empty( $request['favorite'] )
 				? self::favorite_photo( $photo->ID, get_current_user_id() )
 				: self::unfavorite_photo( $photo->ID, get_current_user_id() );
 		}
