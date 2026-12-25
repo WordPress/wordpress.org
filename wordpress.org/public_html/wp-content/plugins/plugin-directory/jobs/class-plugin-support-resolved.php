@@ -7,8 +7,6 @@
 
 namespace WordPressdotorg\Plugin_Directory\Jobs;
 
-use WordPressdotorg\Plugin_Directory\Plugin_Directory;
-
 /**
  * Class Plugin_Support_Resolved
  *
@@ -65,15 +63,26 @@ class Plugin_Support_Resolved {
 		}
 
 		foreach ( array_chunk( $plugin_stats, 100, true ) as $plugin_stats_chunk ) {
-			foreach ( $plugin_stats_chunk as $plugin_slug => $stats ) {
-				$plugin = Plugin_Directory::get_plugin_post( $plugin_slug );
-				if ( ! $plugin || 'publish' !== $plugin->post_status ) {
+			// Numeric slugs are integers as array keys. post_name__in matches them as slugs, never as post IDs.
+			$plugins = get_posts(
+				[
+					'post_type'              => 'plugin',
+					'post_status'            => 'publish',
+					'post_name__in'          => array_keys( $plugin_stats_chunk ),
+					'posts_per_page'         => -1,
+					'update_post_term_cache' => false,
+				]
+			);
+
+			foreach ( $plugins as $plugin ) {
+				$stats = $plugin_stats_chunk[ $plugin->post_name ] ?? false;
+				if ( ! $stats ) {
 					continue;
 				}
 
-				update_post_meta( $plugin->ID, 'support_threads', wp_slash( $stats['yes'] + $stats['no'] ) );
-				update_post_meta( $plugin->ID, 'support_threads_resolved', wp_slash( $stats['yes'] ) );
-				update_post_meta( $plugin->ID, '_last_support_thread', wp_slash( $stats['most_recent_thread'] ) );
+				self::update_meta( $plugin->ID, 'support_threads', $stats['yes'] + $stats['no'] );
+				self::update_meta( $plugin->ID, 'support_threads_resolved', $stats['yes'] );
+				self::update_meta( $plugin->ID, '_last_support_thread', $stats['most_recent_thread'] );
 			}
 
 			Manager::clear_memory_heavy_variables();
@@ -109,6 +118,22 @@ class Plugin_Support_Resolved {
 		foreach ( $plugins as $plugin_id ) {
 			update_post_meta( $plugin_id, 'support_threads', 0 );
 			update_post_meta( $plugin_id, 'support_threads_resolved', 0 );
+		}
+	}
+
+	/**
+	 * Updates a numeric meta value, only when it differs from what is stored.
+	 *
+	 * Meta is stored as strings, and update_post_meta() compares strictly, so given an integer it never sees that nothing changed.
+	 * The whole list of values is compared, so that missing and duplicate rows are still written.
+	 *
+	 * @param int    $post_id The post ID.
+	 * @param string $key     The meta key.
+	 * @param int    $value   The new value.
+	 */
+	private static function update_meta( $post_id, $key, $value ) {
+		if ( get_post_meta( $post_id, $key, false ) !== [ (string) $value ] ) {
+			update_post_meta( $post_id, $key, $value );
 		}
 	}
 
