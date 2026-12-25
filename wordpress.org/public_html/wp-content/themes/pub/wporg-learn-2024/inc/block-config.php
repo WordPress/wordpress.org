@@ -142,7 +142,7 @@ function create_level_options( $levels ) {
  */
 function get_cached_filter_terms( $cache_key, $post_query_args, $term_query_args ) {
 	$last_changed   = wp_cache_get_last_changed( 'posts' ) . ':' . wp_cache_get_last_changed( 'terms' );
-	$full_cache_key = $cache_key . ':' . $last_changed;
+	$full_cache_key = $cache_key . ':' . get_locale() . ':' . $last_changed;
 	$cached_terms   = wp_cache_get( $full_cache_key, 'wporg-learn-filters' );
 
 	if ( false !== $cached_terms ) {
