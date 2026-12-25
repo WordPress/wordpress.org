@@ -10,14 +10,32 @@
 
 namespace WordPressdotorg\GlotPress\Bulk_Pretranslations;
 
-use GP;
+use Generator;
 use GP_Locale;
 use GP_Translation_Set;
+use WP_Error;
 
 /**
  * Deepl pre-translation class.
  */
 class Deepl extends Pretranslation {
+
+	/**
+	 * The maximum number of strings to send in one request.
+	 */
+	private const MAX_BATCH_STRINGS = 50;
+
+	/**
+	 * The maximum size of the JSON encoded strings in one request, in bytes.
+	 *
+	 * DeepL accepts 128 KiB. This is lower so that a batch of long strings can finish within the request timeout.
+	 */
+	private const MAX_BATCH_BYTES = 32 * KB_IN_BYTES;
+
+	/**
+	 * The number of consecutive failed requests after which DeepL is considered unavailable.
+	 */
+	private const MAX_CONSECUTIVE_FAILURES = 4;
 
 	/**
 	 * Gets the suggestion for the translation from Deepl.
@@ -34,19 +52,126 @@ class Deepl extends Pretranslation {
 		if ( ! $this->should_pretranslate( $original_id, $translation_set ) ) {
 			return false;
 		}
-		$original = GP::$original->get( $original_id );
+		$translations = $this->translate( array( $this->original->singular ), $locale, $translation_set );
 
+		return is_wp_error( $translations ) ? false : $translations[0];
+	}
+
+	/**
+	 * Gets the suggestions for several originals from Deepl, with as few requests as possible.
+	 *
+	 * Yields the suggestions of each request before sending the next one, so the caller can store them.
+	 * Stops when DeepL refuses the user or stays unavailable, instead of trying every string.
+	 *
+	 * @param int[]              $original_ids    The original IDs.
+	 * @param GP_Locale          $locale          The locale.
+	 * @param GP_Translation_Set $translation_set The translation set.
+	 *
+	 * @return Generator<int, string> The suggestions, keyed by original ID. Originals without a suggestion are left out.
+	 */
+	public function get_suggestions( array $original_ids, GP_Locale $locale, GP_Translation_Set $translation_set ): Generator {
+		$one_by_one   = false;
+		$failures     = 0;
+		$max_failures = min( self::MAX_CONSECUTIVE_FAILURES, count( $original_ids ) );
+
+		foreach ( array_chunk( $original_ids, self::MAX_BATCH_STRINGS ) as $chunk ) {
+			$strings = array();
+			$chars   = 0;
+			foreach ( $chunk as $original_id ) {
+				if ( $this->should_pretranslate( $original_id, $translation_set ) ) {
+					$strings[ $original_id ] = $this->original->singular;
+				}
+				$chars += mb_strlen( $this->original->singular ?? '' );
+			}
+			$this->update_deepl_chars_used( $chars );
+
+			while ( $strings ) {
+				$batch        = $one_by_one ? array_slice( $strings, 0, 1, true ) : $this->get_next_batch( $strings );
+				$translations = $this->translate( array_values( $batch ), $locale, $translation_set );
+
+				if ( ! is_wp_error( $translations ) ) {
+					$failures = 0;
+					$strings  = array_diff_key( $strings, $batch );
+					foreach ( array_combine( array_keys( $batch ), $translations ) as $original_id => $translation ) {
+						// Someone may have translated the string during the request.
+						if ( $this->should_pretranslate( $original_id, $translation_set ) ) {
+							yield $original_id => $translation;
+						}
+					}
+					continue;
+				}
+
+				$error = $translations->get_error_code();
+				if ( 'deepl_refused' === $error && 1 === count( $batch ) ) {
+					return;
+				}
+				if ( 'deepl_busy' === $error || 'deepl_no_response' === $error ) {
+					++$failures;
+					if ( $failures >= $max_failures ) {
+						return;
+					}
+				}
+				if ( 'deepl_busy' === $error ) {
+					// Retry the same strings after 1, 2 and 4 seconds.
+					sleep( 2 ** ( $failures - 1 ) );
+					continue;
+				}
+
+				// The batch may be too large, too slow or over the quota, or have a bad string. One by one, the others can succeed.
+				$one_by_one = true;
+				if ( 1 === count( $batch ) ) {
+					$strings = array_diff_key( $strings, $batch );
+				}
+			}
+		}
+	}
+
+	/**
+	 * Gets the first strings that fit in one request. It always returns at least one string.
+	 *
+	 * @param string[] $strings The strings, keyed by original ID.
+	 *
+	 * @return string[]
+	 */
+	private function get_next_batch( array $strings ): array {
+		$batch = array();
+		$bytes = 0;
+		foreach ( $strings as $original_id => $string ) {
+			$bytes += strlen( wp_json_encode( $string ) ) + 1;
+			if ( $batch && $bytes > self::MAX_BATCH_BYTES ) {
+				break;
+			}
+			$batch[ $original_id ] = $string;
+		}
+
+		return $batch;
+	}
+
+	/**
+	 * Translates one or more strings with a single request to Deepl.
+	 *
+	 * Deepl translates each string independently and returns them in the same order.
+	 * See https://developers.deepl.com/api-reference/translate.
+	 *
+	 * @param string[]           $strings         The strings to translate, as a list.
+	 * @param GP_Locale          $locale          The locale.
+	 * @param GP_Translation_Set $translation_set The translation set.
+	 *
+	 * @return string[]|WP_Error The translations, in the same order. The error codes are "deepl_refused" (key, locale
+	 *                           or quota), "deepl_no_response", "deepl_rejected" (this request) and "deepl_busy".
+	 */
+	private function translate( array $strings, GP_Locale $locale, GP_Translation_Set $translation_set ) {
 		$gp_default_sort = get_user_option( 'gp_default_sort' );
 		$deepl_api_key   = gp_array_get( $gp_default_sort, 'deepl_api_key' );
 		$deepl_url_free  = 'https://api-free.deepl.com/v2/translate';
 		$deepl_url_pro   = 'https://api.deepl.com/v2/translate';
 		$deepl_url       = gp_array_get( $gp_default_sort, 'deepl_use_api_pro', false ) ? $deepl_url_pro : $deepl_url_free;
 		if ( empty( trim( $deepl_api_key ) ) ) {
-			return false;
+			return new WP_Error( 'deepl_refused' );
 		}
 		$target_lang = $this->get_deepl_locale( $locale->slug );
 		if ( empty( $target_lang ) ) {
-			return false;
+			return new WP_Error( 'deepl_refused' );
 		}
 
 		$options = array(
@@ -56,7 +181,7 @@ class Deepl extends Pretranslation {
 				'Authorization' => 'DeepL-Auth-Key ' . $deepl_api_key,
 			),
 			'body' => wp_json_encode( array(
-				'text'        => array( $original->singular ),
+				'text'        => $strings,
 				'target_lang' => $target_lang,
 				'formality'   => $this->get_language_formality( $target_lang, $translation_set->slug ),
 			)),
@@ -66,15 +191,21 @@ class Deepl extends Pretranslation {
 			$options
 		);
 		if ( is_wp_error( $deepl_response ) ) {
-			return false;
+			return new WP_Error( 'deepl_no_response' );
 		}
 		$response_status = wp_remote_retrieve_response_code( $deepl_response );
 		if ( 200 !== $response_status ) {
-			return false;
+			if ( 403 === $response_status || 456 === $response_status ) {
+				return new WP_Error( 'deepl_refused' );
+			}
+			return new WP_Error( 429 === $response_status || $response_status >= 500 ? 'deepl_busy' : 'deepl_rejected' );
 		}
-		$body = wp_remote_retrieve_body( $deepl_response );
 
-		return json_decode( $body )->translations[0]->text;
+		$body         = json_decode( wp_remote_retrieve_body( $deepl_response ), true );
+		$translations = array_column( (array) ( $body['translations'] ?? array() ), 'text' );
+
+		// Without one translation per string, there is no way to know which string each one belongs to.
+		return count( $strings ) === count( $translations ) ? $translations : new WP_Error( 'deepl_rejected' );
 	}
 
 	/**
@@ -218,14 +349,16 @@ class Deepl extends Pretranslation {
 
 	/**
 	 * Updates the number of characters used by DeepL.
+	 *
+	 * @param int $chars The number of characters to add.
 	 */
-	public function update_deepl_chars_used() {
+	private function update_deepl_chars_used( int $chars ) {
 		$gp_external_translations = get_user_option( 'gp_external_translations' );
 		$deepl_chars_used         = gp_array_get( $gp_external_translations, 'deepl_chars_used', 0 );
 		if ( ! is_int( $deepl_chars_used ) || $deepl_chars_used < 0 ) {
 			$deepl_chars_used = 0;
 		}
-		$deepl_chars_used                            += mb_strlen( $this->original->singular );
+		$deepl_chars_used                            += $chars;
 		$gp_external_translations['deepl_chars_used'] = $deepl_chars_used;
 		update_user_option( get_current_user_id(), 'gp_external_translations', $gp_external_translations );
 	}

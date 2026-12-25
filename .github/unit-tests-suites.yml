@@ -156,6 +156,8 @@ suites:
     script: translate:test
     paths:
       - 'environments/translate/**'
+      # Mounted for its suite but not activated, so not read from the environment's plugin list.
+      - 'wordpress.org/public_html/wp-content/plugins/wporg-gp-bulk-pretranslations/**'
 
   support-forums:
     type: wordpress

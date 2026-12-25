@@ -7,6 +7,9 @@
 		"../wordpress.org/public_html/wp-content/plugins/wporg-gp-translation-events",
 		"../wordpress.org/public_html/wp-content/plugins/wporg-gp-profiles"
 	],
+	"mappings": {
+		"wp-content/plugins/wporg-gp-bulk-pretranslations": "../wordpress.org/public_html/wp-content/plugins/wporg-gp-bulk-pretranslations"
+	},
 	"lifecycleScripts": {
 		"afterStart": "bash translate/bin/after-start-test.sh"
 	}
