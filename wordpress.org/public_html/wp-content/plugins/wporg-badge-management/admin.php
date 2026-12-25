@@ -72,18 +72,14 @@ function render_list_users_tab( $slug ) {
 	// List users with badges.
 	echo '<h2>Users with Badge "' . esc_html( $badges[ $slug ] ?? '' ) . '" (' . esc_html( number_format_i18n( count( $users ) ) ) . ')</h2>';
 	if ( $users ) {
-
-		// Lots of WP_User objects is extra hungry.
-		if ( count( $users ) > 1000 ) {
-			ini_set( 'memory_limit', '512M' );
-		}
-
-		// Pre-cache the users.
-		cache_users( $users );
-
-		$users = array_map( function( $user_id ) {
-			return get_user_by( 'ID', $user_id );
-		}, $users );
+		$users = get_users(
+			array(
+				'blog_id'     => 0,
+				'include'     => $users,
+				'fields'      => array( 'ID', 'user_login', 'user_nicename', 'display_name', 'user_email' ),
+				'count_total' => false,
+			)
+		);
 
 		usort( $users, function( $a, $b ) {
 			return strtolower( $a->display_name ?: $a->user_login ) <=> strtolower( $b->display_name ?: $b->user_login );
@@ -91,6 +87,10 @@ function render_list_users_tab( $slug ) {
 
 		echo '<ul>';
 		foreach ( $users as $user ) {
+			$avatar_user       = new \WP_User();
+			$avatar_user->ID   = (int) $user->ID;
+			$avatar_user->data = $user;
+
 			printf(
 				'<li>
 					<img
@@ -111,7 +111,7 @@ function render_list_users_tab( $slug ) {
 						</div>
 					</div>
 				</li>',
-				esc_url( get_avatar_url( $user->ID, [ 'size' => 32 ] ) ),
+				esc_url( get_avatar_url( $avatar_user, [ 'size' => 32 ] ) ),
 				esc_html( $user->display_name ),
 				esc_attr( 'https://profiles.wordpress.org/' . $user->user_nicename . '/' ),
 				esc_html( $user->display_name ?: $user->user_login ),
