@@ -77,7 +77,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		);
 		$reopened            = isset( $closed_reopened['reopened'] ) ? $closed_reopened['reopened']->count : 0;
 		$closed              = isset( $closed_reopened['closed'] ) ? $closed_reopened['closed']->count : 0;
-		$opened              = $this->db->get_var( $this->db->prepare( "SELECT COUNT(DISTINCT id) FROM ticket WHERE time >= %s AND component = %s", $days_ago, $component ) );
+		$opened              = $this->db->get_var( $this->db->prepare( 'SELECT COUNT(DISTINCT id) FROM ticket WHERE time >= %s AND component = %s', $days_ago, $component ) );
 		$assigned_unassigned = $this->db->get_results(
 			$this->db->prepare(
 				"SELECT CASE WHEN newvalue = %s THEN 'assigned' ELSE 'unassigned' END as direction,
@@ -134,7 +134,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 	}
 
 	function get_trac_ticket( $ticket_id ) {
-		return $this->db->get_row( $this->db->prepare( "SELECT * FROM ticket WHERE id = %d", $ticket_id ), ARRAY_A );
+		return $this->db->get_row( $this->db->prepare( 'SELECT * FROM ticket WHERE id = %d', $ticket_id ), ARRAY_A );
 	}
 
 	function get_trac_ticket_focuses( $ticket_id ) {
@@ -150,8 +150,11 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 	}
 
 	function get_trac_ticket_subscriptions( $ticket_id ) {
-		$by_status     = array( 'blocked' => array(), 'starred' => array() );
-		$subscriptions = $this->db->get_results( $this->db->prepare( "SELECT username, status FROM _ticket_subs WHERE ticket = %d", $ticket_id ) );
+		$by_status     = array(
+			'blocked' => array(),
+			'starred' => array(),
+		);
+		$subscriptions = $this->db->get_results( $this->db->prepare( 'SELECT username, status FROM _ticket_subs WHERE ticket = %d', $ticket_id ) );
 		foreach ( $subscriptions as $subscription ) {
 			$by_status[ $subscription->status ? 'starred' : 'blocked' ][] = $subscription->username;
 		}
@@ -159,7 +162,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 	}
 
 	function get_trac_ticket_subscription_status_for_user( $ticket_id, $username ) {
-		$status = $this->db->get_var( $this->db->prepare( "SELECT status FROM _ticket_subs WHERE username = %s AND ticket = %d", $username, $ticket_id ) );
+		$status = $this->db->get_var( $this->db->prepare( 'SELECT status FROM _ticket_subs WHERE username = %s AND ticket = %d', $username, $ticket_id ) );
 		if ( null !== $status ) {
 			$status = (int) $status;
 		}
@@ -167,8 +170,13 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 	}
 
 	function get_trac_notifications_for_user( $username ) {
-		$rows          = $this->db->get_results( $this->db->prepare( "SELECT type, value FROM _notifications WHERE username = %s ORDER BY type ASC, value ASC", $username ) );
-		$notifications = array( 'component' => array(), 'milestone' => array(), 'focus' => array(), 'newticket' => array() );
+		$rows          = $this->db->get_results( $this->db->prepare( 'SELECT type, value FROM _notifications WHERE username = %s ORDER BY type ASC, value ASC', $username ) );
+		$notifications = array(
+			'component' => array(),
+			'milestone' => array(),
+			'focus'     => array(),
+			'newticket' => array(),
+		);
 
 		foreach ( $rows as $row ) {
 			$notifications[ $row->type ][ $row->value ] = true;
@@ -179,7 +187,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 	}
 
 	function get_trac_ticket_subscriptions_for_user( $username ) {
-		return $this->db->get_col( $this->db->prepare( "SELECT ticket FROM _ticket_subs WHERE username = %s AND status = 1", $username ) );
+		return $this->db->get_col( $this->db->prepare( 'SELECT ticket FROM _ticket_subs WHERE username = %s AND status = 1', $username ) );
 	}
 
 	function get_reporter_past_activity( $reporter, $ticket ) {
@@ -187,8 +195,8 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$activity['tickets'] = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT id, summary, type, status, resolution
-			FROM ticket WHERE reporter = %s AND id <= %d LIMIT 5",
+				'SELECT id, summary, type, status, resolution
+			FROM ticket WHERE reporter = %s AND id <= %d LIMIT 5',
 				$reporter,
 				$ticket
 			),
@@ -261,7 +269,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 				'sid'           => $username,
 				'authenticated' => 1,
 				'name'          => $name,
-				'value'         => $value
+				'value'         => $value,
 			)
 		);
 
@@ -269,7 +277,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 			$result = $this->db->update(
 				'session_attribute',
 				array(
-					'value' => $value
+					'value' => $value,
 				),
 				array(
 					'sid'           => $username,
@@ -295,7 +303,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 			array(
 				'sid'           => $username,
 				'authenticated' => 1,
-				'name'          => $name
+				'name'          => $name,
 			)
 		);
 	}
@@ -367,21 +375,21 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$ticket_reporter = $this->db->get_col(
 			$this->db->prepare(
-				"SELECT id FROM ticket WHERE reporter = %s",
+				'SELECT id FROM ticket WHERE reporter = %s',
 				$username
 			)
 		);
 
 		$ticket_owner = $this->db->get_col(
 			$this->db->prepare(
-				"SELECT id FROM ticket WHERE owner = %s",
+				'SELECT id FROM ticket WHERE owner = %s',
 				$username
 			)
 		);
 
 		$attachments = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT type, id, filename FROM attachment WHERE author = %s",
+				'SELECT type, id, filename FROM attachment WHERE author = %s',
 				$username
 			),
 			ARRAY_A
@@ -389,7 +397,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$comments = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT ticket, time FROM ticket_change WHERE author = %s",
+				'SELECT ticket, time FROM ticket_change WHERE author = %s',
 				$username
 			),
 			ARRAY_A
@@ -397,7 +405,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$profile_data = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT name, value FROM session_attribute WHERE sid = %s",
+				'SELECT name, value FROM session_attribute WHERE sid = %s',
 				$username
 			),
 			ARRAY_A
@@ -485,7 +493,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		// If this needs to be bypassed, remove the user permissions first before migration.
 		if ( $this->db->get_var(
 			$this->db->prepare(
-				"SELECT action FROM permission WHERE username IN( %s, %s )",
+				'SELECT action FROM permission WHERE username IN( %s, %s )',
 				$from,
 				$to
 			)
@@ -496,7 +504,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		// Check for the user existing. If exists, delete old user prefs, else, migrate.
 		$dest_user_exists = (bool) $this->db->get_var(
 			$this->db->prepare(
-				"SELECT sid FROM session WHERE sid = %s",
+				'SELECT sid FROM session WHERE sid = %s',
 				$to
 			)
 		);
@@ -505,21 +513,21 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		if ( ! $dest_user_exists ) {
 			$this->db->get_var(
 				$this->db->prepare(
-					"UPDATE session SET sid = %s WHERE sid = %s",
+					'UPDATE session SET sid = %s WHERE sid = %s',
 					$to,
 					$from
 				)
 			);
 			$this->db->get_var(
 				$this->db->prepare(
-					"UPDATE auth_cookie SET name = %s WHERE name = %s",
+					'UPDATE auth_cookie SET name = %s WHERE name = %s',
 					$to,
 					$from
 				)
 			);
 			$this->db->get_var(
 				$this->db->prepare(
-					"UPDATE session_attribute SET sid = %s WHERE sid = %s",
+					'UPDATE session_attribute SET sid = %s WHERE sid = %s',
 					$to,
 					$from
 				)
@@ -534,7 +542,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		// Tickets, Attachments, and Comments.
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE ticket SET reporter = %s WHERE reporter = %s",
+				'UPDATE ticket SET reporter = %s WHERE reporter = %s',
 				$to,
 				$from
 			)
@@ -542,7 +550,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE ticket SET owner = %s WHERE owner = %s",
+				'UPDATE ticket SET owner = %s WHERE owner = %s',
 				$to,
 				$from
 			)
@@ -550,7 +558,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE attachment SET author = %s WHERE author = %s",
+				'UPDATE attachment SET author = %s WHERE author = %s',
 				$to,
 				$from
 			)
@@ -558,7 +566,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE ticket_change SET author = %s WHERE author = %s",
+				'UPDATE ticket_change SET author = %s WHERE author = %s',
 				$to,
 				$from
 			)
@@ -566,7 +574,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE wiki SET author = %s WHERE author = %s",
+				'UPDATE wiki SET author = %s WHERE author = %s',
 				$to,
 				$from
 			)
@@ -575,7 +583,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 		// WordPress.org Subscriptions and notifications.
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE _ticket_subs SET username = %s WHERE username = %s",
+				'UPDATE _ticket_subs SET username = %s WHERE username = %s',
 				$to,
 				$from
 			)
@@ -583,7 +591,7 @@ class Trac_Notifications_DB implements Trac_Notifications_API {
 
 		$this->db->get_var(
 			$this->db->prepare(
-				"UPDATE _notifications SET username = %s WHERE username = %s",
+				'UPDATE _notifications SET username = %s WHERE username = %s',
 				$to,
 				$from
 			)

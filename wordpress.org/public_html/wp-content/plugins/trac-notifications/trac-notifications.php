@@ -13,7 +13,7 @@ class wporg_trac_notifications {
 	protected $api;
 	protected $components;
 
-	protected $tracs_supported       = array( 'core', 'meta', /* 'themes', 'plugins' */ );
+	protected $tracs_supported       = array( 'core', 'meta' /* 'themes', 'plugins' */ );
 	protected $tracs_supported_extra = array( /* 'bbpress', 'buddypress', 'gsoc', 'glotpress' */ );
 
 	function __construct() {
@@ -70,7 +70,7 @@ class wporg_trac_notifications {
 			'<a href="%s" class="%s ticket" title="%s">#%d</a>',
 			esc_url( $this->trac_url() . '/ticket/' . (int) $ticket->id ),
 			esc_attr( $ticket->status ),
-			esc_attr( sprintf( "%s: %s (%s)", $ticket->type, $ticket->summary, $status_res ) ),
+			esc_attr( sprintf( '%s: %s (%s)', $ticket->type, $ticket->summary, $status_res ) ),
 			(int) $ticket->id
 		);
 	}
@@ -123,7 +123,7 @@ class wporg_trac_notifications {
 			'Permalinks'        => array( 'Canonical', 'Rewrite Rules' ),
 			'Posts, Post Types' => array( 'Post Formats', 'Post Thumbnails', 'Revisions' ),
 			'Themes'            => array( 'Appearance', 'Widgets', 'Menus' ),
-			'Users'             => array( 'Role/Capability', 'Login and Registration' )
+			'Users'             => array( 'Role/Capability', 'Login and Registration' ),
 		);
 		foreach ( $components as $component ) {
 			if ( isset( $tree[ $component ] ) && false === $tree[ $component ] ) {
@@ -148,7 +148,7 @@ class wporg_trac_notifications {
 			wp_send_json_error();
 		}
 
-		if ( empty( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], "manage_ticket_notifications" ) ) {
+		if ( empty( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], 'manage_ticket_notifications' ) ) {
 			wp_send_json_error();
 		}
 
@@ -211,7 +211,7 @@ class wporg_trac_notifications {
 		wp_send_json_success(
 			array(
 				'tickets' => $tickets,
-				'nonce'   => wp_create_nonce( 'manage_ticket_notifications' )
+				'nonce'   => wp_create_nonce( 'manage_ticket_notifications' ),
 			)
 		);
 	}
@@ -351,7 +351,7 @@ class wporg_trac_notifications {
 		$this->ticket_notes( $ticket, $username, $meta );
 		$send = array(
 			'notifications-box' => ob_get_clean(),
-			'nonce'             => wp_create_nonce( 'manage_ticket_notifications' )
+			'nonce'             => wp_create_nonce( 'manage_ticket_notifications' ),
 		);
 
 		$followers = array();
@@ -419,7 +419,11 @@ class wporg_trac_notifications {
 				$output .= 'It&#8217;s their first ticket!';
 			}
 		} else {
-			$mapping = array( 2 => 'second', 3 => 'third', 4 => 'fourth' );
+			$mapping = array(
+				2 => 'second',
+				3 => 'third',
+				4 => 'fourth',
+			);
 
 			$output = sprintf(
 				'<strong>This is only %s&#8217;s %s ticket!</strong><br/>Previously:',
@@ -565,10 +569,17 @@ class wporg_trac_notifications {
 				}
 			}
 			if ( empty( $_POST['notifications']['newticket'] ) && ! empty( $notifications['newticket'] ) ) {
-				$changes['delete'][]        = array( 'username' => $username, 'type' => 'newticket' );
+				$changes['delete'][]        = array(
+					'username' => $username,
+					'type'     => 'newticket',
+				);
 				$notifications['newticket'] = false;
 			} elseif ( ! empty( $_POST['notifications']['newticket'] ) && empty( $notifications['newticket'] ) ) {
-				$changes['insert'][]        = array( 'username' => $username, 'type' => 'newticket', 'value' => '1' );
+				$changes['insert'][]        = array(
+					'username' => $username,
+					'type'     => 'newticket',
+					'value'    => '1',
+				);
 				$notifications['newticket'] = true;
 			}
 			$this->api->update_notifications( $changes );

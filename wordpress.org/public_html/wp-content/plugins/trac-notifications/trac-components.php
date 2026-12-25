@@ -544,7 +544,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 				'post_type'      => 'post',
 				'post_status'    => 'publish',
 				'posts_per_page' => 5,
-				'tag_slug__in'   => $post->post_name
+				'tag_slug__in'   => $post->post_name,
 			)
 		);
 		if ( $recent_posts->have_posts() ) {
@@ -564,7 +564,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 				'post_type'      => 'post',
 				'post_status'    => 'publish',
 				'posts_per_page' => 5,
-				'tag_slug__in'   => $post->post_name
+				'tag_slug__in'   => $post->post_name,
 			)
 		);
 		if ( $flow_posts->have_posts() ) {
@@ -579,7 +579,15 @@ td.maintainers img.avatar { margin-right: 5px; }
 		}
 		restore_current_blog();
 
-		$sub_pages = wp_list_pages( array( 'child_of' => $post->ID, 'post_type' => self::POST_TYPE_NAME, 'echo' => false, 'title_li' => false, 'exclude' => implode( ',', array_keys( $subcomponents ) ) ) );
+		$sub_pages = wp_list_pages(
+			array(
+				'child_of'  => $post->ID,
+				'post_type' => self::POST_TYPE_NAME,
+				'echo'      => false,
+				'title_li'  => false,
+				'exclude'   => implode( ',', array_keys( $subcomponents ) ),
+			)
+		);
 		if ( $sub_pages ) {
 			echo '<h3>Pages under ' . esc_html( get_the_title() ) . "</h3>\n";
 			echo '<ul>' . wp_kses_post( $sub_pages ) . '</ul>';
@@ -746,7 +754,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 
 		$num_open_tickets_string = sprintf( _n( '%s open ticket', '%s open tickets', $component_count ), $component_count );
 
-		$last_x  = "<strong class='compact'>" . $num_open_tickets_string . ".</strong> Last " . self::last_x_days . " days: <span title='" . wp_sprintf( '%l', $history_line ) . "'>";
+		$last_x  = "<strong class='compact'>" . $num_open_tickets_string . '.</strong> Last ' . self::last_x_days . " days: <span title='" . wp_sprintf( '%l', $history_line ) . "'>";
 		$last_x .= '<span class="history' . $direction . '"></span>';
 		$last_x .= sprintf( '%+d', $history['change'] ) . ' ' . _n( 'ticket', 'tickets', abs( $history['change'] ) ) . "</span>\n\n";
 
@@ -920,7 +928,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 			$components = $this->api->get_components();
 			if ( $components ) {
 				foreach ( $components as $component ) {
-					echo '<option value="component/' . esc_attr( rawurlencode( $component ) ) . '">' . esc_html( $component ) . "</option>";
+					echo '<option value="component/' . esc_attr( rawurlencode( $component ) ) . '">' . esc_html( $component ) . '</option>';
 				}
 			}
 		}
@@ -976,9 +984,15 @@ td.maintainers img.avatar { margin-right: 5px; }
 		}
 		echo '<td class="right"><a href="' . esc_url( $this->get_component_url( $component ) ) . '">' . (int) $open_tickets . '</a></td>';
 		if ( $history['change'] ) {
-			$count = sprintf( "%+d", $history['change'] );
+			$count = sprintf( '%+d', $history['change'] );
 			if ( $history['change'] > 0 ) {
-				$count = $this->trac_query_link( $count, [ 'component' => $component, 'time' => date( 'm/d/y', strtotime( '-7 days' ) ) ] );
+				$count = $this->trac_query_link(
+					$count,
+					[
+						'component' => $component,
+						'time'      => date( 'm/d/y', strtotime( '-7 days' ) ),
+					]
+				);
 			}
 			echo '<td class="right">' . wp_kses_post( $arrow ) . ' ' . wp_kses_post( $count ) . '</td>';
 		} else {
@@ -1009,7 +1023,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 				continue;
 			}
 
-			echo '<a href="//profiles.wordpress.org/' . esc_attr( $maintainer->user_nicename ) . '/" title="' . esc_attr( $maintainer->display_name ) . '">' . get_avatar( $maintainer->user_email, 24 ) . "</a>";
+			echo '<a href="//profiles.wordpress.org/' . esc_attr( $maintainer->user_nicename ) . '/" title="' . esc_attr( $maintainer->display_name ) . '">' . get_avatar( $maintainer->user_email, 24 ) . '</a>';
 		}
 		echo '</td>';
 		echo '</tr>';
