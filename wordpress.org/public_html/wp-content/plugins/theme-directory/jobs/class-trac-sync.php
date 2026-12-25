@@ -71,9 +71,11 @@ class Trac_Sync {
 				'desc'       => 1,
 			] ), '' ), '?' ) );
 
+			$theme_ids = self::get_theme_ids( $tickets );
+
 			foreach ( $tickets as $ticket_id ) {
 				// Get the theme associated with that ticket.
-				$theme_id = self::get_theme_id( $ticket_id );
+				$theme_id = $theme_ids[ $ticket_id ] ?? 0;
 				if ( ! $theme_id ) {
 					continue;
 				}
@@ -172,7 +174,19 @@ class Trac_Sync {
 			'order'    => 'changetime',
 		], '' ), '?' ) );
 
+		$theme_ids = self::get_theme_ids( $tickets );
+
 		foreach ( $tickets as $ticket_id ) {
+			// Resolve the theme so the release delay can be filtered per-theme.
+			$theme_id   = $theme_ids[ $ticket_id ] ?? 0;
+			$theme_slug = get_post_field( 'post_name', $theme_id );
+			$delay      = wporg_themes_get_release_cooldown_delay( $theme_slug );
+
+			// Still waiting out the delay, which needs no request to Trac.
+			if ( self::get_upload_time( $theme_id, $ticket_id ) > time() - $delay ) {
+				continue;
+			}
+
 			$ticket = $trac->ticket_get( $ticket_id );
 
 			// Skip if the ticket was force-released or reopened since the query.
@@ -180,22 +194,20 @@ class Trac_Sync {
 				continue;
 			}
 
-			// Resolve the theme so the release delay can be filtered per-theme.
-			$theme_id   = self::get_theme_id( $ticket_id );
-			$theme_slug = get_post_field( 'post_name', $theme_id );
-			$cutoff     = time() - wporg_themes_get_release_cooldown_delay( $theme_slug );
-
-			// Measured from the latest upload on this ticket, which ticket activity such as a comment cannot move.
-			$versions = array_keys( (array) get_post_meta( $theme_id, '_ticket_id', true ), $ticket_id, true );
-			$uploads  = array_filter( array_intersect_key( (array) get_post_meta( $theme_id, '_upload_date', true ), array_flip( $versions ) ) );
-			$uploaded = $uploads ? (int) get_gmt_from_date( max( $uploads ), 'U' ) : 0;
+			/*
+			 * Read the upload date again now that we hold the ticket's concurrency token. A newer
+			 * version may have been uploaded to the ticket while waiting on Trac, and one uploaded
+			 * after this point changes the token, which makes the update below fail.
+			 */
+			wp_cache_delete( $theme_id, 'post_meta' );
+			$uploaded = self::get_upload_time( $theme_id, $ticket_id );
 
 			// A ticket with no known upload falls back to its changetime.
 			if ( ! $uploaded ) {
 				$uploaded = $ticket[2] instanceof \IXR_Date ? $ticket[2]->getTimestamp() : strtotime( (string) $ticket[2] );
 			}
 
-			if ( ! $uploaded || $uploaded > $cutoff ) {
+			if ( ! $uploaded || $uploaded > time() - $delay ) {
 				continue;
 			}
 
@@ -214,31 +226,87 @@ class Trac_Sync {
 	}
 
 	/**
+	 * Returns when a theme was last uploaded to a ticket.
+	 *
+	 * Measured from the latest upload on the ticket, which ticket activity such as a comment cannot move.
+	 *
+	 * @param int $theme_id  The theme's post ID.
+	 * @param int $ticket_id Trac ticket number.
+	 * @return int Unix timestamp, or 0 if no upload is known.
+	 */
+	protected static function get_upload_time( $theme_id, $ticket_id ) {
+		$versions = array_keys( (array) get_post_meta( $theme_id, '_ticket_id', true ), $ticket_id, true );
+		$uploads  = array_filter( array_intersect_key( (array) get_post_meta( $theme_id, '_upload_date', true ), array_flip( $versions ) ) );
+
+		return $uploads ? (int) get_gmt_from_date( max( $uploads ), 'U' ) : 0;
+	}
+
+	/**
 	 * Returns the ID of a theme associated with the passed ticket number.
 	 *
 	 * @param string $ticket_id Trac ticket number.
 	 * @return int The post ID, or 0 if none can be found.
 	 */
 	public static function get_theme_id( $ticket_id ) {
-		$post_id = 0;
+		return self::get_theme_ids( [ $ticket_id ] )[ $ticket_id ] ?? 0;
+	}
 
-		$post_ids = get_posts( [
-			'fields'         => 'ids',
-			'post_status'    => [ 'publish', 'pending', 'draft', 'future', 'trash', 'suspend', 'delist' ],
-			'post_type'      => 'repopackage',
-			'posts_per_page' => - 1,
-			'meta_query'     => [
-				'trac_sync_ticket_id' => [
-					'value'   => $ticket_id,
-					'compare' => 'IN',
-				],
-			],
-		] );
+	/**
+	 * Returns the IDs of the themes associated with the passed ticket numbers.
+	 *
+	 * Finding a theme by ticket reads the meta of every theme, however many tickets are
+	 * looked for, so look up all the tickets at once rather than one at a time.
+	 *
+	 * @param array $ticket_ids Trac ticket numbers.
+	 * @return int[] Post IDs keyed by ticket number. Tickets without a theme are left out.
+	 */
+	public static function get_theme_ids( $ticket_ids ) {
+		global $wpdb;
 
-		if ( ! empty( $post_ids ) ) {
-			$post_id = current( $post_ids );
+		$theme_ids = [];
+
+		// A failed Trac query leaves an empty value in the list.
+		$ticket_ids = array_unique( array_map( 'strval', array_filter( $ticket_ids ) ) );
+
+		foreach ( array_chunk( $ticket_ids, 100 ) as $chunk ) {
+			$placeholders = implode( ', ', array_fill( 0, count( $chunk ), '%s' ) );
+
+			$matches = $wpdb->get_results(
+				$wpdb->prepare(
+					// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- A list of placeholders.
+					"SELECT post_id, meta_value FROM $wpdb->postmeta WHERE meta_value IN ( $placeholders )",
+					$chunk
+				)
+			);
+
+			if ( ! $matches ) {
+				continue;
+			}
+
+			$post_ids = get_posts(
+				[
+					'fields'         => 'ids',
+					'post__in'       => array_unique( wp_list_pluck( $matches, 'post_id' ) ),
+					'post_status'    => [ 'publish', 'pending', 'draft', 'future', 'trash', 'suspend', 'delist' ],
+					'post_type'      => 'repopackage',
+					'posts_per_page' => -1,
+					'meta_query'     => [
+						'trac_sync_ticket_id' => [
+							'value'   => $chunk,
+							'compare' => 'IN',
+						],
+					],
+				]
+			);
+
+			// The posts are ordered newest first, and the newest one with the ticket is used.
+			foreach ( $post_ids as $post_id ) {
+				foreach ( wp_list_filter( $matches, [ 'post_id' => $post_id ] ) as $match ) {
+					$theme_ids[ $match->meta_value ] ??= $post_id;
+				}
+			}
 		}
 
-		return $post_id;
+		return $theme_ids;
 	}
 }
