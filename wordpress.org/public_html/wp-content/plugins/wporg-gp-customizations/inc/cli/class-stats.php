@@ -1595,12 +1595,13 @@ class Stats {
 			return (int) $wpdb->get_var(
 				$wpdb->prepare(
 					"SELECT COUNT( DISTINCT utc.user_id )
-					FROM {$wpdb->user_translations_count} utc
+					FROM %i utc
 					INNER JOIN {$wpdb->users} u ON u.ID = utc.user_id
 					WHERE utc.accepted > 0 AND
 						utc.locale = %s AND
 						utc.locale_slug = %s AND
 						utc.date_modified >= CURRENT_DATE - INTERVAL %d DAY",
+					$wpdb->user_translations_count,
 					$locale,
 					$locale_slug,
 					$max_age_days
@@ -1611,11 +1612,12 @@ class Stats {
 		return (int) $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT( DISTINCT utc.user_id )
-				FROM {$wpdb->user_translations_count} utc
+				FROM %i utc
 				INNER JOIN {$wpdb->users} u ON u.ID = utc.user_id
 				WHERE utc.accepted > 0 AND
 					utc.locale = %s AND
 					utc.locale_slug = %s",
+				$wpdb->user_translations_count,
 				$locale,
 				$locale_slug
 			)
