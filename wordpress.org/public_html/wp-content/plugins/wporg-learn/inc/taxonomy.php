@@ -717,39 +717,37 @@ function tax_save_term_fields( $term_id ) {
  * @return array The available taxonomy terms.
  */
 function get_available_taxonomy_terms( $taxonomy, $post_type, $post_status = null ) {
-	$posts = get_posts( array(
-		'post_status'    => $post_status ?? 'any',
-		'post_type'      => $post_type,
-		'posts_per_page' => -1,
-	) );
+	$post_ids = get_posts(
+		array(
+			'post_status'    => $post_status ?? 'any',
+			'post_type'      => $post_type,
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+		)
+	);
 
-	if ( empty( $posts ) ) {
+	if ( empty( $post_ids ) ) {
 		return array();
 	}
 
-	$term_ids = array();
-	foreach ( $posts as $post ) {
-		$post_terms = wp_get_post_terms( $post->ID, $taxonomy, array( 'fields' => 'ids' ) );
+	$term_objects = get_terms(
+		array(
+			'taxonomy'   => $taxonomy,
+			'object_ids' => $post_ids,
+			'hide_empty' => false,
+		)
+	);
 
-		if ( ! is_wp_error( $post_terms ) ) {
-			$term_ids = array_merge( $term_ids, $post_terms );
-		}
-	}
-
-	if ( empty( $term_ids ) ) {
+	if ( is_wp_error( $term_objects ) || empty( $term_objects ) ) {
 		return array();
 	}
 
-	$term_ids = array_unique( $term_ids );
-
-	$term_objects = get_terms( array(
-		'taxonomy'   => $taxonomy,
-		'include'    => $term_ids,
-		'hide_empty' => false,
-	) );
-
-	return array_reduce( $term_objects, function ( $terms, $term_object ) {
-		$terms[ $term_object->slug ] = $term_object->name;
-		return $terms;
-	}, array());
+	return array_reduce(
+		$term_objects,
+		function ( $terms, $term_object ) {
+			$terms[ $term_object->slug ] = $term_object->name;
+			return $terms;
+		},
+		array()
+	);
 }
