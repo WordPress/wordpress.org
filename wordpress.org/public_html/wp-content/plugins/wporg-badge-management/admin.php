@@ -87,6 +87,10 @@ function render_list_users_tab( $slug ) {
 
 		echo '<ul>';
 		foreach ( $users as $user ) {
+			$avatar_user       = new \WP_User();
+			$avatar_user->ID   = (int) $user->ID;
+			$avatar_user->data = $user;
+
 			printf(
 				'<li>
 					<img
@@ -107,7 +111,7 @@ function render_list_users_tab( $slug ) {
 						</div>
 					</div>
 				</li>',
-				esc_url( get_avatar_url( $user->user_email, [ 'size' => 32 ] ) ),
+				esc_url( get_avatar_url( $avatar_user, [ 'size' => 32 ] ) ),
 				esc_html( $user->display_name ),
 				esc_attr( 'https://profiles.wordpress.org/' . $user->user_nicename . '/' ),
 				esc_html( $user->display_name ?: $user->user_login ),
