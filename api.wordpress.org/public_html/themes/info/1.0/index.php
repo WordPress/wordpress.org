@@ -16,6 +16,7 @@ use function WordPressdotorg\API\load_wordpress;
 
 // This exposes the `load_wordpress()` function mentioned below.
 require dirname( dirname( dirname( __DIR__ ) ) ) . '/wp-init-ondemand.php';
+require_once __DIR__ . '/response-cache.php';
 
 //  wp_cache_switch_to_blog( WPORG_THEME_DIRECTORY_BLOGID ); // Uses is_multisite() which is unavailable.
 $wp_object_cache->blog_prefix = WPORG_THEME_DIRECTORY_BLOGID;
@@ -168,11 +169,14 @@ switch ( $action ) {
 		die();
 }
 
-/**
- * Load WordPress, to serve this request.
- *
- * TODO: This causes a significant CPU load for the server, this should be cached in Memcache in addition to the existing caching.
- */
+// Answer common requests without loading WordPress.
+$cache_key = get_response_cache_key( THEMES_API_VERSION, $action, $request, $format );
+if ( send_cached_response( $cache_key ) ) {
+	return;
+}
+
+// Load WordPress, to serve this request.
+$headers_before = headers_list();
 load_wordpress( 'https://wordpress.org/themes/' );
 
 // Serve an API request.
@@ -180,8 +184,12 @@ $api = wporg_themes_query_api( $action, $request, 'api_object' );
 
 $api->set_status_header();
 
+$response_body = $api->get_result( $format );
+
 // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Themes API response body in the requested format; escaping would corrupt it.
-echo $api->get_result( $format );
+echo $response_body;
+
+cache_response( $cache_key, $api, $response_body, array_values( array_diff( headers_list(), $headers_before ) ) );
 
 // Cache when a theme doesn't exist. See the validation handler above.
 if (
