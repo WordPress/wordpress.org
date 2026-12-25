@@ -47,6 +47,11 @@ class Plugin_Support_Resolved {
 		) );
 		$wpdb->set_blog_id( WPORG_PLUGIN_DIRECTORY_BLOGID );
 
+		// Without the recent threads, there's no telling which plugins have none.
+		if ( $wpdb->last_error ) {
+			return;
+		}
+
 		foreach ( $results as $result ) {
 			$plugin_stats[ $result->plugin_slug ] ??= [
 				'yes'                => 0,
@@ -116,6 +121,11 @@ class Plugin_Support_Resolved {
 		] );
 
 		foreach ( $plugins as $plugin_id ) {
+			// It has recent threads, so its lookup above failed. The next run updates it.
+			if ( isset( $plugin_stats[ get_post_field( 'post_name', $plugin_id ) ] ) ) {
+				continue;
+			}
+
 			update_post_meta( $plugin_id, 'support_threads', 0 );
 			update_post_meta( $plugin_id, 'support_threads_resolved', 0 );
 		}

@@ -228,6 +228,43 @@ class Plugin_Support_Resolved_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A plugin whose stored thread is old, but which has a new one, keeps its stats when a query fails.
+	 */
+	public function test_failed_query_does_not_reset_a_plugin_with_a_new_thread(): void {
+		global $wpdb;
+
+		$plugin = $this->create_plugin( 'new-thread' );
+		$quiet  = $this->create_plugin( 'no-new-thread' );
+		$last   = (string) strtotime( '-3 months' );
+		$latest = $this->create_topic( 'new-thread', 'no', '-1 day' );
+
+		foreach ( array( $plugin, $quiet ) as $post_id ) {
+			update_post_meta( $post_id, 'support_threads', 4 );
+			update_post_meta( $post_id, 'support_threads_resolved', 2 );
+			update_post_meta( $post_id, '_last_support_thread', $last );
+		}
+
+		// The forum query fails, then the plugin lookup.
+		foreach ( array( 'topic_resolved', "{$wpdb->posts}.post_name" ) as $needle ) {
+			$break = fn( $query ) => str_contains( $query, $needle ) ? 'SELECT broken FROM' : $query;
+			add_filter( 'query', $break );
+
+			$suppress = $wpdb->suppress_errors();
+			$this->run_job();
+			$wpdb->suppress_errors( $suppress );
+			remove_filter( 'query', $break );
+
+			$this->assertSame( array( '4', '2', $last ), $this->get_stats( $plugin ), "Failed: $needle" );
+		}
+
+		// The lookup failing does not stop the reset of other plugins.
+		$this->assertSame( array( '0', '0', $last ), $this->get_stats( $quiet ) );
+
+		$this->run_job();
+		$this->assertSame( array( '1', '0', $latest ), $this->get_stats( $plugin ) );
+	}
+
+	/**
 	 * Plugins past the first chunk of 100 are updated, without a lookup for each.
 	 */
 	public function test_looks_plugins_up_in_chunks(): void {
