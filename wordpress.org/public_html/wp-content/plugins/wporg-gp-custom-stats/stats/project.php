@@ -469,7 +469,7 @@ class WPorg_GP_Project_Stats {
 						}
 
 						list( $locale, $locale_slug ) = explode( '/', $locale_set );
-						$counts = $this->sum_translation_set_counts( $set_counts, $trees[ $project_id ], $locale_set );
+						$counts                       = $this->sum_translation_set_counts( $set_counts, $trees[ $project_id ], $locale_set );
 
 						$values[] = $wpdb->prepare(
 							'(%d, %s, %s, %d, %d, %d, %d, %d, %d, %d, %s, %s)',
