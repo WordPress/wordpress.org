@@ -13,8 +13,20 @@ class wporg_trac_notifications {
 	protected $api;
 	protected $components;
 
-	protected $tracs_supported       = array( 'core', 'meta' /* 'themes', 'plugins' */ );
-	protected $tracs_supported_extra = array( /* 'bbpress', 'buddypress', 'gsoc', 'glotpress' */ );
+	/**
+	 * Tracs that notifications are available for. Themes and plugins are switched off.
+	 *
+	 * @var string[]
+	 */
+	protected $tracs_supported = array( 'core', 'meta' );
+
+	/**
+	 * Other Tracs that can be chosen on make/core with `?trac=`.
+	 * None at present: bbpress, buddypress, gsoc and glotpress are switched off.
+	 *
+	 * @var string[]
+	 */
+	protected $tracs_supported_extra = array();
 
 	function __construct() {
 		$make_site = explode( '/', home_url( '' ) );
@@ -148,7 +160,7 @@ class wporg_trac_notifications {
 			wp_send_json_error();
 		}
 
-		if ( empty( $_POST['nonce'] ) || ! wp_verify_nonce( $_POST['nonce'], 'manage_ticket_notifications' ) ) {
+		if ( empty( $_POST['nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['nonce'] ) ), 'manage_ticket_notifications' ) ) {
 			wp_send_json_error();
 		}
 
@@ -163,7 +175,7 @@ class wporg_trac_notifications {
 			wp_send_json_error();
 		}
 
-		$action = $_POST['action'];
+		$action = sanitize_key( wp_unslash( $_POST['action'] ?? '' ) );
 		if ( ! $action ) {
 			wp_send_json_error();
 		}
@@ -432,7 +444,7 @@ class wporg_trac_notifications {
 			);
 
 			foreach ( $activity['tickets'] as $t ) {
-				if ( $t['id'] != $ticket['id'] ) {
+				if ( (int) $t['id'] !== (int) $ticket['id'] ) {
 					$output .= ' ' . $this->ticket_link( $t );
 				}
 			}

@@ -903,18 +903,18 @@ td.maintainers img.avatar { margin-right: 5px; }
 		ob_start();
 
 		$topics = explode( ' ', $attr[0] );
-		$both   = in_array( 'focus', $topics ) && in_array( 'component', $topics );
+		$both   = in_array( 'focus', $topics, true ) && in_array( 'component', $topics, true );
 
 		echo '<select class="tickets-by-topic" data-location="' . esc_url( $this->trac_url() . '/' ) . '">';
 		if ( $both ) {
 			$default = 'Select a focus or component';
-		} elseif ( in_array( 'focus', $topics ) ) {
+		} elseif ( in_array( 'focus', $topics, true ) ) {
 			$default = 'Select a focus';
 		} else {
 			$default = 'Select a component';
 		}
 		echo '<option value="" selected="selected">' . esc_html( $default ) . '</option>';
-		if ( in_array( 'focus', $topics ) ) {
+		if ( in_array( 'focus', $topics, true ) ) {
 			$focuses = array( 'accessibility', 'admin', 'coding-standards', 'css', 'docs', 'javascript', 'multisite', 'performance', 'php-compatibility', 'privacy', 'rest-api', 'rtl', 'sustainability', 'template', 'ui', 'ui-copy' );
 
 			foreach ( $focuses as $focus ) {
@@ -924,7 +924,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 		if ( $both ) {
 			echo '<option></option>';
 		}
-		if ( in_array( 'component', $topics ) ) {
+		if ( in_array( 'component', $topics, true ) ) {
 			$components = $this->api->get_components();
 			if ( $components ) {
 				foreach ( $components as $component ) {
@@ -990,7 +990,7 @@ td.maintainers img.avatar { margin-right: 5px; }
 					$count,
 					[
 						'component' => $component,
-						'time'      => date( 'm/d/y', strtotime( '-7 days' ) ),
+						'time'      => gmdate( 'm/d/y', strtotime( '-7 days' ) ),
 					]
 				);
 			}

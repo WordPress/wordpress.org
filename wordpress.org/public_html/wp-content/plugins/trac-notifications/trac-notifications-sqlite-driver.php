@@ -1,9 +1,17 @@
 <?php
 
+/**
+ * Stands in for wpdb outside WordPress, using PDO directly.
+ *
+ * @package trac-notifications
+ */
+
+// phpcs:disable WordPress.DB.RestrictedClasses.mysql__PDO
 define( 'OBJECT_K', PDO::FETCH_OBJ | PDO::FETCH_GROUP | PDO::FETCH_UNIQUE );
 define( 'OBJECT', PDO::FETCH_OBJ );
 define( 'ARRAY_A', PDO::FETCH_ASSOC );
 define( 'ARRAY_N', PDO::FETCH_NUM );
+// phpcs:enable
 
 class Trac_Notifications_SQLite_Driver /* implements wpdb_interface */ {
 	public $db;
