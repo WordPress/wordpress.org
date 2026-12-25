@@ -42,7 +42,7 @@ class SVN_Access extends Base {
 
 		$access_data = (array) $wpdb->get_results(
 			$wpdb->prepare(
-				'SELECT path, user, access FROM %i ORDER BY path',
+				'SELECT path, user, access FROM %i ORDER BY CAST( path AS BINARY )',
 				$this->svn_access_table
 			),
 			ARRAY_N
