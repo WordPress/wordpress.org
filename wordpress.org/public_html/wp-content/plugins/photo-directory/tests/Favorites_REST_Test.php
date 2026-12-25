@@ -66,6 +66,8 @@ class Favorites_REST_Test extends WP_UnitTestCase {
 			'favorite JSON number'   => [ [ 'favorite' => 1 ], true, true, true ],
 			'favorite JSON boolean'  => [ [ 'favorite' => true ], true, false, true ],
 			'unfavorite JSON number' => [ [ 'unfavorite' => 1 ], true, true, false ],
+			'unfavorite JSON false'  => [ [ 'unfavorite' => false ], true, true, true ],
+			'unfavorite zero'        => [ [ 'unfavorite' => '0' ], false, true, true ],
 			'favorite zero'          => [ [ 'favorite' => '0' ], false, true, false ],
 			'favorite invalid'       => [ [ 'favorite' => '2' ], false, true, true, 400 ],
 		];

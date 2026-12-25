@@ -447,7 +447,7 @@ class Favorites {
 			'location' => wp_get_referer() ?: get_permalink( $photo ),
 		];
 		header( 'Location: ' . $result['location'] );
-		if ( ! $photo || ( ! isset( $request['favorite'] ) && ! isset( $request['unfavorite'] ) ) ) {
+		if ( ! $photo || ( ! isset( $request['favorite'] ) && empty( $request['unfavorite'] ) ) ) {
 			$result['error'] = 'Unknown Action';
 		} else {
 			$result['favorite'] = ! empty( $request['favorite'] )
