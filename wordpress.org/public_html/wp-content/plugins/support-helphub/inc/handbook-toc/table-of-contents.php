@@ -150,25 +150,38 @@ class WPorg_Handbook_TOC {
 		$contents_header = 'h' . reset( $items )['level']; // Duplicate the first <h#> tag in the document for the TOC header
 		$toc            .= '<div class="table-of-contents">';
 		$toc            .= "<$contents_header>" . esc_html( $this->args->header_text ) . "</$contents_header><ul class=\"items\">";
-		$last_item       = false;
+		// The heading level of each list that is currently open, outermost first.
+		$open_levels = array();
 
 		foreach ( $items as $item ) {
-			if ( $last_item ) {
-				if ( $last_item < $item['level'] ) {
-					$toc .= "\n<ul>\n";
-				} elseif ( $last_item > $item['level'] ) {
+			$level = (int) $item['level'];
+			$depth = count( $open_levels );
+
+			if ( ! $depth ) {
+				$open_levels[] = $level;
+			} elseif ( $level > end( $open_levels ) ) {
+				$toc          .= "\n<ul>\n";
+				$open_levels[] = $level;
+			} else {
+				// Close every list this heading sits above, which may be more than one.
+				$open = $depth;
+				while ( $open > 1 && $level <= $open_levels[ $open - 2 ] ) {
 					$toc .= "\n</ul></li>\n";
-				} else {
+					array_pop( $open_levels );
+					--$open;
+				}
+
+				if ( $open === $depth ) {
 					$toc .= "</li>\n";
 				}
-			}
 
-			$last_item = $item['level'];
+				$open_levels[ count( $open_levels ) - 1 ] = $level;
+			}
 
 			$toc .= '<li><a href="#' . esc_attr( $item['id']  ) . '">' . $item['title']  . '</a>';
 		}
 
-		$toc .= "</ul>\n</div>\n";
+		$toc .= str_repeat( "</ul></li>\n", max( 0, count( $open_levels ) - 1 ) ) . "</ul>\n</div>\n";
 
 		return $toc . $content;
 	}
