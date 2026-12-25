@@ -779,15 +779,11 @@ https://wordpress.org/photos/
 	 */
 	public static function handle_moderated_count_column_data( $output, $column_name, $user_id ) {
 		if ( 'moderated_count' === $column_name ) {
-			$query = new \WP_Query( [
-				'fields'         => 'ids',
-				'posts_per_page' => -1,
-				'post_status'    => [ 'publish', Rejection::get_post_status() ],
-				'post_type'      => Registrations::get_post_type(),
-				'meta_query'     => User::get_moderator_meta_query( $user_id, true ),
-			] );
+			// Query for all of the listed users at once. The other rows then get the cached result.
+			$user_ids   = array_column( $GLOBALS['wp_list_table']->items ?? [], 'ID' );
+			$user_ids[] = $user_id;
 
-			$output = number_format_i18n( $query->found_posts );
+			$output = number_format_i18n( User::get_moderators_activity( $user_ids )[ $user_id ]['moderated'] );
 		}
 
 		return $output;
@@ -863,9 +859,12 @@ CSS;
 		echo '</tr></thead>';
 		echo '<tbody>';
 
+		$activity = User::get_moderators_activity( wp_list_pluck( $users, 'ID' ) );
+		_prime_post_caches( array_filter( array_column( $activity, 'last_moderated' ) ), false, false );
+
 		foreach ( $users as $user ) {
-			$count_approved = User::count_photos_moderated( $user->ID );
-			$count_rejected = User::count_photos_rejected_as_moderator( $user->ID );
+			$count_approved = $activity[ $user->ID ]['approved'];
+			$count_rejected = $activity[ $user->ID ]['rejected'];
 
 			// Bail if user has not moderated any photos.
 			if ( ! $count_approved && ! $count_rejected ) {
@@ -895,10 +894,10 @@ CSS;
 			) : '0' ) . '</td>';
 
 			echo '<td>';
-			$last_moderated = User::get_last_moderated( $user->ID, true );
+			$last_moderated = $activity[ $user->ID ]['last_moderated'];
 			if ( $last_moderated ) {
-				$edit_url = get_edit_post_link( $last_moderated->ID );
-				$last_mod_date = get_the_date( 'Y-m-d', $last_moderated->ID );
+				$edit_url      = get_edit_post_link( $last_moderated );
+				$last_mod_date = get_the_date( 'Y-m-d', $last_moderated );
 				if ( $edit_url ) {
 					printf( '<a href="%s">%s</a>', esc_url( $edit_url ), esc_html( $last_mod_date ) );
 				} else {
