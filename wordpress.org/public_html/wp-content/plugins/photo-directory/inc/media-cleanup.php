@@ -213,17 +213,51 @@ class Media_Cleanup {
 
 		// Sizes, original-image references, and editor backups store basenames in serialized metadata.
 		// Conservatively require manual review for matching names, even across upload directories.
+		$names     = array_map( 'basename', $files );
 		$filenames = [];
-		foreach ( $files as $file ) {
-			$filenames[] = '%' . $wpdb->esc_like( '"' . basename( $file ) . '"' ) . '%';
+		foreach ( $names as $name ) {
+			$filenames[] = '%' . $wpdb->esc_like( '"' . $name . '"' ) . '%';
 		}
 		$conditions = implode( ' OR ', array_fill( 0, count( $filenames ), 'meta_value LIKE %s' ) );
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Only generated conditions with placeholders are interpolated.
-		$other = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ('_wp_attachment_metadata', '_wp_attachment_backup_sizes') AND post_id <> %d AND ($conditions) LIMIT 1", array_merge( [ $attachment_id ], $filenames ) ) );
+		$prefilter  = '';
+		$digits     = self::shared_digits( $names );
+		if ( $digits ) {
+			// Every pattern below contains these digits, so any row that matches one also matches this. Testing it
+			// first, with the same collation, rules out nearly all rows after one slow text search instead of one per file.
+			$prefilter = 'AND meta_value LIKE %s';
+			array_unshift( $filenames, '%' . $digits . '%' );
+		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Only generated conditions with placeholders are interpolated.
+		$other = $wpdb->get_var( $wpdb->prepare( "SELECT post_id FROM {$wpdb->postmeta} WHERE meta_key IN ('_wp_attachment_metadata', '_wp_attachment_backup_sizes') AND post_id <> %d $prefilter AND ($conditions) LIMIT 1", array_merge( [ $attachment_id ], $filenames ) ) );
 		if ( $wpdb->last_error || $other ) {
 			return new \WP_Error( 'cleanup_file_ownership', 'Could not confirm exclusive attachment ownership of the recorded files.' );
 		}
 		return true;
+	}
+
+	/**
+	 * Finds the longest run of digits contained in every filename.
+	 *
+	 * Uploads are renamed to end in eight digits, which their sizes and backups keep.
+	 *
+	 * @param string[] $names Filenames.
+	 * @return string Digits, or an empty string if no run is long enough to be distinctive.
+	 */
+	protected static function shared_digits( $names ) {
+		$digits = '';
+		preg_match_all( '/[0-9]{6,}/', reset( $names ), $runs );
+		foreach ( $runs[0] as $run ) {
+			if ( strlen( $run ) <= strlen( $digits ) ) {
+				continue;
+			}
+			foreach ( $names as $name ) {
+				if ( ! str_contains( $name, $run ) ) {
+					continue 2;
+				}
+			}
+			$digits = $run;
+		}
+		return $digits;
 	}
 
 	/**
