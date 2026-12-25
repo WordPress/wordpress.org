@@ -52,18 +52,21 @@ class Release_Confirmation {
 			return ( $plugin && in_array( $plugin->post_status, array( 'publish', 'disabled', 'approved' ) ) );
 		} );
 
-		uasort( $plugins, function( $a, $b ) {
-			// Get the most recent commit confirmation.
-			$a_releases = Plugin_Directory::get_releases( $a );
-			$b_releases = Plugin_Directory::get_releases( $b );
+		// Get the most recent commit confirmation, once per plugin as the release lists can be long.
+		$latest_releases    = array();
+		$get_latest_release = function ( $plugin ) use ( &$latest_releases ) {
+			if ( ! isset( $latest_releases[ $plugin->ID ] ) ) {
+				$releases       = Plugin_Directory::get_releases( $plugin );
+				$latest_release = $releases ? max( wp_list_pluck( $releases, 'date' ) ) : 0;
 
-			$a_latest_release = $a_releases ? max( wp_list_pluck( $a_releases, 'date' ) ) : 0;
-			$b_latest_release = $b_releases ? max( wp_list_pluck( $b_releases, 'date' ) ) : 0;
+				$latest_releases[ $plugin->ID ] = max( $latest_release, strtotime( $plugin->last_updated ) );
+			}
 
-			$a_latest_release = max( $a_latest_release, strtotime( $a->last_updated ) );
-			$b_latest_release = max( $b_latest_release, strtotime( $b->last_updated ) );
+			return $latest_releases[ $plugin->ID ];
+		};
 
-			return $b_latest_release <=> $a_latest_release;
+		uasort( $plugins, function ( $a, $b ) use ( $get_latest_release ) {
+			return $get_latest_release( $b ) <=> $get_latest_release( $a );
 		} );
 
 		ob_start();
@@ -402,13 +405,14 @@ class Release_Confirmation {
 		$buttons = [];
 
 		if (
-			! is_user_logged_in() ||
-			! current_user_can( 'plugin_manage_releases', $plugin  ) ||
-			( class_exists( 'Two_Factor_Core' ) && ! Two_Factor_Core::is_user_using_two_factor( get_current_user_id() ) ) ||
+			// No need to show actions if the release can't be confirmed, or is already confirmed.
+			// Checked first, as this rules out most releases without a capability check for each.
+			empty( $data['confirmations_required'] ) ||
+			! empty( $data['confirmed'] ) ||
 
-			// No need to show actions if the release can't be confirmed, or is already confirmed
-			! $data['confirmations_required'] ||
-			$data['confirmed']
+			! is_user_logged_in() ||
+			! current_user_can( 'plugin_manage_releases', $plugin ) ||
+			( class_exists( 'Two_Factor_Core' ) && ! Two_Factor_Core::is_user_using_two_factor( get_current_user_id() ) )
 		) {
 			return '';
 		}
@@ -476,17 +480,18 @@ class Release_Confirmation {
 	 * @return string HTML for the rollout strategy options.
 	 */
 	static function get_rollout_strategy( $plugin, $data ) {
-		if ( ! current_user_can( 'plugin_manage_releases', $plugin ) ) {
-			return '';
-		}
-
-		if ( ! $data['confirmations_required'] || ! empty( $data['discarded'] ) ) {
+		// The release data is checked first, as it rules out most releases without a capability check for each.
+		if ( empty( $data['confirmations_required'] ) || ! empty( $data['discarded'] ) ) {
 			return '';
 		}
 
 		$rollout = $data['rollout_strategy'] ?? '';
-		if ( $data['confirmed'] && ! $rollout ) {
+		if ( ! empty( $data['confirmed'] ) && ! $rollout ) {
 			// If the release is confirmed, but no rollout strategy was set for the release, don't display the UI.
+			return '';
+		}
+
+		if ( ! current_user_can( 'plugin_manage_releases', $plugin ) ) {
 			return '';
 		}
 
