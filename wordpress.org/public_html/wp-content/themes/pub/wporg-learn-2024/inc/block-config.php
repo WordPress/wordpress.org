@@ -75,14 +75,14 @@ function get_content_type_options( $options ) {
 /**
  * Create the options for a level filter.
  *
- * @param array $levels The filtered levels for a view.
+ * @param array|\WP_Error $levels The filtered levels for a view.
  * @return array The options for a level filter.
  */
 function create_level_options( $levels ) {
 	global $wp_query;
 
 	// If there are no levels, don't show the filter.
-	if ( empty( $levels ) ) {
+	if ( is_wp_error( $levels ) || empty( $levels ) ) {
 		return array();
 	}
 
@@ -132,7 +132,7 @@ function create_level_options( $levels ) {
 /**
  * Fetch and cache taxonomy terms restricted to matching post IDs.
  *
- * Keys include the core `posts` and `terms` last_changed salts so edits
+ * Keys include the current locale and the core `posts` and `terms` last_changed salts so edits
  * invalidate automatically without running unbounded queries on every page load.
  *
  * @param string $cache_key       Base cache key.
@@ -275,14 +275,14 @@ function get_learning_pathway_level_options( $options ) {
 /**
  * Create the options for a topic filter.
  *
- * @param array $topics The filtered topics for a view.
+ * @param array|\WP_Error $topics The filtered topics for a view.
  * @return array The options for a topic filter.
  */
 function create_topic_options( $topics ) {
 	global $wp_query;
 
 	// If there are no topics, or less than 2, don't show the filter.
-	if ( empty( $topics ) || count( $topics ) < 2 ) {
+	if ( is_wp_error( $topics ) || empty( $topics ) || count( $topics ) < 2 ) {
 		return array();
 	}
 
