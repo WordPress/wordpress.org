@@ -53,10 +53,8 @@ function browsehappy_get_browser_data( $browser = false ) {
 			'normalized' => 1.5, // include second number if non-zero
 			'facebook'   => false,
 			'url'        => 'https://www.apple.com/safari/',
-			'info'       => ( $latest_strings ?
-				__( '&#8220;Safari is faster and more energy efficient than other browsers. You can shop safely and simply in Safari on your Mac.&#8221;', 'browsehappy' )
-				: str_replace( 'and Windows ', '', __( '&#8220;Safari for Mac and Windows from Apple, the world’s most innovative&nbsp;browser.&#8221;', 'browsehappy' ) )
-			),
+			// No outdated fallback here: the old string says Safari is available for Windows.
+			'info'       => __( '&#8220;Safari is faster and more energy efficient than other browsers. You can shop safely and simply in Safari on your Mac.&#8221;', 'browsehappy' ),
 		),
 		'vivaldi' => (object) array(
 			'name'       => 'Vivaldi',
