@@ -38,49 +38,58 @@ class SVN_Access extends Base {
 	 * @return bool false This method will return false if the SVN access file couldn't be generated.
 	 */
 	public function generate_svn_access( $request ) {
-		$svn_access = $this->load_svn_access();
+		global $wpdb;
 
-		if ( empty( $svn_access ) ) {
+		$access_data = (array) $wpdb->get_results(
+			$wpdb->prepare(
+				'SELECT path, user, access FROM %i ORDER BY path',
+				$this->svn_access_table
+			),
+			ARRAY_N
+		);
+
+		if ( empty( $access_data ) ) {
 			return false;
 		}
 
-		foreach ( $svn_access as $slug => $users ) {
-			$slug = ltrim( $slug, '/' );
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Generates SVN authz config text, not HTML.
-			echo "\n[/$slug]\n";
+		$current_path  = null;
+		$current_users = array();
 
-			foreach ( $users as $user => $access ) {
-				// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Generates SVN authz config text, not HTML.
-				echo "$user = $access\n";
+		foreach ( $access_data as $datum ) {
+			list( $path, $user, $access ) = $datum;
+
+			if ( null !== $current_path && $path !== $current_path ) {
+				$this->output_path_access( $current_path, $current_users );
+				$current_users = array();
 			}
+
+			$current_path           = $path;
+			$current_users[ $user ] = $access;
+		}
+
+		if ( null !== $current_path ) {
+			$this->output_path_access( $current_path, $current_users );
 		}
 
 		exit();
 	}
 
-
 	/**
-	 * Loads the SVN access data from the svn access table.
+	 * Outputs the SVN access rules for a single repository path.
 	 *
 	 * @access private
 	 *
-	 * @return array SVN access data, keyed by repo, then username.
+	 * @param string $path  Repository path.
+	 * @param array  $users Map of username to access level.
 	 */
-	private function load_svn_access() {
-		global $wpdb;
+	private function output_path_access( $path, $users ) {
+		$slug = ltrim( $path, '/' );
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Generates SVN authz config text, not HTML.
+		echo "\n[/$slug]\n";
 
-		$svn_access = array();
-
-		$access_data = (array) $wpdb->get_results( "SELECT * FROM {$this->svn_access_table}" );
-
-		foreach ( $access_data as $datum ) {
-			if ( ! isset( $svn_access[ $datum->path ] ) ) {
-				$svn_access[ $datum->path ] = array();
-			}
-
-			$svn_access[ $datum->path ][ $datum->user ] = $datum->access;
+		foreach ( $users as $user => $access ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Generates SVN authz config text, not HTML.
+			echo "$user = $access\n";
 		}
-
-		return $svn_access;
 	}
 }
