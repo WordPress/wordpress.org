@@ -1884,8 +1884,19 @@ class Plugin_Directory {
 	 * @return array|bool
 	 */
 	public static function get_release( $plugin, $tag ) {
-		$releases = self::get_releases( $plugin );
+		return self::find_release( self::get_releases( $plugin ), $tag );
+	}
 
+	/**
+	 * Find a release by tag in an already loaded list of releases.
+	 *
+	 * Each get_releases() call unserializes the whole list, so load it once when looking up many tags.
+	 *
+	 * @param array  $releases Releases, as returned by get_releases().
+	 * @param string $tag      Plugin version / Release tag.
+	 * @return array|bool
+	 */
+	public static function find_release( $releases, $tag ) {
 		// Match the exact tag; '1.4' and '1.40' are distinct releases, not a numeric match.
 		foreach ( $releases as $release ) {
 			if ( isset( $release['tag'] ) && (string) $release['tag'] === (string) $tag ) {
