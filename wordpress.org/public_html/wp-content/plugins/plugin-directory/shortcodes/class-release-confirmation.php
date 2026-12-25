@@ -65,9 +65,12 @@ class Release_Confirmation {
 			return $latest_releases[ $plugin->ID ];
 		};
 
-		uasort( $plugins, function ( $a, $b ) use ( $get_latest_release ) {
-			return $get_latest_release( $b ) <=> $get_latest_release( $a );
-		} );
+		uasort(
+			$plugins,
+			function ( $a, $b ) use ( $get_latest_release ) {
+				return $get_latest_release( $b ) <=> $get_latest_release( $a );
+			}
+		);
 
 		ob_start();
 
