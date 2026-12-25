@@ -13,7 +13,7 @@
 namespace WordPressdotorg\API\Themes\Info;
 
 const CACHE_GROUP     = 'theme_api_info';
-const CACHE_EXPIRY    = 600; // 10 minutes, the same as `Themes_API::$cache_life`.
+const CACHE_EXPIRY    = 300; // 5 minutes. The longest that a cached response can be out of date.
 const CACHE_MAX_BYTES = 524288; // 512 KB. Well below the 1 MB Memcached item limit.
 
 /**
@@ -72,6 +72,11 @@ const IGNORED_FIELDS = array( 'num_ratings', 'tested' );
 function get_response_cache_key( $api_version, $action, $request, $format ) {
 	// Skip visitors with cookies, and anything unexpected that code loaded with WordPress could react to.
 	if ( $_COOKIE || array_diff_key( $_GET + $_POST, array_flip( array( 'action', 'request', 'callback' ) ) ) ) {
+		return '';
+	}
+
+	// Download links use the scheme of the request. Only HTTPS is cached, so that neither scheme gets the links of the other.
+	if ( ! is_https_request() ) {
 		return '';
 	}
 
@@ -169,11 +174,7 @@ function get_response_cache_key( $api_version, $action, $request, $format ) {
 		}
 	}
 
-	/*
-	 * WordPress changes this value whenever a theme or its metadata is saved, so new versions and
-	 * suspensions are picked up right away. Data from elsewhere, such as ratings, waits for the expiry.
-	 */
-	$last_changed = wp_cache_get( 'last_changed', 'posts' );
+	$last_changed = get_last_changed_hash();
 	if ( ! $last_changed ) {
 		return '';
 	}
@@ -181,7 +182,36 @@ function get_response_cache_key( $api_version, $action, $request, $format ) {
 	ksort( $args );
 
 	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.serialize_serialize -- Only hashed. Keeps the types apart, unlike JSON.
-	return $action . ':' . md5( serialize( array( (string) $api_version, $format, $args, $last_changed ) ) );
+	return $action . ':' . md5( serialize( array( (string) $api_version, $format, $args ) ) ) . ':' . $last_changed;
+}
+
+/**
+ * Checks whether this is an HTTPS request, with the same rules as `is_ssl()`, which needs WordPress.
+ *
+ * @return bool Whether this is an HTTPS request.
+ */
+function is_https_request() {
+	if ( isset( $_SERVER['HTTPS'] ) ) {
+		return in_array( strtolower( (string) $_SERVER['HTTPS'] ), array( 'on', '1' ), true ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only compared.
+	}
+
+	return isset( $_SERVER['SERVER_PORT'] ) && 443 === (int) $_SERVER['SERVER_PORT'];
+}
+
+/**
+ * Returns a hash of the time that the posts of the theme directory last changed.
+ *
+ * WordPress updates the time when a post is saved, and through `added_post_meta`, `updated_post_meta` and
+ * `deleted_post_meta` when metadata is. That covers versions and their status, suspensions, and active installs.
+ * Ratings, download counts, authors, terms and translations are stored elsewhere, and wait for the expiry.
+ *
+ * @param bool $force Whether to skip the copy that this request may already have in memory.
+ * @return string The hash, or an empty string if the time is not known.
+ */
+function get_last_changed_hash( $force = false ) {
+	$last_changed = wp_cache_get( 'last_changed', 'posts', $force );
+
+	return $last_changed ? md5( (string) $last_changed ) : '';
 }
 
 /**
@@ -291,8 +321,12 @@ function cache_response( $cache_key, $api, $body, $headers ) {
 		! empty( $EZSQL_ERROR ) || // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase -- Core global.
 		! is_string( $body ) ||
 		strlen( $body ) > CACHE_MAX_BYTES ||
-		// A cookie is meant for one visitor.
-		preg_grep( '/^Set-Cookie:/i', $headers )
+		// These are meant for one visitor.
+		preg_grep( '/^(Set-Cookie|Access-Control-[\w-]+|Location):/i', $headers ) ||
+		// WordPress has the final say on the scheme.
+		! is_ssl() ||
+		// Either a theme was saved in the meantime, or the key was made with the time of another site.
+		! str_ends_with( $cache_key, ':' . get_last_changed_hash( true ) )
 	) {
 		return;
 	}

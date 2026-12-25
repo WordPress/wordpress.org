@@ -20,9 +20,14 @@ require_once dirname( __DIR__ ) . '/response-cache.php';
  *
  * @param string $key   The cache key.
  * @param string $group The cache group.
+ * @param bool   $force Whether to skip the copy in memory, which can have an older value.
  * @return mixed The cached value, or false.
  */
-function wp_cache_get( $key, $group ) {
+function wp_cache_get( $key, $group, $force = false ) {
+	if ( $force && isset( $GLOBALS['test_cache_remote'][ $group ][ $key ] ) ) {
+		return $GLOBALS['test_cache_remote'][ $group ][ $key ];
+	}
+
 	return $GLOBALS['test_cache'][ $group ][ $key ] ?? false;
 }
 
@@ -54,4 +59,13 @@ function header( $header, $replace = true ) {
  */
 function http_response_code() {
 	return $GLOBALS['test_response_code'];
+}
+
+/**
+ * Returns what `is_ssl()` says once WordPress is loaded.
+ *
+ * @return bool The value that the test set.
+ */
+function is_ssl() {
+	return $GLOBALS['test_is_ssl'];
 }

@@ -36,6 +36,10 @@ class Response_Cache_Test extends TestCase {
 		$_POST   = array();
 		$_COOKIE = array();
 
+		$_SERVER['HTTPS'] = 'on';
+
+		$GLOBALS['test_is_ssl']        = true;
+		$GLOBALS['test_cache_remote']  = array();
 		$GLOBALS['wpdb']               = (object) array( 'last_error' => '' );
 		$GLOBALS['EZSQL_ERROR']        = null;
 		$GLOBALS['test_cache']         = array( 'posts' => array( 'last_changed' => '0.1 1' ) );
@@ -448,15 +452,84 @@ class Response_Cache_Test extends TestCase {
 	}
 
 	/**
+	 * Download links depend on the scheme, so only HTTPS requests are cached.
+	 *
+	 * @dataProvider data_schemes
+	 *
+	 * @param array $server    The server variables.
+	 * @param bool  $cacheable Whether the request is cached.
+	 */
+	public function test_only_https_is_cached( $server, $cacheable ) {
+		unset( $_SERVER['HTTPS'], $_SERVER['SERVER_PORT'], $_SERVER['HTTP_X_FORWARDED_PROTO'] );
+		$_SERVER = $server + $_SERVER;
+
+		$this->assertSame( $cacheable, '' !== $this->key( 'theme_information', array( 'slug' => 'astra' ) ) );
+	}
+
+	/**
+	 * Server variables, and whether `is_ssl()` returns true for them.
+	 *
+	 * @return array[]
+	 */
+	public function data_schemes() {
+		return array(
+			'on'                => array( array( 'HTTPS' => 'on' ), true ),
+			'upper case'        => array( array( 'HTTPS' => 'ON' ), true ),
+			'one'               => array( array( 'HTTPS' => '1' ), true ),
+			'port 443'          => array( array( 'SERVER_PORT' => '443' ), true ),
+			'off'               => array( array( 'HTTPS' => 'off' ), false ),
+			'empty'             => array( array( 'HTTPS' => '' ), false ),
+			'off on port 443'   => array( array( 'HTTPS' => 'off', 'SERVER_PORT' => '443' ), false ), // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+			'port 80'           => array( array( 'SERVER_PORT' => '80' ), false ),
+			'nothing'           => array( array(), false ),
+			'header from proxy' => array( array( 'HTTP_X_FORWARDED_PROTO' => 'https' ), false ),
+		);
+	}
+
+	/**
+	 * Stores a response under a key.
+	 *
+	 * @param string   $key     The cache key.
+	 * @param string[] $headers The headers that were added while making the response.
+	 */
+	private function store( $key, $headers = array() ) {
+		cache_response( $key, (object) array( 'response' => array( 'a' ) ), '["a"]', $headers );
+	}
+
+	/**
+	 * A response is not stored if WordPress does not see an HTTPS request.
+	 */
+	public function test_response_is_not_stored_if_wordpress_disagrees_on_the_scheme() {
+		$GLOBALS['test_is_ssl'] = false;
+
+		$this->store( $this->key( 'hot_tags' ) );
+		$this->assertArrayNotHasKey( CACHE_GROUP, $GLOBALS['test_cache'] );
+	}
+
+	/**
+	 * A response is not stored if a theme was saved while it was made, or if the key was made with
+	 * the time of another site because the cache prefix was wrong.
+	 */
+	public function test_response_is_not_stored_if_the_last_change_differs() {
+		$key = $this->key( 'hot_tags' );
+
+		$GLOBALS['test_cache_remote']['posts']['last_changed'] = '0.2 2';
+
+		$this->store( $key );
+		$this->assertArrayNotHasKey( CACHE_GROUP, $GLOBALS['test_cache'] );
+	}
+
+	/**
 	 * A cached response comes back with its body and headers.
 	 */
 	public function test_response_is_sent_from_the_cache() {
-		$this->assertFalse( send_cached_response( 'key' ) );
+		$key = $this->key( 'hot_tags' );
+		$this->assertFalse( send_cached_response( $key ) );
 
-		cache_response( 'key', (object) array( 'response' => array( 'a' ) ), '["a"]', array( 'Vary: accept' ) );
+		$this->store( $key, array( 'Vary: accept' ) );
 
 		$this->expectOutputString( '["a"]' );
-		$this->assertTrue( send_cached_response( 'key' ) );
+		$this->assertTrue( send_cached_response( $key ) );
 		$this->assertSame( array( array( 'Vary: accept', false ) ), $GLOBALS['test_headers'] );
 	}
 
@@ -465,36 +538,38 @@ class Response_Cache_Test extends TestCase {
 	 */
 	public function test_responses_that_are_not_cached() {
 		$api = (object) array( 'response' => array( 'a' ) );
+		$key = $this->key( 'hot_tags' );
 
 		cache_response( '', $api, 'body', array() );
-		cache_response( 'key', (object) array( 'response' => null ), 'null', array() );
-		cache_response( 'key', (object) array( 'response' => (object) array( 'error' => 'Theme not found' ) ), 'false', array() );
+		cache_response( $key, (object) array( 'response' => null ), 'null', array() );
+		cache_response( $key, (object) array( 'response' => (object) array( 'error' => 'Theme not found' ) ), 'false', array() );
 
 		$GLOBALS['test_response_code'] = 404;
-		cache_response( 'key', (object) array( 'response' => (object) array( 'error' => 'Theme not found' ) ), 'false', array() );
+		cache_response( $key, (object) array( 'response' => (object) array( 'error' => 'Theme not found' ) ), 'false', array() );
 		$GLOBALS['test_response_code'] = 200;
 
-		cache_response( 'key', (object) array( 'response' => (object) array( 'themes' => array() ) ), '{}', array() );
-		cache_response( 'key', $api, false, array() );
-		cache_response( 'key', $api, str_repeat( 'a', CACHE_MAX_BYTES + 1 ), array() );
-		cache_response( 'key', $api, 'body', array( 'Set-Cookie: a=b' ) );
+		cache_response( $key, (object) array( 'response' => (object) array( 'themes' => array() ) ), '{}', array() );
+		cache_response( $key, $api, false, array() );
+		cache_response( $key, $api, str_repeat( 'a', CACHE_MAX_BYTES + 1 ), array() );
+		cache_response( $key, $api, 'body', array( 'Set-Cookie: a=b' ) );
+		cache_response( $key, $api, 'body', array( 'Access-Control-Allow-Origin: https://example.org' ) );
 
 		$GLOBALS['test_response_code'] = 400;
-		cache_response( 'key', $api, 'body', array() );
+		cache_response( $key, $api, 'body', array() );
 		$GLOBALS['test_response_code'] = 200;
 
 		$GLOBALS['wpdb']->last_error = 'Lost connection';
-		cache_response( 'key', $api, 'body', array() );
+		cache_response( $key, $api, 'body', array() );
 		$GLOBALS['wpdb']->last_error = '';
 
 		// An earlier query failed, and a later one worked.
 		$GLOBALS['EZSQL_ERROR'] = array( array( 'error_str' => 'Lost connection' ) );
-		cache_response( 'key', $api, 'body', array() );
+		cache_response( $key, $api, 'body', array() );
 		$GLOBALS['EZSQL_ERROR'] = null;
 
 		$this->assertArrayNotHasKey( CACHE_GROUP, $GLOBALS['test_cache'] );
 
-		cache_response( 'key', $api, 'body', array() );
-		$this->assertArrayHasKey( 'key', $GLOBALS['test_cache'][ CACHE_GROUP ] );
+		cache_response( $key, $api, 'body', array() );
+		$this->assertArrayHasKey( $key, $GLOBALS['test_cache'][ CACHE_GROUP ] );
 	}
 }
