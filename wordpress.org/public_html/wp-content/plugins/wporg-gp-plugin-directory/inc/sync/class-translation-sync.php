@@ -5,6 +5,7 @@ namespace WordPressdotorg\GlotPress\Plugin_Directory\Sync;
 use GP;
 use GP_Locales;
 use GP_Translation;
+use Translation_Entry;
 use WordPressdotorg\GlotPress\Plugin_Directory\Plugin;
 
 class Translation_Sync {
@@ -84,13 +85,36 @@ class Translation_Sync {
 			return false;
 		}
 
-		$timestamp = time();
-		$message   = '';
+		$timestamp        = time();
+		$message          = '';
+		$project_dest     = $this->get_dev_or_stable_project( $project->path );
+		$source_originals = null;
+		$dest_originals   = null;
+		$is_check_enabled = (bool) $project_dest;
+		$is_check_proven  = false;
+		$not_in_sync      = 0;
 
 		foreach ( $translation_sets as $translation_set ) {
+			// Starting a process is slow, don't do it for a locale which has nothing to sync.
+			$is_in_sync = false;
+			if ( $is_check_enabled ) {
+				$source_originals ??= $this->get_active_originals( $project->id );
+				$dest_originals   ??= $this->get_active_originals( $project_dest->id );
+
+				$is_in_sync = $this->is_translation_set_in_sync( $translation_set, $source_originals, $project_dest, $dest_originals );
+				if ( $is_in_sync && $is_check_proven ) {
+					$not_in_sync = 0;
+					continue;
+				}
+			}
+
 			if ( 0 == $translation_set->current_count() ) {
 				continue;
 			}
+
+			// Originals may change while the process below runs, so load them again for the next locale.
+			$source_originals = null;
+			$dest_originals   = null;
 
 			// Sync translations in a separate process.
 			$cmd        = WPORGTRANSLATE_WPCLI . ' wporg-translate sync-plugin-translations ' . escapeshellarg( $args['gp_project'] ) . ' ' . escapeshellarg( $translation_set->locale ) . ' --set=' . escapeshellarg( $translation_set->slug ) . ' 2>&1';
@@ -102,6 +126,16 @@ class Translation_Sync {
 				$message .= 'Failure: ' . implode( "\n", $output ) . "\n";
 			} elseif ( $output ) {
 				$message .= implode( "\n", $output ) . "\n";
+			}
+
+			if ( $is_in_sync ) {
+				// The first time, the command has to agree. If it doesn't, GlotPress imports differently than the check expects.
+				$is_check_proven  = ! $return_var && ! $output;
+				$is_check_enabled = $is_check_proven;
+				$not_in_sync      = 0;
+			} elseif ( ++$not_in_sync >= 10 ) {
+				// Most likely all locales have something to sync, so don't spend time on checking the rest.
+				$is_check_enabled = false;
 			}
 		}
 
@@ -124,6 +158,146 @@ class Translation_Sync {
 		$this->slack( $attachment );
 
 		return true;
+	}
+
+	/**
+	 * Whether syncing a translation set would leave the counterpart project unchanged.
+	 *
+	 * Follows what `wporg-translate sync-plugin-translations` does through GP_Translation_Set::import(): strings are
+	 * matched by the key of their Translation_Entry, and only a translation which differs gets imported. Returns false
+	 * whenever that can't be told for sure, including after a failed query, so that the command decides.
+	 *
+	 * @param \GP_Translation_Set $translation_set  The translation set to sync from.
+	 * @param array               $source_originals Originals of the source project, see get_active_originals().
+	 * @param \GP_Project         $project_dest     The project to sync to.
+	 * @param array               $dest_originals   Originals of the destination project, see get_active_originals().
+	 * @return bool True if there is nothing to sync, false if there is or might be.
+	 */
+	private function is_translation_set_in_sync( $translation_set, $source_originals, $project_dest, $dest_originals ) {
+		// Without any originals the query has failed or the project is empty.
+		if ( ! $source_originals['keys'] || ! $dest_originals['keys'] ) {
+			return false;
+		}
+
+		// Whether the command sees hidden strings depends on the user, so there has to be another one.
+		$hidden_keys         = array_flip( $source_originals['hidden'] );
+		$source_translations = [];
+		$has_visible         = false;
+		foreach ( $this->get_comparable_translations( $translation_set->id ) as $row ) {
+			$key = $source_originals['keys'][ $row['original_id'] ] ?? null;
+			if ( null !== $key && 'current' === $row['status'] ) {
+				$source_translations[] = [ $key, array_slice( $row, 2 ) ];
+				$has_visible           = $has_visible || ! isset( $hidden_keys[ $key ] );
+			}
+		}
+
+		if ( ! $has_visible ) {
+			return false;
+		}
+
+		$translation_set_dest = GP::$translation_set->by_project_id_slug_and_locale( $project_dest->id, $translation_set->slug, $translation_set->locale );
+		if ( ! $translation_set_dest || ! GP_Locales::by_slug( $translation_set->locale ) ) {
+			return false;
+		}
+
+		// False marks strings for which the outcome is unclear.
+		$dest_translations = array_fill_keys( $dest_originals['hidden'], false );
+		foreach ( $this->get_comparable_translations( $translation_set_dest->id ) as $row ) {
+			$key = $dest_originals['keys'][ $row['original_id'] ] ?? null;
+			if ( null === $key ) {
+				continue;
+			}
+
+			// A translation with warnings or errors gets compared to waiting and fuzzy ones too, not only to the current one.
+			$translation = 'current' === $row['status'] ? array_slice( $row, 2 ) : false;
+			if ( isset( $dest_translations[ $key ] ) && $dest_translations[ $key ] !== $translation ) {
+				$translation = false;
+			}
+
+			$dest_translations[ $key ] = $translation;
+		}
+
+		// Strings which don't exist in the destination project aren't imported.
+		$dest_keys    = array_flip( $dest_originals['keys'] );
+		$has_compared = false;
+		foreach ( $source_translations as [ $key, $translation ] ) {
+			if ( ! isset( $dest_keys[ $key ] ) ) {
+				continue;
+			}
+
+			if ( ( $dest_translations[ $key ] ?? false ) !== $translation ) {
+				return false;
+			}
+
+			$has_compared = true;
+		}
+
+		if ( ! $has_compared ) {
+			return false;
+		}
+
+		// The import does this even if nothing was imported.
+		gp_clean_translation_set_cache( $translation_set_dest->id );
+
+		return true;
+	}
+
+	/**
+	 * Retrieves the keys of the active originals of a project.
+	 *
+	 * @param int $project_id Project ID.
+	 * @return array {
+	 *     @type string[] $keys   Keys of all active originals, indexed by original ID.
+	 *     @type string[] $hidden Keys of the originals which are hidden from users without write access.
+	 * }
+	 */
+	private function get_active_originals( $project_id ) {
+		global $wpdb;
+
+		$originals = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT id, singular, context, priority FROM {$wpdb->gp_originals} WHERE project_id = %d AND status = '+active'",
+				$project_id
+			)
+		);
+
+		$keys   = [];
+		$hidden = [];
+		foreach ( (array) $originals as $original ) {
+			$entry = new Translation_Entry(
+				[
+					'singular' => $original->singular,
+					'context'  => $original->context,
+				]
+			);
+
+			$keys[ $original->id ] = $entry->key();
+			if ( $original->priority <= -2 ) {
+				$hidden[] = $entry->key();
+			}
+		}
+
+		return compact( 'keys', 'hidden' );
+	}
+
+	/**
+	 * Retrieves the translations of a translation set which the import may compare with.
+	 *
+	 * @param int $translation_set_id Translation set ID.
+	 * @return array[] Rows with the original ID and the status, followed by all plural forms.
+	 */
+	private function get_comparable_translations( $translation_set_id ) {
+		global $wpdb;
+
+		return (array) $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT original_id, status, translation_0, translation_1, translation_2, translation_3, translation_4, translation_5
+				FROM {$wpdb->gp_translations}
+				WHERE translation_set_id = %d AND status IN ( 'current', 'waiting', 'fuzzy' )",
+				$translation_set_id
+			),
+			ARRAY_A
+		);
 	}
 
 	/**
