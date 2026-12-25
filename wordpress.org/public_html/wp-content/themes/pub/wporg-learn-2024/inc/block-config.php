@@ -130,6 +130,51 @@ function create_level_options( $levels ) {
 }
 
 /**
+ * Fetch and cache taxonomy terms restricted to matching post IDs.
+ *
+ * Keys include the core `posts` and `terms` last_changed salts so edits
+ * invalidate automatically without running unbounded queries on every page load.
+ *
+ * @param string $cache_key       Base cache key.
+ * @param array  $post_query_args Arguments for get_posts().
+ * @param array  $term_query_args Arguments for get_terms().
+ * @return array|\WP_Error
+ */
+function get_cached_filter_terms( $cache_key, $post_query_args, $term_query_args ) {
+	$last_changed   = wp_cache_get_last_changed( 'posts' ) . ':' . wp_cache_get_last_changed( 'terms' );
+	$full_cache_key = $cache_key . ':' . $last_changed;
+	$cached_terms   = wp_cache_get( $full_cache_key, 'wporg-learn-filters' );
+
+	if ( false !== $cached_terms ) {
+		return $cached_terms;
+	}
+
+	$object_ids = get_posts(
+		array_merge(
+			$post_query_args,
+			array(
+				'fields'         => 'ids',
+				'posts_per_page' => -1,
+			)
+		)
+	);
+
+	if ( empty( $object_ids ) ) {
+		$terms = array();
+	} else {
+		$term_query_args['object_ids'] = $object_ids;
+		$terms                         = get_terms( $term_query_args );
+		if ( is_wp_error( $terms ) ) {
+			return $terms;
+		}
+	}
+
+	wp_cache_set( $full_cache_key, $terms, 'wporg-learn-filters', 30 * MINUTE_IN_SECONDS );
+
+	return $terms;
+}
+
+/**
  * Get the top 10 level options for a post type.
  * Used for the archive filters.
  *
@@ -143,23 +188,21 @@ function get_level_options_by_post_type( $options ) {
 		return array();
 	}
 
+	$post_type = $wp_query->query_vars['post_type'];
+
 	// Get top 10 levels ordered by count, not empty, filtered by post_type.
-	$object_ids = get_posts(
+	$levels = get_cached_filter_terms(
+		'level_by_pt:' . md5( wp_json_encode( $post_type ) ),
 		array(
-			'post_type'      => $wp_query->query_vars['post_type'],
-			'fields'         => 'ids',
-			'posts_per_page' => -1,
-			'post_status'    => 'publish',
-		)
-	);
-	$levels     = get_terms(
+			'post_type'   => $post_type,
+			'post_status' => 'publish',
+		),
 		array(
 			'taxonomy'   => 'level',
 			'orderby'    => 'count',
 			'order'      => 'DESC',
 			'number'     => 10,
 			'hide_empty' => true,
-			'object_ids' => $object_ids,
 		)
 	);
 
@@ -201,30 +244,28 @@ function get_learning_pathway_level_options( $options ) {
 		return array();
 	}
 
+	$pathway = $wp_query->query_vars['wporg_learning_pathway'];
+
 	// Get top 10 levels ordered by count, not empty, filtered by post_type.
-	$object_ids = get_posts(
+	$levels = get_cached_filter_terms(
+		'level_by_pathway:' . md5( wp_json_encode( $pathway ) ),
 		array(
-			'fields'         => 'ids',
-			'posts_per_page' => -1,
-			'post_status'    => 'publish',
-			'post_type'      => 'course',
-			'tax_query'      => array(
+			'post_status' => 'publish',
+			'post_type'   => 'course',
+			'tax_query'   => array(
 				array(
 					'taxonomy' => 'learning-pathway',
 					'field'    => 'slug',
-					'terms'    => $wp_query->query_vars['wporg_learning_pathway'],
+					'terms'    => $pathway,
 				),
 			),
-		)
-	);
-	$levels     = get_terms(
+		),
 		array(
 			'taxonomy'   => 'level',
 			'orderby'    => 'count',
 			'order'      => 'DESC',
 			'number'     => 10,
 			'hide_empty' => true,
-			'object_ids' => $object_ids,
 		)
 	);
 
@@ -285,23 +326,21 @@ function get_topic_options_by_post_type( $options ) {
 		return array();
 	}
 
+	$post_type = $wp_query->query_vars['post_type'];
+
 	// Get top 20 topics ordered by count, not empty, filtered by post_type.
-	$object_ids = get_posts(
+	$topics = get_cached_filter_terms(
+		'topic_by_pt:' . md5( wp_json_encode( $post_type ) ),
 		array(
-			'fields'         => 'ids',
-			'posts_per_page' => -1,
-			'post_status'    => 'publish',
-			'post_type'      => $wp_query->query_vars['post_type'],
-		)
-	);
-	$topics     = get_terms(
+			'post_status' => 'publish',
+			'post_type'   => $post_type,
+		),
 		array(
 			'taxonomy'   => 'topic',
 			'orderby'    => 'count',
 			'order'      => 'DESC',
 			'number'     => 20,
 			'hide_empty' => true,
-			'object_ids' => $object_ids,
 		)
 	);
 
@@ -343,30 +382,28 @@ function get_learning_pathway_topic_options( $options ) {
 		return array();
 	}
 
+	$pathway = $wp_query->query_vars['wporg_learning_pathway'];
+
 	// Get top 20 topics ordered by count, not empty, filtered by post_type.
-	$object_ids = get_posts(
+	$topics = get_cached_filter_terms(
+		'topic_by_pathway:' . md5( wp_json_encode( $pathway ) ),
 		array(
-			'fields'         => 'ids',
-			'posts_per_page' => -1,
-			'post_status'    => 'publish',
-			'post_type'      => 'course',
-			'tax_query'      => array(
+			'post_status' => 'publish',
+			'post_type'   => 'course',
+			'tax_query'   => array(
 				array(
 					'taxonomy' => 'learning-pathway',
 					'field'    => 'slug',
-					'terms'    => $wp_query->query_vars['wporg_learning_pathway'],
+					'terms'    => $pathway,
 				),
 			),
-		)
-	);
-	$topics     = get_terms(
+		),
 		array(
 			'taxonomy'   => 'topic',
 			'orderby'    => 'count',
 			'order'      => 'DESC',
 			'number'     => 20,
 			'hide_empty' => true,
-			'object_ids' => $object_ids,
 		)
 	);
 
@@ -652,17 +689,14 @@ function modify_course_query( $query ) {
  * @return array
  */
 function get_activity_kit_topic_options() {
-	$terms = get_terms(
+	$terms = get_cached_filter_terms(
+		'activity_kit_topics',
+		array(
+			'post_type'   => 'activity_kit',
+			'post_status' => 'publish',
+		),
 		array(
 			'taxonomy'   => 'topic',
-			'object_ids' => get_posts(
-				array(
-					'post_type'      => 'activity_kit',
-					'post_status'    => 'publish',
-					'posts_per_page' => -1,
-					'fields'         => 'ids',
-				)
-			),
 			'hide_empty' => true,
 			'number'     => 20,
 			'orderby'    => 'count',
@@ -707,17 +741,14 @@ function get_activity_kit_topic_options() {
  * @return array
  */
 function get_activity_kit_level_options() {
-	$terms = get_terms(
+	$terms = get_cached_filter_terms(
+		'activity_kit_levels',
+		array(
+			'post_type'   => 'activity_kit',
+			'post_status' => 'publish',
+		),
 		array(
 			'taxonomy'   => 'level',
-			'object_ids' => get_posts(
-				array(
-					'post_type'      => 'activity_kit',
-					'post_status'    => 'publish',
-					'posts_per_page' => -1,
-					'fields'         => 'ids',
-				)
-			),
 			'hide_empty' => true,
 			'orderby'    => 'name',
 			'order'      => 'ASC',
