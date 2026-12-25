@@ -18,11 +18,23 @@ class Language_Pack extends WP_CLI_Command {
 	const PACKAGE_THRESHOLD = 90;
 
 	/**
+	 * How many PO files are committed at once, when a version gets its first language packs.
+	 */
+	const SVN_BATCH_SIZE = 5;
+
+	/**
 	 * Whether a language pack should be enforced.
 	 *
 	 * @var bool
 	 */
 	private $force = false;
+
+	/**
+	 * The data of the current run.
+	 *
+	 * @var object|null
+	 */
+	private $data = null;
 
 	/**
 	 * Generates a language pack.
@@ -58,6 +70,16 @@ class Language_Pack extends WP_CLI_Command {
 			'locale-slug' => 'default',
 			'version'     => false,
 		] );
+
+		// If a fatal error ends the run, still commit the waiting PO files. Registered before the temporary
+		// directories are created, as those get removed on shutdown in the same order.
+		register_shutdown_function(
+			function () {
+				if ( $this->data ) {
+					$this->commit_waiting_po_files( $this->data, true );
+				}
+			}
+		);
 
 		switch ( $type ) {
 			case 'plugin' :
@@ -411,6 +433,29 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
+	 * Whether a language pack was built before for a version of a theme/plugin, active or not.
+	 *
+	 * @param string $type    Type of the language pack. Supports 'plugin' or 'theme'.
+	 * @param string $domain  Slug of a theme/plugin.
+	 * @param string $locale  WordPress locale.
+	 * @param string $version Version of a theme/plugin.
+	 * @return bool True if a language pack was built before, false if not.
+	 */
+	private function has_language_pack_for_version( $type, $domain, $locale, $version ) {
+		global $wpdb;
+
+		return (bool) $wpdb->get_var(
+			$wpdb->prepare(
+				'SELECT id FROM language_packs WHERE type = %s AND domain = %s AND language = %s AND version = %s LIMIT 1',
+				$type,
+				$domain,
+				$locale,
+				$version
+			)
+		);
+	}
+
+	/**
 	 * Retrieves the basic SVN command with authentication data.
 	 *
 	 * @return string The SVN command.
@@ -608,6 +653,117 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
+	 * Commits PO files of locales which had no language pack for the version yet, in a single commit.
+	 *
+	 * A PO file which is in SVN by now comes from another run, and is never overwritten.
+	 *
+	 * @param object   $data     The data of the language packs.
+	 * @param string[] $po_files Paths of the built PO files, keyed by WordPress locale.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	private function commit_first_po_files( $data, $po_files ) {
+		$svn_command       = $this->get_svn_command();
+		$working_directory = "{$data->svn_checkout}/{$data->domain}";
+		$version_directory = "{$working_directory}/{$data->version}";
+		$paths             = [];
+		$messages          = [];
+		$result            = true;
+
+		if ( 1 === count( $po_files ) ) {
+			$this->update_svn_directory( "{$version_directory}/" . key( $po_files ) );
+		} elseif ( ! is_dir( $version_directory ) ) {
+			// Only fetch which locales exist. That's one request, instead of one for each locale.
+			$this->execute_command(
+				sprintf(
+					'%s up --quiet --parents --set-depth=immediates %s 2>/dev/null',
+					$svn_command,
+					escapeshellarg( $version_directory )
+				)
+			);
+		}
+
+		foreach ( $po_files as $wp_locale => $po_file ) {
+			$path       = "{$version_directory}/{$wp_locale}/{$data->domain}-{$wp_locale}.po";
+			$paths[]    = escapeshellarg( $path );
+			$messages[] = "Update PO file for {$data->type} {$data->domain} {$data->version} {$wp_locale}.";
+
+			wp_mkdir_p( dirname( $path ) );
+
+			if ( is_file( $path ) && md5_file( $path ) !== md5_file( $po_file ) ) {
+				$result = new WP_Error( 'po_file_exists', 'PO file exists.', [ "Another run committed {$path}." ] );
+				break;
+			}
+
+			$result = $this->execute_command( sprintf( 'cp %s %s 2>&1', escapeshellarg( $po_file ), escapeshellarg( $path ) ) );
+			if ( is_wp_error( $result ) ) {
+				break;
+			}
+		}
+
+		if ( ! is_wp_error( $result ) ) {
+			$result = $this->execute_command( sprintf( '%s add --quiet --force --parents %s 2>&1', $svn_command, implode( ' ', $paths ) ) );
+		}
+
+		if ( ! is_wp_error( $result ) ) {
+			$result = $this->execute_command(
+				sprintf(
+					'%s commit --quiet %s -m %s 2>&1',
+					$svn_command,
+					escapeshellarg( $data->svn_checkout ),
+					escapeshellarg( implode( "\n", $messages ) )
+				)
+			);
+		}
+
+		// Clean up. After a success the version directory stays, for the next batch.
+		if ( is_wp_error( $result ) ) {
+			$this->remove_working_directory( $working_directory );
+		} else {
+			$this->execute_command( sprintf( 'rm -f %s', implode( ' ', array_merge( $paths, array_map( 'escapeshellarg', $po_files ) ) ) ) );
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Commits the PO files which are waiting for it.
+	 *
+	 * Those which can't be committed together are committed one at a time at the end of the run.
+	 *
+	 * @param object $data   The data of the language packs.
+	 * @param bool   $is_end Whether it's the end of the run.
+	 */
+	private function commit_waiting_po_files( $data, $is_end = false ) {
+		$po_files               = $data->waiting_po_files;
+		$data->waiting_po_files = [];
+
+		if ( count( $po_files ) > 1 && ! is_wp_error( $this->commit_first_po_files( $data, $po_files ) ) ) {
+			foreach ( array_keys( $po_files ) as $wp_locale ) {
+				WP_CLI::success( "Language pack for {$wp_locale} generated." );
+			}
+		} else {
+			$data->single_po_files += $po_files;
+		}
+
+		if ( ! $is_end ) {
+			return;
+		}
+
+		foreach ( $data->single_po_files as $wp_locale => $po_file ) {
+			unset( $data->single_po_files[ $wp_locale ] );
+
+			$result = $this->commit_first_po_files( $data, [ $wp_locale => $po_file ] );
+			if ( is_wp_error( $result ) ) {
+				WP_CLI::error_multi_line( $result->get_error_data() );
+				WP_CLI::warning( "SVN commit for {$wp_locale} failed." );
+				continue;
+			}
+
+			WP_CLI::success( "Language pack for {$wp_locale} generated." );
+		}
+	}
+
+	/**
 	 * Inserts a language pack into database.
 	 *
 	 * @param string $type     Type of the language pack.
@@ -677,6 +833,11 @@ class Language_Pack extends WP_CLI_Command {
 	private function build_language_packs( $data ) {
 		$existing_packs = $this->get_active_language_packs( $data->type, $data->domain, $data->version );
 		$svn_command    = $this->get_svn_command();
+		$temp_directory = self::get_temp_directory( $data->domain );
+
+		$data->waiting_po_files = [];
+		$data->single_po_files  = [];
+		$this->data             = $data;
 
 		foreach ( $data->translation_sets as $set ) {
 			// Get WP locale.
@@ -725,13 +886,16 @@ class Language_Pack extends WP_CLI_Command {
 				continue;
 			}
 
-			$working_directory = "{$data->svn_checkout}/{$data->domain}";
+			// A version's first PO file for a locale is built outside of the checkout, and gets committed with others.
+			$is_first_build = ! $this->has_language_pack_for_version( $data->type, $data->domain, $wp_locale, $data->version );
+
+			$working_directory = ( $is_first_build ? $temp_directory : $data->svn_checkout ) . "/{$data->domain}";
 			$export_directory  = "{$working_directory}/{$data->version}/{$wp_locale}";
 			$build_directory   = self::BUILD_DIR . "/{$data->type}s/{$data->domain}/{$data->version}";
 
 			$filename       = "{$data->domain}-{$wp_locale}";
 			$json_file_base = "{$export_directory}/{$filename}";
-			$po_file        = "{$export_directory}/{$filename}.po";
+			$po_file        = ( $is_first_build ? $temp_directory : $export_directory ) . "/{$filename}.po";
 			$mo_file        = "{$export_directory}/{$filename}.mo";
 			$php_file       = "{$export_directory}/{$filename}.l10n.php";
 			$zip_file       = "{$export_directory}/{$filename}.zip";
@@ -740,7 +904,11 @@ class Language_Pack extends WP_CLI_Command {
 			$build_sig_file = "{$build_zip_file}.sig";
 
 			// Update/create directories.
-			$this->update_svn_directory( $export_directory );
+			if ( $is_first_build ) {
+				wp_mkdir_p( $export_directory );
+			} else {
+				$this->update_svn_directory( $export_directory );
+			}
 
 			// Build a mapping based on where the translation entries occur and separate the po entries.
 			$mapping    = $this->build_mapping( $entries );
@@ -866,6 +1034,17 @@ class Language_Pack extends WP_CLI_Command {
 				continue;
 			}
 
+			if ( $is_first_build ) {
+				$data->waiting_po_files[ $wp_locale ] = $po_file;
+				self::remove_temp_directory( $working_directory );
+
+				if ( count( $data->waiting_po_files ) >= self::SVN_BATCH_SIZE ) {
+					$this->commit_waiting_po_files( $data );
+				}
+
+				continue;
+			}
+
 			// Add PO file to SVN.
 			$this->execute_command( sprintf(
 				'%s add --quiet --force --parents %s 2>/dev/null',
@@ -896,5 +1075,7 @@ class Language_Pack extends WP_CLI_Command {
 
 			WP_CLI::success( "Language pack for {$wp_locale} generated." );
 		}
+
+		$this->commit_waiting_po_files( $data, true );
 	}
 }
