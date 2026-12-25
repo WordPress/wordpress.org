@@ -80,6 +80,8 @@ class WPorg_Trac_Components_Rendering_Test extends WPorg_Trac_Components_TestCas
 		$this->components->breakdown_component_type           = null;
 		$this->components->breakdown_component_milestone_type = null;
 		$this->components->breakdown_component_unreplied      = null;
+		$this->components->component_histories                = null;
+		$this->components->trac_failed                        = false;
 
 		parent::tearDown();
 	}
