@@ -86,6 +86,13 @@ suites:
     paths:
       - 'common/includes/slack/props/**'
 
+  translate-customizations:
+    type: standalone
+    name: Translate Customizations
+    working-directory: wordpress.org/public_html/wp-content/plugins/wporg-gp-customizations
+    paths:
+      - 'wordpress.org/public_html/wp-content/plugins/wporg-gp-customizations/**'
+
   handbook:
     type: wordpress
     name: Handbook Plugin

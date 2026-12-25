@@ -18,11 +18,30 @@ class Language_Pack extends WP_CLI_Command {
 	const PACKAGE_THRESHOLD = 90;
 
 	/**
+	 * How many PO files are committed to SVN at once.
+	 */
+	const SVN_BATCH_SIZE = 10;
+
+	/**
 	 * Whether a language pack should be enforced.
 	 *
 	 * @var bool
 	 */
 	private $force = false;
+
+	/**
+	 * How many PO files the current run commits at once. Drops to 1 when a commit fails.
+	 *
+	 * @var int
+	 */
+	private $svn_batch_size = self::SVN_BATCH_SIZE;
+
+	/**
+	 * The data of the current run, including the PO files not committed yet.
+	 *
+	 * @var object|null
+	 */
+	private $data = null;
 
 	/**
 	 * Generates a language pack.
@@ -58,6 +77,16 @@ class Language_Pack extends WP_CLI_Command {
 			'locale-slug' => 'default',
 			'version'     => false,
 		] );
+
+		// If a fatal error ends the run, still commit the PO files of the packs already built. Registered before
+		// the temporary directories are created, as those get removed on shutdown in the same order.
+		register_shutdown_function(
+			function () {
+				if ( $this->data ) {
+					$this->commit_remaining_po_files( $this->data );
+				}
+			}
+		);
 
 		switch ( $type ) {
 			case 'plugin' :
@@ -132,15 +161,9 @@ class Language_Pack extends WP_CLI_Command {
 			WP_CLI::error( 'Invalid version.' );
 		}
 
-		$svn_command  = $this->get_svn_command();
 		$svn_checkout = self::get_temp_directory( $slug );
 
-		$result = $this->execute_command( sprintf(
-			'%s checkout --quiet --depth=empty %s %s 2>&1',
-			$svn_command,
-			escapeshellarg( self::SVN_URL . '/plugins' ),
-			escapeshellarg( $svn_checkout )
-		) );
+		$result = $this->create_svn_checkout( 'plugin', $svn_checkout );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error_multi_line( $result->get_error_data() );
@@ -210,15 +233,9 @@ class Language_Pack extends WP_CLI_Command {
 			WP_CLI::error( 'Invalid version.' );
 		}
 
-		$svn_command  = $this->get_svn_command();
 		$svn_checkout = self::get_temp_directory( $slug );
 
-		$result = $this->execute_command( sprintf(
-			'%s checkout --quiet --depth=empty %s %s 2>&1',
-			$svn_command,
-			escapeshellarg( self::SVN_URL . '/themes' ),
-			escapeshellarg( $svn_checkout )
-		) );
+		$result = $this->create_svn_checkout( 'theme', $svn_checkout );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error_multi_line( $result->get_error_data() );
@@ -424,31 +441,6 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
-	 * Updates a SVN directory.
-	 *
-	 * Creates directories if they don't exist yet.
-	 *
-	 * @param string $svn_directory The SVN directory.
-	 */
-	private function update_svn_directory( $svn_directory ) {
-		$svn_command = $this->get_svn_command();
-
-		// Update existing files.
-		$this->execute_command( sprintf(
-			'%s up --quiet --parents %s 2>/dev/null',
-			$svn_command,
-			escapeshellarg( $svn_directory )
-		) );
-
-		// Create missing SVN directories.
-		$this->execute_command( sprintf(
-			'%s mkdir --quiet --parents %s 2>/dev/null',
-			$svn_command,
-			escapeshellarg( $svn_directory )
-		) );
-	}
-
-	/**
 	 * Build a mapping of JS files to translation entries occurring in those files.
 	 * Translation entries occurring in other files are added to the 'po' key.
 	 *
@@ -591,20 +583,209 @@ class Language_Pack extends WP_CLI_Command {
 	}
 
 	/**
-	 * Removes a working directory after reverting any SVN changes scheduled in it.
+	 * Removes a working directory.
 	 *
 	 * @param string $working_directory The working directory.
 	 */
 	private function remove_working_directory( $working_directory ) {
-		$this->execute_command(
+		$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+	}
+
+	/**
+	 * Creates a SVN checkout without any files in it.
+	 *
+	 * @param string $type         Type of the language packs. Supports 'plugin' or 'theme'.
+	 * @param string $svn_checkout Directory of the checkout.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	private function create_svn_checkout( $type, $svn_checkout ) {
+		return $this->execute_command(
 			sprintf(
-				'%s revert --quiet --recursive %s 2>/dev/null',
+				'%s checkout --quiet --depth=empty %s %s 2>&1',
 				$this->get_svn_command(),
-				escapeshellarg( $working_directory )
+				escapeshellarg( self::SVN_URL . "/{$type}s" ),
+				escapeshellarg( $svn_checkout )
 			)
 		);
+	}
 
-		$this->execute_command( sprintf( 'rm -rf %s', escapeshellarg( $working_directory ) ) );
+	/**
+	 * Commits the PO files which are waiting for it.
+	 *
+	 * If that fails, the files are kept for commit_remaining_po_files() and no other batch is tried in this run.
+	 *
+	 * @param object $data The data of the language packs.
+	 */
+	private function commit_po_files( $data ) {
+		$po_files       = $data->po_files;
+		$data->po_files = [];
+
+		if ( ! $po_files ) {
+			return;
+		}
+
+		$locales = implode( ', ', array_keys( $po_files ) );
+		$result  = $this->commit_po_batch( $data, $po_files );
+
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::log( "SVN commit for {$locales} failed, trying again at the end." );
+
+			$data->failed_po_files += $po_files;
+			$this->svn_batch_size   = 1;
+
+			return;
+		}
+
+		foreach ( array_keys( $po_files ) as $wp_locale ) {
+			WP_CLI::success( "Language pack for {$wp_locale} generated." );
+		}
+	}
+
+	/**
+	 * Commits all remaining PO files at the end of a run.
+	 *
+	 * Those which failed before are committed one at a time, so that a problem with one locale doesn't affect
+	 * the others.
+	 *
+	 * @param object $data The data of the language packs.
+	 */
+	private function commit_remaining_po_files( $data ) {
+		$this->commit_po_files( $data );
+
+		$po_files              = $data->failed_po_files;
+		$data->failed_po_files = [];
+
+		foreach ( $po_files as $wp_locale => $po_file ) {
+			$result = $this->commit_po_batch( $data, [ $wp_locale => $po_file ] );
+
+			if ( is_wp_error( $result ) ) {
+				WP_CLI::error_multi_line( $result->get_error_data() );
+				WP_CLI::warning( "SVN commit for {$wp_locale} failed." );
+
+				continue;
+			}
+
+			WP_CLI::success( "Language pack for {$wp_locale} generated." );
+		}
+	}
+
+	/**
+	 * Commits PO files to SVN in a single commit.
+	 *
+	 * Removes the checkout on failure, so that the next commit starts with a new one.
+	 *
+	 * @param object $data     The data of the language packs.
+	 * @param array  $po_files Paths of the PO files, keyed by WordPress locale.
+	 * @return true|WP_Error True on success, WP_Error on failure.
+	 */
+	private function commit_po_batch( $data, $po_files ) {
+		$svn_command       = $this->get_svn_command();
+		$version_directory = "{$data->svn_checkout}/{$data->domain}/{$data->version}";
+		$is_batch          = count( $po_files ) > 1;
+		$directories       = [];
+		$destinations      = [];
+
+		foreach ( $po_files as $wp_locale => $po_file ) {
+			$directories[ $wp_locale ]  = "{$version_directory}/{$wp_locale}";
+			$destinations[ $wp_locale ] = "{$version_directory}/{$wp_locale}/" . basename( $po_file );
+		}
+
+		if ( ! is_dir( $data->svn_checkout ) ) {
+			$result = $this->create_svn_checkout( $data->type, $data->svn_checkout );
+			if ( is_wp_error( $result ) ) {
+				$this->remove_working_directory( $data->svn_checkout );
+				return $result;
+			}
+		}
+
+		// Updating a directory takes a request each, so for a batch first fetch which ones exist, in a single request.
+		if ( $is_batch && ! is_dir( $version_directory ) ) {
+			$this->execute_command(
+				sprintf(
+					'%s up --quiet --parents --set-depth=immediates %s 2>/dev/null',
+					$svn_command,
+					escapeshellarg( $version_directory )
+				)
+			);
+		}
+
+		// Update existing files. Not in a single command, as SVN then waits for the next full second before it exits.
+		foreach ( $directories as $directory ) {
+			if ( ! $is_batch || is_dir( $directory ) ) {
+				$this->execute_command(
+					sprintf(
+						'%s up --quiet --parents --set-depth=infinity %s 2>/dev/null',
+						$svn_command,
+						escapeshellarg( $directory )
+					)
+				);
+			}
+		}
+
+		// Create missing SVN directories.
+		$missing = array_filter( $directories, fn( $directory ) => ! is_dir( $directory ) );
+		if ( $missing ) {
+			$this->execute_command(
+				sprintf(
+					'%s mkdir --quiet --parents %s 2>/dev/null',
+					$svn_command,
+					implode( ' ', array_map( 'escapeshellarg', $missing ) )
+				)
+			);
+		}
+
+		foreach ( $po_files as $wp_locale => $po_file ) {
+			$result = $this->execute_command(
+				sprintf(
+					'cp %s %s 2>&1',
+					escapeshellarg( $po_file ),
+					escapeshellarg( $destinations[ $wp_locale ] )
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				$this->remove_working_directory( $data->svn_checkout );
+				return $result;
+			}
+		}
+
+		// Add PO files to SVN.
+		$result = $this->execute_command(
+			sprintf(
+				'%s add --quiet --force --parents %s 2>&1',
+				$svn_command,
+				implode( ' ', array_map( 'escapeshellarg', $destinations ) )
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			$this->remove_working_directory( $data->svn_checkout );
+			return $result;
+		}
+
+		// Commit PO files.
+		$locales = implode( ', ', array_keys( $po_files ) );
+		$result  = $this->execute_command(
+			sprintf(
+				'%s commit --quiet %s -m %s 2>&1',
+				$svn_command,
+				escapeshellarg( $data->svn_checkout ),
+				escapeshellarg(
+					$is_batch
+						? "Update PO files for {$data->type} {$data->domain} {$data->version}: {$locales}."
+						: "Update PO file for {$data->type} {$data->domain} {$data->version} {$locales}."
+				)
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			$this->remove_working_directory( $data->svn_checkout );
+			return $result;
+		}
+
+		// Clean up. The version directory has to stay, it tells the next batch which locales exist.
+		foreach ( $directories as $directory ) {
+			$this->remove_working_directory( $directory );
+		}
+
+		return true;
 	}
 
 	/**
@@ -676,7 +857,11 @@ class Language_Pack extends WP_CLI_Command {
 	 */
 	private function build_language_packs( $data ) {
 		$existing_packs = $this->get_active_language_packs( $data->type, $data->domain, $data->version );
-		$svn_command    = $this->get_svn_command();
+		$temp_directory = self::get_temp_directory( $data->domain );
+		$this->data     = $data;
+
+		$data->po_files        = [];
+		$data->failed_po_files = [];
 
 		foreach ( $data->translation_sets as $set ) {
 			// Get WP locale.
@@ -725,22 +910,21 @@ class Language_Pack extends WP_CLI_Command {
 				continue;
 			}
 
-			$working_directory = "{$data->svn_checkout}/{$data->domain}";
-			$export_directory  = "{$working_directory}/{$data->version}/{$wp_locale}";
+			$working_directory = "{$temp_directory}/{$wp_locale}";
 			$build_directory   = self::BUILD_DIR . "/{$data->type}s/{$data->domain}/{$data->version}";
 
 			$filename       = "{$data->domain}-{$wp_locale}";
-			$json_file_base = "{$export_directory}/{$filename}";
-			$po_file        = "{$export_directory}/{$filename}.po";
-			$mo_file        = "{$export_directory}/{$filename}.mo";
-			$php_file       = "{$export_directory}/{$filename}.l10n.php";
-			$zip_file       = "{$export_directory}/{$filename}.zip";
+			$json_file_base = "{$working_directory}/{$filename}";
+			$po_file        = "{$working_directory}/{$filename}.po";
+			$mo_file        = "{$working_directory}/{$filename}.mo";
+			$php_file       = "{$working_directory}/{$filename}.l10n.php";
+			$zip_file       = "{$working_directory}/{$filename}.zip";
 			$zip_list_file  = "{$zip_file}.list";
 			$build_zip_file = "{$build_directory}/{$wp_locale}.zip";
 			$build_sig_file = "{$build_zip_file}.sig";
 
-			// Update/create directories.
-			$this->update_svn_directory( $export_directory );
+			// Create the working directory.
+			wp_mkdir_p( $working_directory );
 
 			// Build a mapping based on where the translation entries occur and separate the po entries.
 			$mapping    = $this->build_mapping( $entries );
@@ -866,35 +1050,18 @@ class Language_Pack extends WP_CLI_Command {
 				continue;
 			}
 
-			// Add PO file to SVN.
-			$this->execute_command( sprintf(
-				'%s add --quiet --force --parents %s 2>/dev/null',
-				$svn_command,
-				escapeshellarg( $po_file )
-			) );
-
-			// Commit PO file.
-			$result = $this->execute_command( sprintf(
-				'%s commit --quiet %s -m %s 2>&1',
-				$svn_command,
-				escapeshellarg( $data->svn_checkout ),
-				escapeshellarg( "Update PO file for {$data->type} {$data->domain} {$data->version} {$wp_locale}." )
-			) );
-
-			if ( is_wp_error( $result ) ) {
-				WP_CLI::error_multi_line( $result->get_error_data() );
-				WP_CLI::warning( "SVN commit for {$wp_locale} failed." );
-
-				// Clean up.
-				$this->remove_working_directory( $working_directory );
-
-				continue;
-			}
+			// Keep the PO file until it gets committed.
+			$data->po_files[ $wp_locale ] = "{$temp_directory}/{$filename}.po";
+			rename( $po_file, $data->po_files[ $wp_locale ] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.rename_rename -- WP-CLI command, WP_Filesystem isn't set up.
 
 			// Clean up.
 			$this->remove_working_directory( $working_directory );
 
-			WP_CLI::success( "Language pack for {$wp_locale} generated." );
+			if ( count( $data->po_files ) >= $this->svn_batch_size ) {
+				$this->commit_po_files( $data );
+			}
 		}
+
+		$this->commit_remaining_po_files( $data );
 	}
 }
