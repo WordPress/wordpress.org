@@ -61,6 +61,15 @@ suites:
     paths:
       - 'api.wordpress.org/public_html/dotorg/trac/pr/**'
 
+  themes-info:
+    type: standalone
+    name: Themes Info API
+    working-directory: api.wordpress.org/public_html/themes/info/1.0
+    paths:
+      - 'api.wordpress.org/public_html/themes/info/**'
+      # The tests compare the known fields with the ones the API reads.
+      - 'wordpress.org/public_html/wp-content/plugins/theme-directory/class-themes-api.php'
+
   freescout-api:
     type: standalone
     name: FreeScout API
