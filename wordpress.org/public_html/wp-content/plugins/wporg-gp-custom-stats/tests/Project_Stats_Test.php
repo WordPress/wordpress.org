@@ -217,7 +217,14 @@ class Project_Stats_Test extends GP_UnitTestCase {
 	public function test_number_of_queries() {
 		global $wpdb;
 
+		// The Rosetta Roles plugin decides on these permissions without queries.
+		add_filter( 'gp_pre_can_user', '__return_false' );
+
 		$project_id = $this->projects['plugins/foo/dev']->id;
+
+		// GlotPress caches the number of originals the first time.
+		$this->import( 'plugins/foo/dev' );
+		$this->stats->shutdown();
 
 		$this->import( 'plugins/foo/dev' );
 		$before = $wpdb->num_queries;
@@ -240,21 +247,22 @@ class Project_Stats_Test extends GP_UnitTestCase {
 	}
 
 	/**
-	 * The stored counts are kept if the strings can't be counted.
+	 * GlotPress counts the strings itself if they can't be counted all at once.
 	 *
 	 * @dataProvider data_failing_queries
 	 *
 	 * @param string $pattern Matches the query to fail.
 	 */
-	public function test_failed_query_keeps_rows( $pattern ) {
+	public function test_failed_query_falls_back_to_glotpress( $pattern ) {
 		global $wpdb;
 
-		$this->import( 'plugins/foo/dev' );
-		$this->stats->shutdown();
-		$rows = $this->get_rows();
-
-		$fail = function ( $query ) use ( $pattern ) {
-			return preg_match( $pattern, $query ) ? 'SELECT failing query' : $query;
+		$failed = 0;
+		$fail   = function ( $query ) use ( $pattern, &$failed ) {
+			if ( ! preg_match( $pattern, $query ) ) {
+				return $query;
+			}
+			++$failed;
+			return 'SELECT failing query';
 		};
 		add_filter( 'query', $fail );
 		$suppress = $wpdb->suppress_errors();
@@ -265,7 +273,8 @@ class Project_Stats_Test extends GP_UnitTestCase {
 		$wpdb->suppress_errors( $suppress );
 		remove_filter( 'query', $fail );
 
-		$this->assertSame( $rows, $this->get_rows() );
+		$this->assertSame( 1, $failed );
+		$this->assert_rows( array( 'plugins/foo de/default', 'plugins/foo nl/default', 'plugins/foo/dev de/default', 'plugins/foo/dev nl/default' ) );
 	}
 
 	/**
@@ -275,10 +284,16 @@ class Project_Stats_Test extends GP_UnitTestCase {
 	 */
 	public static function data_failing_queries() {
 		return array(
-			'sub projects'     => array( '/SELECT id, parent_project_id/' ),
-			'translation sets' => array( '/SELECT id, project_id, locale, slug/' ),
-			'translations'     => array( '/COUNT\(DISTINCT/' ),
+			'translations' => array( '/COUNT\(DISTINCT/' ),
+			'originals'    => array( '/SELECT project_id, COUNT/' ),
 		);
+	}
+
+	/**
+	 * The public method used by the environment scripts returns the same counts.
+	 */
+	public function test_get_project_translation_counts() {
+		$this->assertSame( $this->get_expected_counts( 'wp/dev', 'de/default' ), $this->stats->get_project_translation_counts( $this->projects['wp/dev']->id, 'de', 'default' ) );
 	}
 
 	/**
