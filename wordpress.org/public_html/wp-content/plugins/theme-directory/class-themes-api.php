@@ -73,6 +73,13 @@ class Themes_API {
 	);
 
 	/**
+	 * Whether to return screenshots that are resized for the theme browsers in WordPress.
+	 *
+	 * @var bool
+	 */
+	private $resize_screenshots = false;
+
+	/**
 	 * Name of the cache group.
 	 *
 	 * @var string
@@ -556,6 +563,8 @@ class Themes_API {
 
 		$this->fields = array_merge( $this->fields, $defaults, $this->request->fields );
 
+		$this->resize_screenshots = $this->is_theme_browser_request();
+
 		$this->result = $this->perform_wp_query();
 
 		// Basic information about the request.
@@ -575,6 +584,21 @@ class Themes_API {
 		foreach ( (array) $this->result->posts as $theme ) {
 			$this->response->themes[] = $this->fill_theme( $theme );
 		}
+	}
+
+	/**
+	 * Checks whether a list of themes is for a theme browser in WordPress: the Add Themes screen, or the Customizer.
+	 *
+	 * Those name `reviews_url`, and leave the screenshot to the default. Requests that name `screenshot_url` or
+	 * `photon_screenshots`, even to turn it off, get what they ask for. This does not go by the user agent, so
+	 * that the response only depends on the request.
+	 *
+	 * @return bool Whether the request is for a theme browser.
+	 */
+	private function is_theme_browser_request() {
+		$fields = $this->request->fields;
+
+		return ! empty( $fields['reviews_url'] ) && ! isset( $fields['screenshot_url'] ) && ! isset( $fields['photon_screenshots'] );
 	}
 
 	public function perform_wp_query() {
@@ -742,6 +766,10 @@ class Themes_API {
 
 				if ( $this->fields['photon_screenshots'] ) {
 					$phil->screenshot_url = sprintf( 'https://i0.wp.com/themes.svn.wordpress.org/%1$s/%2$s/%3$s', $phil->slug, $phil->version, $screenshots[ $phil->version ] );
+				} elseif ( $this->resize_screenshots && ! empty( $screenshots[ $phil->version ] ) ) {
+					// WordPress shows these up to 440 pixels wide in a list, so 900 covers high density screens. Smaller ones are not enlarged.
+					// WordPress appends another `?ver=` to the URL, so `ver` has to be the last parameter.
+					$phil->screenshot_url = sprintf( 'https://i0.wp.com/themes.svn.wordpress.org/%1$s/%2$s/%3$s?w=900&quality=80&strip=all&ver=%2$s', $phil->slug, $phil->version, rawurlencode( $screenshots[ $phil->version ] ) );
 				} else {
 					$phil->screenshot_url = sprintf( '//ts.w.org/wp-content/themes/%1$s/%2$s?ver=%3$s', $phil->slug, $screenshots[ $phil->version ], $phil->version );
 				}
