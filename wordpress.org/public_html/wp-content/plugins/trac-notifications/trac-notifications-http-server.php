@@ -13,17 +13,26 @@ class Trac_Notifications_HTTP_Server {
 	}
 
 	function serve_request() {
-		$this->serve( $_GET['call'], $_GET['secret'], json_decode( $_POST['arguments'], true ) );
+		// This runs on the Trac server without WordPress, so there is nothing to unslash. The values are only compared or decoded.
+		// phpcs:disable WordPress.Security.ValidatedSanitizedInput, WordPress.Security.NonceVerification
+		$method    = $_GET['call'] ?? '';
+		$secret    = $_GET['secret'] ?? '';
+		$arguments = json_decode( $_POST['arguments'] ?? '', true );
+		// phpcs:enable
+
+		$this->serve( $method, $secret, $arguments );
 	}
 
 	function serve( $method, $secret, $arguments ) {
 		if ( ! method_exists( 'Trac_Notifications_DB', $method ) || $method[0] === '_' ) {
-			header( ( $_SERVER["SERVER_PROTOCOL"] ?: 'HTTP/1.0' ) . ' 404 Method Not Found', true, 404 );
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Set by the web server, outside WordPress.
+			header( ( $_SERVER['SERVER_PROTOCOL'] ?: 'HTTP/1.0' ) . ' 404 Method Not Found', true, 404 );
 			exit;
 		}
 
-		if ( ! hash_equals( $this->secret,  $secret ) ) {
-			header( ( $_SERVER["SERVER_PROTOCOL"] ?: 'HTTP/1.0' ) . ' 403 Forbidden', true, 403 );
+		if ( ! hash_equals( $this->secret, $secret ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput -- Set by the web server, outside WordPress.
+			header( ( $_SERVER['SERVER_PROTOCOL'] ?: 'HTTP/1.0' ) . ' 403 Forbidden', true, 403 );
 			exit;
 		}
 

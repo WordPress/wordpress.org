@@ -1,9 +1,17 @@
 <?php
 
+/**
+ * Stands in for wpdb outside WordPress, using PDO directly.
+ *
+ * @package trac-notifications
+ */
+
+// phpcs:disable WordPress.DB.RestrictedClasses.mysql__PDO
 define( 'OBJECT_K', PDO::FETCH_OBJ | PDO::FETCH_GROUP | PDO::FETCH_UNIQUE );
-define( 'OBJECT',   PDO::FETCH_OBJ );
-define( 'ARRAY_A',  PDO::FETCH_ASSOC );
-define( 'ARRAY_N',  PDO::FETCH_NUM );
+define( 'OBJECT', PDO::FETCH_OBJ );
+define( 'ARRAY_A', PDO::FETCH_ASSOC );
+define( 'ARRAY_N', PDO::FETCH_NUM );
+// phpcs:enable
 
 class Trac_Notifications_SQLite_Driver /* implements wpdb_interface */ {
 	public $db;
@@ -16,10 +24,10 @@ class Trac_Notifications_SQLite_Driver /* implements wpdb_interface */ {
 		$args = func_get_args();
 		array_shift( $args );
 		// If args were passed as an array (as in vsprintf), move them up
-		if ( isset( $args[0] ) && is_array($args[0]) ) {
+		if ( isset( $args[0] ) && is_array( $args[0] ) ) {
 			$args = $args[0];
 		}
-		$args = array_map( array( $this->db, 'quote' ), $args );
+		$args  = array_map( array( $this->db, 'quote' ), $args );
 		$query = preg_replace( '|(?<!%)%d|', '%s', $query );
 		return vsprintf( $query, $args );
 	}
@@ -59,7 +67,7 @@ class Trac_Notifications_SQLite_Driver /* implements wpdb_interface */ {
 	 */
 	public function delete( $table, $where ) {
 		$fields = 'AND ' . implode( ' = %s AND ', array_keys( $where ) ) . ' = %s';
-		$query = $this->prepare(
+		$query  = $this->prepare(
 			"DELETE FROM $table WHERE 1=1 $fields",
 			array_values( $where )
 		);
@@ -72,9 +80,9 @@ class Trac_Notifications_SQLite_Driver /* implements wpdb_interface */ {
 	 * @return bool If the query ran.
 	 */
 	public function insert( $table, $args ) {
-		$fields = "'" . implode( "', '", array_keys( $args ) ) . "'";
+		$fields       = "'" . implode( "', '", array_keys( $args ) ) . "'";
 		$placeholders = implode( ', ', array_fill( 0, count( $args ), '%s' ) );
-		$query = $this->prepare(
+		$query        = $this->prepare(
 			"INSERT INTO $table ($fields) VALUES ($placeholders)",
 			array_values( $args )
 		);
