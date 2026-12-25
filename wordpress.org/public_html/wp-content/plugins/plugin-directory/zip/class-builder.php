@@ -471,7 +471,7 @@ class Builder {
 		}
 
 		$this->exec( sprintf(
-			'find %s -type d -exec touch -m -t %s {} \;',
+			'find %s -type d -exec touch -m -t %s {} +',
 			escapeshellarg( $this->tmp_build_dir ),
 			escapeshellarg( date( 'ymdHi.s', $latest_file_modified_timestamp ) )
 		) );
