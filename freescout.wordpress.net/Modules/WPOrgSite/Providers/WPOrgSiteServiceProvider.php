@@ -43,6 +43,13 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	public const ALIAS = 'wporgsite';
 
 	/**
+	 * Settings sections whose module reads its `.env` settings from the request on Save, and fails without them.
+	 *
+	 * @var string[]
+	 */
+	private const ENV_REQUEST_SECTIONS = array( 'ai-integration' );
+
+	/**
 	 * Where the browser remembers whether the sidebar is collapsed, as sidebar.js's KEY.
 	 *
 	 * @var string
@@ -378,6 +385,29 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				}
 			},
 			20,
+			2
+		);
+
+		// AI Integration turns itself on only in its save handler, from what the form sent, which leaves these out.
+		\Eventy::addFilter(
+			'settings.before_save',
+			static function ( mixed $request = null, mixed $section = '' ): mixed {
+				try {
+					if ( ! $request instanceof Request || ! in_array( $section, self::ENV_REQUEST_SECTIONS, true ) ) {
+						return $request;
+					}
+
+					$request->merge(
+						array( 'settings' => array_merge( (array) $request->input( 'settings', array() ), EnvSettings::values( $section ) ) )
+					);
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not hand a module its .env settings: ' . $e->getMessage() );
+				}
+
+				return $request;
+			},
+			// Before the module's own handler, at 20.
+			10,
 			2
 		);
 
