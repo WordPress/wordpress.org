@@ -9,6 +9,7 @@ declare( strict_types = 1 );
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use WordPressdotorg\Photo_Directory\Registrations;
 use WordPressdotorg\Photo_Directory\Tests\Helpers;
 
 /**
@@ -47,6 +48,17 @@ class Search_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A tag without any letters or numbers can be searched for.
+	 */
+	public function test_search_for_punctuation_only_tag(): void {
+		$post_id = Helpers::create_photo( [ 'post_status' => 'publish' ], [ Registrations::get_taxonomy( 'tags' ) => [ '#' ] ] );
+
+		$this->go_to( home_url( '/?s=%23' ) );
+
+		$this->assertSame( [ $post_id ], wp_list_pluck( $GLOBALS['wp_query']->posts, 'ID' ) );
+	}
+
+	/**
 	 * Provides search strings and whether they match the photo.
 	 *
 	 * @return array[]
@@ -61,6 +73,11 @@ class Search_Test extends WP_UnitTestCase {
 			'parenthesis in a later term' => [ 'calm (golden', true ],
 			'opening bracket'             => [ '[sunset', true ],
 			'leading asterisk'            => [ '*sunset', true ],
+			'opening brace'               => [ '{sunset', true ],
+			'closing brace'               => [ 'sunset}', true ],
+			'leading percent sign'        => [ '%sunset', true ],
+			'percent is not a wildcard'   => [ 'sun%set', false ],
+			'end of a word after a brace' => [ '{unset', false ],
 			'trailing question mark'      => [ 'sunset?', true ],
 			'dot is not a wildcard'       => [ 'su.set', false ],
 			'literal dot'                 => [ '5.5', true ],
