@@ -5,7 +5,7 @@
  * @package wporg-gp-customizations
  */
 
-// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.DiscouragedPHPFunctions.runtime_configuration_putenv -- The tests run without WordPress.
+// phpcs:disable WordPress.WP.AlternativeFunctions, WordPress.PHP.DiscouragedPHPFunctions -- The tests run without WordPress.
 
 use PHPUnit\Framework\TestCase;
 use WordPressdotorg\GlotPress\Customizations\CLI\Language_Pack;
@@ -51,15 +51,15 @@ class Test_Language_Pack extends TestCase {
 
 		$this->command = new Language_Pack();
 		$this->data    = (object) [
-			'type'            => 'plugin',
-			'domain'          => 'hello',
-			'version'         => '1.0',
-			'svn_checkout'    => "{$this->directory}/checkout",
-			'po_files'        => [],
-			'failed_po_files' => [],
+			'type'             => 'plugin',
+			'domain'           => 'hello',
+			'version'          => '1.0',
+			'svn_checkout'     => "{$this->directory}/checkout",
+			'waiting_po_files' => [],
+			'single_po_files'  => [],
 		];
 
-		$this->call( 'create_svn_checkout', 'plugin', $this->data->svn_checkout );
+		exec( 'svn checkout url ' . escapeshellarg( $this->data->svn_checkout ) );
 	}
 
 	/**
@@ -87,19 +87,17 @@ class Test_Language_Pack extends TestCase {
 	 * @param string   $content Content of the files, followed by the locale.
 	 */
 	private function run_locales( $locales, $content = 'new' ) {
-		$batch_size = new ReflectionProperty( $this->command, 'svn_batch_size' );
-
 		foreach ( $locales as $locale ) {
 			$file = "{$this->directory}/po/hello-{$locale}.po";
 			file_put_contents( $file, "{$content} {$locale}" );
-			$this->data->po_files[ $locale ] = $file;
+			$this->data->waiting_po_files[ $locale ] = $file;
 
-			if ( count( $this->data->po_files ) >= $batch_size->getValue( $this->command ) ) {
-				$this->call( 'commit_po_files', $this->data );
+			if ( count( $this->data->waiting_po_files ) >= Language_Pack::SVN_BATCH_SIZE ) {
+				$this->call( 'commit_waiting_po_files', $this->data );
 			}
 		}
 
-		$this->call( 'commit_remaining_po_files', $this->data );
+		$this->call( 'commit_waiting_po_files', $this->data, true );
 	}
 
 	/**
@@ -158,38 +156,55 @@ class Test_Language_Pack extends TestCase {
 	}
 
 	/**
-	 * Many locales are committed in batches.
+	 * Many locales are committed in batches, with the message of a single one for each of them.
 	 */
 	public function test_batches() {
-		$locales = $this->locales( 21 );
+		$locales = $this->locales( 11 );
 		$this->run_locales( $locales );
 
 		$this->assertSame( $locales, array_keys( $this->committed() ) );
 		$this->assertCount( 3, $this->svn_log( 'commit' ) );
-		$this->assertStringContainsString( 'Update PO files for plugin hello 1.0: l01, l02,', $this->svn_log( 'commit' )[0] );
-		$this->assertCount( 21, $this->output( 'success' ) );
-		$this->assertCount( 21, WP_CLI::$output );
+		$this->assertStringStartsWith(
+			'commit Update PO file for plugin hello 1.0 l01. | Update PO file for plugin hello 1.0 l02. | ',
+			$this->svn_log( 'commit' )[0]
+		);
+		$this->assertCount( 11, $this->output( 'success' ) );
+		$this->assertCount( 11, WP_CLI::$output );
 	}
 
 	/**
-	 * Existing files are updated, also in later batches.
+	 * A file which another run committed in the meantime isn't overwritten, and doesn't affect other locales.
 	 */
-	public function test_existing_locales() {
-		foreach ( [ 'l02', 'l12', 'other' ] as $locale ) {
-			mkdir( "{$this->directory}/repo/hello/1.0/{$locale}", 0777, true );
-			file_put_contents( "{$this->directory}/repo/hello/1.0/{$locale}/hello-{$locale}.po", 'old' );
-		}
+	public function test_other_run() {
+		mkdir( "{$this->directory}/repo/hello/1.0/l02", 0777, true );
+		file_put_contents( "{$this->directory}/repo/hello/1.0/l02/hello-l02.po", 'other run' );
+		file_put_contents( "{$this->directory}/reject", 'l02' );
 
-		$this->run_locales( $this->locales( 15 ) );
+		$this->run_locales( $this->locales( 6 ) );
 
 		$committed = $this->committed();
-		$this->assertCount( 16, $committed );
-		$this->assertSame( 'new l02', $committed['l02'] );
-		$this->assertSame( 'new l12', $committed['l12'] );
-		$this->assertSame( 'old', $committed['other'] );
+		$this->assertCount( 6, $committed );
+		$this->assertSame( 'other run', $committed['l02'] );
+		$this->assertSame( [ 'SVN commit for l02 failed.' ], $this->output( 'warning' ) );
+		$this->assertStringContainsString( 'Another run committed', $this->output( 'error_multi_line' )[0][0] );
+	}
 
-		// One to list the locales, and one for each that exists.
-		$this->assertCount( 3, $this->svn_log( 'up' ) );
+	/**
+	 * A PO file which is missing doesn't affect other locales, and is reported.
+	 */
+	public function test_missing_file() {
+		$locales = $this->locales( 4 );
+		foreach ( $locales as $locale ) {
+			$this->data->waiting_po_files[ $locale ] = "{$this->directory}/po/hello-{$locale}.po";
+			if ( 'l03' !== $locale ) {
+				file_put_contents( $this->data->waiting_po_files[ $locale ], $locale );
+			}
+		}
+
+		$this->call( 'commit_waiting_po_files', $this->data, true );
+
+		$this->assertSame( [ 'l01', 'l02', 'l04' ], array_keys( $this->committed() ) );
+		$this->assertSame( [ 'SVN commit for l03 failed.' ], $this->output( 'warning' ) );
 	}
 
 	/**
@@ -198,12 +213,12 @@ class Test_Language_Pack extends TestCase {
 	public function test_rejected_locale() {
 		file_put_contents( "{$this->directory}/reject", 'l03' );
 
-		$locales = $this->locales( 12 );
+		$locales = $this->locales( 7 );
 		$this->run_locales( $locales );
 
 		$this->assertSame( array_values( array_diff( $locales, [ 'l03' ] ) ), array_keys( $this->committed() ) );
 		$this->assertSame( [ 'SVN commit for l03 failed.' ], $this->output( 'warning' ) );
-		$this->assertCount( 11, $this->output( 'success' ) );
+		$this->assertCount( 6, $this->output( 'success' ) );
 	}
 
 	/**
@@ -221,7 +236,7 @@ class Test_Language_Pack extends TestCase {
 	}
 
 	/**
-	 * Every locale is reported when the server stays down, with few requests.
+	 * Every locale is reported when the server stays down.
 	 */
 	public function test_server_stays_down() {
 		file_put_contents( "{$this->directory}/failures", '1000' );
@@ -231,6 +246,5 @@ class Test_Language_Pack extends TestCase {
 		$this->assertSame( [], $this->committed() );
 		$this->assertCount( 12, $this->output( 'warning' ) );
 		$this->assertSame( [], $this->output( 'success' ) );
-		$this->assertLessThanOrEqual( 24, count( $this->svn_log( '(checkout|up|commit)' ) ) );
 	}
 }

@@ -20,7 +20,7 @@ while [ $# -gt 0 ]; do
 	shift
 done
 
-echo "$command${message:+ $message}" >> "$FAKE_SVN/log"
+echo "$command${message:+ ${message//$'\n'/ | }}" >> "$FAKE_SVN/log"
 
 case "$command" in
 	checkout | up | commit)

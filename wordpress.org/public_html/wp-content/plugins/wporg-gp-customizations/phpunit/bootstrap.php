@@ -74,6 +74,16 @@ class WP_Error {
 /**
  * Stub of the WordPress function.
  *
+ * @param string $directory The directory to create.
+ * @return bool Whether it exists.
+ */
+function wp_mkdir_p( $directory ) {
+	return is_dir( $directory ) || mkdir( $directory, 0777, true );
+}
+
+/**
+ * Stub of the WordPress function.
+ *
  * @param mixed $thing The variable to check.
  * @return bool Whether it is an error.
  */
