@@ -220,6 +220,11 @@ class Performance_Optimizations {
 	}
 
 	public function pre_get_posts( $query ) {
+		// Limit the topic suggestions in wp-admin. bbPress asks for 10, but also turns the limit off.
+		if ( doing_action( 'wp_ajax_bbp_suggest_topic' ) ) {
+			unset( $query->query_vars['nopaging'] );
+		}
+
 		/**
 		 * Feeds do not need to know the total count for a given query.
 		 */
