@@ -115,12 +115,22 @@ class Internal {
 	 * @return bool true
 	 */
 	function bulk_update_stats( $request ) {
+		global $wpdb;
+
 		$data = $request['themes'];
+		$i    = 0;
 
 		foreach ( $data as $theme_slug => $stats ) {
+			++$i;
+			if ( 0 === $i % 100 ) {
+				$wpdb->queries = array();
+				wp_cache_flush_runtime();
+			}
+
 			$theme = get_posts( array(
 				'name'             => $theme_slug,
 				'posts_per_page'   => 1,
+				'fields'           => 'ids',
 				'post_type'        => 'repopackage',
 				'post_status'      => array( 'publish', 'pending', 'draft', 'future', 'trash', 'suspend' ),
 				'suppress_filters' => false,
@@ -128,8 +138,7 @@ class Internal {
 			if ( ! $theme ) {
 				continue;
 			}
-			$theme = current( $theme );
-
+			$theme_id = current( $theme );
 
 			foreach ( $stats as $stat_name => $value ) {
 				$stat_name = sanitize_key( (string) $stat_name );
@@ -144,7 +153,7 @@ class Internal {
 					continue;
 				}
 
-				update_post_meta( $theme->ID, $meta_key, wp_slash( $value ) );
+				update_post_meta( $theme_id, $meta_key, wp_slash( $value ) );
 			}
 		}
 
