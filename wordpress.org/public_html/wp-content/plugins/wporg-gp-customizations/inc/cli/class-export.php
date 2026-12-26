@@ -94,11 +94,12 @@ class Export extends WP_CLI_Command {
 			$mapping    = $this->build_mapping( $entries );
 			$po_entries = array_key_exists( 'po', $mapping ) ? $mapping['po'] : array();
 
-			unset( $mapping['po'] );
+			unset( $mapping['po'], $entries );
 
 			// Create JED json files for each JS file.
 			$json_file_base = "{$dest}/{$wp_locale}";
 			$jed_files      = $this->build_json_files( $gp_project, $gp_locale, $translation_set, $mapping, $json_file_base );
+			unset( $mapping );
 
 			$files = array_merge( $files, $jed_files );
 
@@ -121,6 +122,10 @@ class Export extends WP_CLI_Command {
 			}
 			$po_file = "{$dest}/{$po_file}";
 			$result  = $this->build_po_file( $gp_project, $gp_locale, $translation_set, $po_entries, $po_file );
+			unset( $po_entries );
+
+			$GLOBALS['wpdb']->queries = array();
+			wp_cache_flush_runtime();
 
 			if ( ! $result ) {
 				WP_CLI::error( "Failure while creating $po_file." );
