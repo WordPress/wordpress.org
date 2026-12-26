@@ -217,10 +217,15 @@ class Photo {
 			return false;
 		}
 
-		stream_copy_to_stream( $source, $temp );
+		$copied = stream_copy_to_stream( $source, $temp );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing local/stream handle.
 		fclose( $source );
-		rewind( $temp );
+
+		if ( false === $copied || ! rewind( $temp ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing temporary stream handle.
+			fclose( $temp );
+			return false;
+		}
 
 		// Don't silence errors when in debug mode, unless running unit tests.
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG
