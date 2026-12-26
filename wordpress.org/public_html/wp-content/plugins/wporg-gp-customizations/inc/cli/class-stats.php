@@ -128,6 +128,20 @@ class Stats {
 	private string $most_active_translators          = '';
 	private string $stats_comparison                 = '';
 
+	/**
+	 * Cached manager totals from print_managers_stats() to avoid recomputing in store_stats().
+	 *
+	 * @var int|null
+	 */
+	private ?int $total_gtes = null;
+
+	/**
+	 * Cached PTE total from print_managers_stats() to avoid recomputing in store_stats().
+	 *
+	 * @var int|null
+	 */
+	private ?int $total_ptes = null;
+
 
 	/**
 	 * The name of the custom post type used to the translation feedback.
@@ -182,17 +196,36 @@ class Stats {
 		$this->print_originals_natural_year();
 		$this->print_total_translations_translators_by_year();
 		$this->print_forum_by_locale_and_year();
+		$this->clear_memory_heavy_variables();
 		$this->print_feedback_received();
+		$this->clear_memory_heavy_variables();
 		$this->print_contributors_per_locale();
+		$this->clear_memory_heavy_variables();
 		$this->print_managers_stats();
+		$this->clear_memory_heavy_variables();
 		$this->print_most_active_translators();
+		$this->clear_memory_heavy_variables();
 		// Don't store the stats if we execute the command in the CLI, to avoid storing the same stats twice.
 		if ( ! $echo_the_values ) {
 			$this->store_stats();
+			$this->clear_memory_heavy_variables();
 		}
 		$this->print_stats_comparison( gmdate( 'Y-m-d' ), $old_date );
 
 		$this->update_page();
+	}
+
+	/**
+	 * Clears in-memory object cache and logged SQL queries between stats sections.
+	 *
+	 * @return void
+	 */
+	private function clear_memory_heavy_variables(): void {
+		global $wpdb;
+
+		$wpdb->queries = array();
+
+		wp_cache_flush_runtime();
 	}
 
 	/**
@@ -210,8 +243,8 @@ class Stats {
 
 		$all_locales_data = get_locales_data();
 		$stats_data       = $all_locales_data['status_counts'];
-		$total_gtes       = array_sum( $this->count_managers( 'general_translation_editor' ) );
-		$total_ptes       = array_sum( $this->count_managers( 'translation_editor' ) );
+		$total_gtes       = $this->total_gtes ?? array_sum( $this->count_managers( 'general_translation_editor' ) );
+		$total_ptes       = $this->total_ptes ?? array_sum( $this->count_managers( 'translation_editor' ) );
 
 		$locale_requests = $this->get_locale_requests();
 		$editor_requests = $this->get_editor_requests();
@@ -254,9 +287,11 @@ class Stats {
 		$locale_requests = array();
 		switch_to_blog( self::MAKE_POLYGLOTS_BLOG_ID );
 		$args                     = array(
-			'post_type'   => 'post',
-			'tag'         => 'locale-requests',
-			'post_status' => 'publish',
+			'post_type'      => 'post',
+			'tag'            => 'locale-requests',
+			'post_status'    => 'publish',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
 		);
 		$locale_requests['total'] = ( new WP_query( $args ) )->found_posts;
 		register_taxonomy(
@@ -271,8 +306,10 @@ class Stats {
 		);
 
 		$args = array(
-			'tag'       => 'locale-requests',
-			'tax_query' => array(
+			'tag'            => 'locale-requests',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
+			'tax_query'      => array(
 				array(
 					'taxonomy' => 'p2_resolved',
 					'field'    => 'slug',
@@ -306,15 +343,19 @@ class Stats {
 			)
 		);
 		$args                     = array(
-			'post_type'   => 'post',
-			'tag'         => 'editor-requests',
-			'post_status' => 'publish',
+			'post_type'      => 'post',
+			'tag'            => 'editor-requests',
+			'post_status'    => 'publish',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
 		);
 		$editor_requests['total'] = ( new WP_query( $args ) )->found_posts;
 		$args                     = array(
-			'post_type' => 'post',
-			'tag'       => 'editor-requests',
-			'tax_query' => array(
+			'post_type'      => 'post',
+			'tag'            => 'editor-requests',
+			'posts_per_page' => 1,
+			'fields'         => 'ids',
+			'tax_query'      => array(
 				array(
 					'taxonomy' => 'p2_resolved',
 					'field'    => 'slug',
@@ -937,8 +978,6 @@ class Stats {
 		$original_strings_with_comments = 0;
 		$total_comments                 = 0;
 		$optin_users                    = 0;
-		$comment_meta_translation_ids   = array();
-		$comment_user_ids               = array();
 		$commenters_number              = 0;
 		$commenters                     = array();
 		$status_counter                 = array(
@@ -966,15 +1005,7 @@ class Stats {
 		);
 
 		// Get the number of original strings with comments: one CPT for each original.
-		$feedback_posts_args = array(
-			'posts_per_page' => - 1,
-			'post_status'    => 'publish',
-			'post_type'      => self::FEEDBACK_POST_TYPE,
-			'date_query'     => array(
-				array( 'after' => '2022-07-28' ),
-			),
-		);
-		$feedback_posts_count = $wpdb->get_var(
+		$feedback_posts_count           = $wpdb->get_var(
 			$wpdb->prepare(
 				"SELECT COUNT(*) FROM $wpdb->posts WHERE post_status='publish' AND post_type=%s AND post_date > %s",
 				self::FEEDBACK_POST_TYPE,
@@ -998,82 +1029,104 @@ class Stats {
 		);
 
 		// Get some info related with the status of the translations who get feedback.
-		// First, get the comments related with a translation, because we can get comments related
-		// only with the original.
-		$comment_meta_translation_ids = $wpdb->get_col(
+		// Aggregate in SQL to avoid loading all translation IDs and running N+1 queries in PHP.
+		$comment_meta_translation_id_count = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT cm.meta_value FROM $wpdb->commentmeta cm, $wpdb->comments c, $wpdb->posts p WHERE p.post_status='publish' AND p.post_type=%s AND p.post_date > %s AND cm.meta_key = 'translation_id' AND c.comment_post_id = p.id AND cm.comment_id = c.comment_id",
+				"SELECT COUNT(*)
+				FROM {$wpdb->commentmeta} cm
+				INNER JOIN {$wpdb->comments} c ON cm.comment_id = c.comment_id
+				INNER JOIN {$wpdb->posts} p ON c.comment_post_id = p.ID
+				WHERE p.post_status = 'publish'
+					AND p.post_type = %s
+					AND p.post_date > %s
+					AND cm.meta_key = 'translation_id'",
 				self::FEEDBACK_POST_TYPE,
 				'2022-07-28'
 			)
 		);
 
-		// Check all comments with a related translation.
-		foreach ( $comment_meta_translation_ids as $comment_meta_translation_id ) {
-			$translation = $wpdb->get_row(
-				$wpdb->prepare(
-					"SELECT s.locale, t.id, t.original_id, t.user_id, t.status 
-					FROM {$wpdb->gp_translations} t
-					INNER JOIN {$wpdb->gp_translation_sets} s ON t.translation_set_id = s.id 
-					WHERE t.id = %s",
-					$comment_meta_translation_id
-				)
-			);
-			if ( ! $translation ) {
-				continue;
-			}
-
-			// If this translation was rejected, I look for a current translation for the same original (original_id),
-			// translator (user_id) and language (locale).
-			if ( 'rejected' == $translation->status ) {
-				$is_current_from_rejection = $wpdb->get_row(
-					$wpdb->prepare(
-						"SELECT t.id, s.locale
-						FROM {$wpdb->gp_translations} t
-						INNER JOIN {$wpdb->gp_translation_sets} s ON t.translation_set_id = s.id 
-						WHERE
-							t.status='current' 
-							AND t.original_id = %d  
-							AND t.user_id = %d 
-							AND s.locale = %s",
-						$translation->original_id,
-						$translation->user_id,
-						$translation->locale
-					)
-				);
-				if ( $is_current_from_rejection ) {
-					$status_counter['current_from_rejection'] ++;
-				}
-			}
-
-			$status_counter[ $translation->status ?: 'unknown' ] ++;
-		}
-
-		// Get most active commenter's.
-		$comment_user_ids = $wpdb->get_col(
+		$status_rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT c.user_id FROM $wpdb->comments c, $wpdb->posts p WHERE p.post_status='publish' AND p.post_type=%s AND p.post_date > %s AND c.comment_post_id = p.id",
+				"SELECT t.status, COUNT(*) AS status_count
+				FROM {$wpdb->commentmeta} cm
+				INNER JOIN {$wpdb->comments} c ON cm.comment_id = c.comment_id
+				INNER JOIN {$wpdb->posts} p ON c.comment_post_id = p.ID
+				INNER JOIN {$wpdb->gp_translations} t ON t.id = CAST( cm.meta_value AS UNSIGNED )
+				INNER JOIN {$wpdb->gp_translation_sets} s ON t.translation_set_id = s.id
+				WHERE p.post_status = 'publish'
+					AND p.post_type = %s
+					AND p.post_date > %s
+					AND cm.meta_key = 'translation_id'
+				GROUP BY t.status",
+				self::FEEDBACK_POST_TYPE,
+				'2022-07-28'
+			)
+		);
+		foreach ( $status_rows as $status_row ) {
+			$status_key = $status_row->status ?: 'unknown';
+			if ( ! isset( $status_counter[ $status_key ] ) ) {
+				$status_counter[ $status_key ] = 0;
+			}
+			$status_counter[ $status_key ] += (int) $status_row->status_count;
+		}
+		unset( $status_rows );
+
+		$status_counter['current_from_rejection'] = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*)
+				FROM {$wpdb->commentmeta} cm
+				INNER JOIN {$wpdb->comments} c ON cm.comment_id = c.comment_id
+				INNER JOIN {$wpdb->posts} p ON c.comment_post_id = p.ID
+				INNER JOIN {$wpdb->gp_translations} t ON t.id = CAST( cm.meta_value AS UNSIGNED )
+				INNER JOIN {$wpdb->gp_translation_sets} s ON t.translation_set_id = s.id
+				WHERE p.post_status = 'publish'
+					AND p.post_type = %s
+					AND p.post_date > %s
+					AND cm.meta_key = 'translation_id'
+					AND t.status = 'rejected'
+					AND EXISTS (
+						SELECT 1
+						FROM {$wpdb->gp_translations} t2
+						INNER JOIN {$wpdb->gp_translation_sets} s2 ON t2.translation_set_id = s2.id
+						WHERE t2.status = 'current'
+							AND t2.original_id = t.original_id
+							AND t2.user_id = t.user_id
+							AND s2.locale = s.locale
+					)",
 				self::FEEDBACK_POST_TYPE,
 				'2022-07-28'
 			)
 		);
 
-		$commenters_with_comment_count = array_count_values( $comment_user_ids );
-		arsort( $commenters_with_comment_count );
+		// Get most active commenters directly from SQL without loading full WP_User/usermeta objects.
+		$commenter_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT u.user_login, u.user_nicename, COUNT(*) AS comments_number
+				FROM {$wpdb->comments} c
+				INNER JOIN {$wpdb->posts} p ON c.comment_post_id = p.ID
+				LEFT JOIN {$wpdb->users} u ON u.ID = c.user_id
+				WHERE p.post_status = 'publish'
+					AND p.post_type = %s
+					AND p.post_date > %s
+				GROUP BY c.user_id, u.user_login, u.user_nicename
+				ORDER BY comments_number DESC",
+				self::FEEDBACK_POST_TYPE,
+				'2022-07-28'
+			)
+		);
 
-		$commenters_number = number_format_i18n( count( $commenters_with_comment_count ) );
-		foreach ( $commenters_with_comment_count as $user_id => $comment_number ) {
-			$user = get_user_by( 'id', $user_id );
-			if ( ! $user ) {
+		$commenters_number = number_format_i18n( count( $commenter_rows ) );
+		foreach ( $commenter_rows as $commenter ) {
+			if ( empty( $commenter->user_login ) ) {
 				continue;
 			}
 
-			$user->comments_number = $comment_number;
-			$commenters[]          = $user;
+			$commenters[] = $commenter;
 		}
+		unset( $commenter_rows );
 
 		// Format and print the info.
-		$comment_meta_translation_id_number = number_format_i18n( count( $comment_meta_translation_ids ) );
+		$comment_meta_translation_id_number = number_format_i18n( $comment_meta_translation_id_count );
 		$rejected_number                    = number_format_i18n( $status_counter['rejected'] );
 		$current_from_rejection_number      = number_format_i18n( $status_counter['current_from_rejection'] );
 		$current_number                     = number_format_i18n( $status_counter['current'] );
@@ -1127,10 +1180,12 @@ class Stats {
 		$started_this_year_new_locale_managers    = $this->count_managers( 'locale_manager', 'started_this_year' );
 
 		$general_translation_editors                          = $this->count_managers( 'general_translation_editor' );
+		$this->total_gtes                                     = array_sum( $general_translation_editors );
 		$registered_this_year_new_general_translation_editors = $this->count_managers( 'general_translation_editor', 'registered_this_year' );
 		$started_this_year_new_general_translation_editors    = $this->count_managers( 'general_translation_editor', 'started_this_year' );
 
 		$project_translation_editors                          = $this->count_managers( 'translation_editor' );
+		$this->total_ptes                                     = array_sum( $project_translation_editors );
 		$registered_this_year_new_project_translation_editors = $this->count_managers( 'translation_editor', 'registered_this_year' );
 		$started_this_year_new_translation_editor             = $this->count_managers( 'translation_editor', 'started_this_year' );
 
