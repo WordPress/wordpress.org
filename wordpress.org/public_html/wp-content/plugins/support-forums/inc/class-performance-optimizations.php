@@ -27,6 +27,10 @@ class Performance_Optimizations {
 		add_filter( 'bbp_get_view_query_args', array( $this, 'all_topics_view_query_args' ), 10, 2 );
 		add_filter( 'bbp_request', array( $this, 'view_feed_request' ), 9 );
 
+		// Forms to merge or split a topic, or move a reply.
+		add_filter( 'bbp_after_has_topics_parse_args', array( $this, 'moderation_form_has_topics' ) );
+		add_filter( 'bbp_after_get_dropdown_parse_args', array( $this, 'moderation_form_dropdown' ) );
+
 		// Editor.
 		add_action( 'wp_ajax_wp-link-ajax', array( $this, 'disable_wp_link_ajax' ), -1 );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_styles' ) );
@@ -414,6 +418,64 @@ class Performance_Optimizations {
 		}
 
 		return $args;
+	}
+
+	/**
+	 * Whether this is the form to merge a topic, split a topic, or move a reply.
+	 *
+	 * @return bool
+	 */
+	private function is_moderation_form() {
+		return bbp_is_topic_merge() || bbp_is_topic_split() || bbp_is_reply_move();
+	}
+
+	/**
+	 * Look for one other topic in the forum, instead of counting them all.
+	 *
+	 * The forms only check whether there is a topic to offer, they don't list these.
+	 *
+	 * @param array $r Topic query args.
+	 * @return array Filtered topic query args.
+	 */
+	public function moderation_form_has_topics( $r ) {
+		if ( ! empty( $r['post__not_in'] ) && $this->is_moderation_form() ) {
+			$r['posts_per_page'] = 1;
+			$r['no_found_rows']  = true;
+		}
+
+		return $r;
+	}
+
+	/**
+	 * Offer up to 100 topics of the forum as the destination.
+	 *
+	 * They are found by ID, as bbPress would sort all topics of the forum. Forms that sort by
+	 * date keep offering the first 100 in that order, others offer the 100 newest topics.
+	 * The form's own order still applies to the topics found.
+	 *
+	 * @param array $r Dropdown args.
+	 * @return array Filtered dropdown args.
+	 */
+	public function moderation_form_dropdown( $r ) {
+		if ( 'bbp_destination_topic' !== $r['select_id'] || ! $this->is_moderation_form() ) {
+			return $r;
+		}
+
+		$r['numberposts'] = 100;
+		$r['include']     = get_posts(
+			array(
+				'fields'      => 'ids',
+				'post_type'   => $r['post_type'],
+				'post_status' => $r['post_status'],
+				'post_parent' => $r['post_parent'],
+				'exclude'     => $r['exclude'],
+				'numberposts' => $r['numberposts'],
+				'orderby'     => 'ID',
+				'order'       => 'date' === $r['orderby'] ? $r['order'] : 'DESC',
+			)
+		);
+
+		return $r;
 	}
 
 	/**
