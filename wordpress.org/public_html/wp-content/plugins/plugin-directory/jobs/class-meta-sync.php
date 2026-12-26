@@ -45,16 +45,26 @@ class Meta_Sync {
 
 		$download_count_table = PLUGINS_TABLE_PREFIX . 'download_counts';
 
+		/*
+		 * The stored counts are read first, through the `meta_key` index. Joining postmeta directly
+		 * reads all of the metadata of every plugin to find this one key.
+		 *
+		 * A plugin with several `downloads` rows is updated if any of them is behind, hence the MIN().
+		 */
 		$changed_download_counts = $wpdb->get_results(
-			"SELECT p.id as post_id, downloads
+			"SELECT p.ID AS post_id, c.downloads
 			FROM `{$wpdb->posts}` p
 				JOIN `{$download_count_table}` c ON p.post_name = c.plugin_slug
-				LEFT JOIN `{$wpdb->postmeta}` pm ON p.id = pm.post_id AND pm.meta_key = 'downloads'
-
+				LEFT JOIN (
+					SELECT post_id, MIN( meta_value + 0 ) AS downloads
+					FROM `{$wpdb->postmeta}`
+					WHERE meta_key = 'downloads'
+					GROUP BY post_id
+				) pm ON p.ID = pm.post_id
 			WHERE
-				pm.meta_id IS NULL
+				pm.post_id IS NULL
 				OR
-				downloads - pm.meta_value > 10
+				c.downloads - pm.downloads > 10
 			"
 		);
 

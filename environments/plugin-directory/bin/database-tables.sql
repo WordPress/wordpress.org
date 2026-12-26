@@ -59,3 +59,9 @@ CREATE TABLE IF NOT EXISTS `wp_update_source` (
   KEY `plugin_name_san` (`plugin_name_san`),
   KEY `plugin_author` (`plugin_author`)
 ) ENGINE=InnoDB DEFAULT CHARSET=latin1;
+
+CREATE TABLE IF NOT EXISTS `wp_download_counts` (
+  `plugin_slug` varchar(200) NOT NULL DEFAULT '',
+  `downloads` bigint(20) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY (`plugin_slug`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
