@@ -23,6 +23,9 @@ class Plugin_Blueprint extends Base {
 				'plugin_slug' => array(
 					'validate_callback' => array( $this, 'validate_plugin_slug_callback' ),
 				),
+				'lang'        => array( 'type' => 'string' ),
+				'zip_hash'    => array( 'type' => 'string' ),
+				'url_hash'    => array( 'type' => 'string' ),
 			)
 		) );
 	}

@@ -20,7 +20,7 @@ The rest is not WordPress:
 
 - `api.wordpress.org/public_html/`: the public APIs that every WordPress site calls (core, plugin and theme updates,
   translations, events, patterns), and webhooks and service endpoints under `dotorg/` (GitHub, Slack, SVN, Trac,
-  FreeScout, HelpScout). Most of them bootstrap WordPress through `wp-init-ondemand.php`, which lives in a private
+  FreeScout). Most of them bootstrap WordPress through `wp-init-ondemand.php`, which lives in a private
   repository, so they can only be read here, not run. The ones with standalone PHPUnit suites can be run (see below).
 - `freescout.wordpress.net/`: modules for the FreeScout helpdesk (Laravel) that the plugin and theme review teams
   answer email in.

@@ -14,7 +14,6 @@ use App\Conversation;
 use App\Mailbox;
 use App\Thread;
 use App\User;
-use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\View\View;
@@ -23,8 +22,9 @@ use Modules\WPOrgSite\Http\Middleware\LockModules;
 use Modules\WPOrgSite\Http\Middleware\RedirectHelpScoutLinks;
 use Modules\WPOrgSite\Services\AltConversation;
 use Modules\WPOrgSite\Services\Assets;
+use Modules\WPOrgSite\Services\AutomatedNotes;
+use Modules\WPOrgSite\Services\DiskSpace;
 use Modules\WPOrgSite\Services\EnvSettings;
-use Modules\WPOrgSite\Services\HelpScoutLinks;
 use Modules\WPOrgSite\Services\HelpScoutReplies;
 use Modules\WPOrgSite\Services\PartialSends;
 use Modules\WPOrgSite\Services\PinnedNote;
@@ -55,6 +55,13 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	 * @var string
 	 */
 	public const HEADER_KEY = 'wporgsite.header';
+
+	/**
+	 * Where the browser remembers which of a conversation's sidebar panels are closed, as panels.js's KEY.
+	 *
+	 * @var string
+	 */
+	public const PANELS_KEY = 'wporgsite.panels';
 
 	/**
 	 * Request attribute set once the page's layout renders.
@@ -128,10 +135,12 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/saved-replies.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/sidebar.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/header.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/panels.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/discard.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/editor.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/settings.js';
 				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/users.js';
+				$javascripts[] = \Module::getPublicPath( self::ALIAS ) . '/js/teams.js';
 
 				return $javascripts;
 			}
@@ -163,6 +172,25 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 			}
 		);
 
+		// Core lets agents delete only their own notes: the thread's menu and its delete_thread action both ask the policy.
+		\Gate::before(
+			static function ( mixed $user, mixed $ability, mixed $arguments = array() ): ?bool {
+				$thread = is_array( $arguments ) ? ( $arguments[0] ?? null ) : null;
+				if ( 'delete' !== $ability || ! $user instanceof User || ! $thread instanceof Thread ) {
+					return null;
+				}
+
+				try {
+					// Anything else, like the agent's own notes, is core's to decide.
+					return AutomatedNotes::can_delete( $user, $thread ) ? true : null;
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not tell whether user ' . $user->id . ' may delete thread ' . $thread->id . ': ' . $e->getMessage() );
+
+					return null;
+				}
+			}
+		);
+
 		// Last, after every module has added its files.
 		foreach ( array( 'stylesheets', 'javascripts' ) as $bundle ) {
 			\Eventy::addFilter(
@@ -188,10 +216,27 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 			}
 		);
 
+		\Eventy::addAction(
+			'system.status.after_info_table',
+			static function (): void {
+				try {
+					$path = storage_path( 'app' );
+					echo view(
+						self::ALIAS . '::disk_space',
+						array(
+							'path'  => $path,
+							'space' => DiskSpace::of( $path ),
+						)
+					)->render();
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgSite] Could not show the disk space on System Status: ' . $e->getMessage() );
+				}
+			}
+		);
+
 		self::register_profile_hooks();
 		self::register_settings_hooks();
 		self::register_pinned_note_hooks();
-		self::register_helpscout_link_hooks();
 		self::register_helpscout_reply_hooks();
 		self::register_partial_sends_hooks();
 
@@ -413,28 +458,6 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	}
 
 	/**
-	 * Records the HelpScout ID of each conversation the importer imports, for HelpScout's links.
-	 *
-	 * The importer's model is named rather than used: the importer goes once every mailbox has moved.
-	 *
-	 * @return void
-	 */
-	private static function register_helpscout_link_hooks(): void {
-		\Event::listen(
-			'eloquent.saved: ' . HelpScoutLinks::IMPORTER_MODEL,
-			static function ( mixed $imported = null ): void {
-				try {
-					if ( $imported instanceof Model ) {
-						HelpScoutLinks::record( (int) $imported->getAttribute( 'helpscout_id' ), (int) $imported->getAttribute( 'conversation_id' ) );
-					}
-				} catch ( \Throwable $e ) {
-					\Log::error( '[WPOrgSite] Could not record the HelpScout ID of an imported conversation: ' . $e->getMessage() );
-				}
-			}
-		);
-	}
-
-	/**
 	 * Files senders' replies to HelpScout's emails in the conversations they were imported as.
 	 *
 	 * @return void
@@ -529,8 +552,9 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 	}
 
 	/**
-	 * The script in the page's head that collapses the sidebar, and pins a conversation's header, if the agent's browser
-	 * remembers them so, before the page shows; with core's nonce, which its Content Security Policy may ask for.
+	 * The script in the page's head that collapses the sidebar, pins a conversation's header, and hides the sidebar
+	 * panels panels.js closes, if the agent's browser remembers them so, before the page shows; with core's nonce,
+	 * which its Content Security Policy may ask for.
 	 *
 	 * @param bool $alt_design Whether the agent uses the alternate conversation design, which has no header to pin.
 	 * @return string Script.
@@ -554,6 +578,9 @@ final class WPOrgSiteServiceProvider extends ServiceProvider {
 		foreach ( $classes as $key => [ $value, $class ] ) {
 			$script .= 'if(localStorage.getItem(' . json_encode( $key ) . ')===' . json_encode( $value ) . '){document.documentElement.classList.add(' . json_encode( $class ) . ')}';
 		}
+
+		// Until panels.js closes them, as Bootstrap knows them, and removes this.
+		$script .= 'var p=JSON.parse(localStorage.getItem(' . json_encode( self::PANELS_KEY ) . ')||"[]").filter(function(n){return/^collapse-[\\w-]+$/.test(n)});if(p.length){var s=document.createElement("style");s.id="wporgsite-panels";s.textContent="@media (min-width:1101px){"+p.map(function(n){return".conv-sidebar-block ."+n+".in"}).join()+"{display:none}}";document.head.appendChild(s)}';
 
 		return '<script' . $nonce . '>try{' . $script . '}catch(e){}</script>';
 	}

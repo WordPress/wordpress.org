@@ -25,7 +25,7 @@ class Favorites {
 	const QUERY_VAR_USER_FAVORITES = 'favorites-user';
 
 	/**
-	 * The query variable denoting a request for an archive of the currnet user's favorited photos.
+	 * The query variable denoting a request for an archive of the current user's favorited photos.
 	 */
 	const QUERY_VAR_MY_FAVORITES = 'favorites-current-user';
 
@@ -175,7 +175,7 @@ class Favorites {
 	 * Returns the default query for retrieving a user's favorited photos.
 	 *
 	 * @param int      $user_id User ID.
-	 * @param string[] $args    Optional. Query parameters to add/supercede the default
+	 * @param string[] $args    Optional. Query parameters to add/supersede the default
 	 *                          post query parameters. Default empty array.
 	 * @return string[] Associative array of query keys and their values.
 	 */

@@ -21,6 +21,7 @@ class Hooks {
 		add_action( 'template_redirect',               array( $this, 'redirect_update_php_page' ) );
 		add_action( 'template_redirect',               array( $this, 'redirect_legacy_urls' ), 5 );
 		add_action( 'template_redirect',               array( $this, 'redirect_ask_question_plugin_forum' ) );
+		add_action( 'template_redirect', array( $this, 'redirect_mixed_case_urls' ) );
 		add_action( 'wp_print_footer_scripts',         array( $this, 'replace_quicktags_blockquote_button' ) );
 		add_filter( 'bbp_show_user_profile',           array( $this, 'allow_mods_to_view_inactive_users' ), 10, 2 );
 		add_action( 'init',                            array( $this, 'add_rewrite_rules' ) );
@@ -360,6 +361,49 @@ class Hooks {
 			}
 		}
 
+	}
+
+	/**
+	 * Redirect mixed-case forum, topic, topic tag and view URLs to their lowercase equivalent.
+	 *
+	 * Only ASCII letters are lowercased, since legacy slugs can hold percent-encoded uppercase non-ASCII characters.
+	 */
+	public function redirect_mixed_case_urls() {
+		if ( ! in_array( $_SERVER['REQUEST_METHOD'] ?? 'GET', array( 'GET', 'HEAD' ), true ) ) {
+			return;
+		}
+
+		$query_vars = array(
+			bbp_get_forum_post_type(),
+			bbp_get_topic_post_type(),
+			bbp_get_topic_tag_tax_id(),
+			bbp_get_view_rewrite_id(),
+		);
+
+		if ( ! array_filter( array_map( 'get_query_var', $query_vars ) ) ) {
+			return;
+		}
+
+		$request_uri = isset( $_SERVER['REQUEST_URI'] ) ? esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '/';
+		$path        = explode( '?', $request_uri )[0];
+
+		// Leave %XX escapes alone: uppercase hex would loop, and stored legacy slugs keep encoded uppercase letters.
+		$lowercase_path = preg_replace_callback(
+			'/%[0-9a-fA-F]{2}|[A-Z]+/',
+			static function ( $matches ) {
+				return '%' === $matches[0][0] ? $matches[0] : strtolower( $matches[0] );
+			},
+			$path
+		);
+
+		if ( ! is_string( $lowercase_path ) || $lowercase_path === $path ) {
+			return;
+		}
+
+		$url = $lowercase_path . substr( $request_uri, strlen( $path ) );
+
+		wp_safe_redirect( $url, 301 );
+		exit;
 	}
 
 	/**
@@ -1290,11 +1334,14 @@ class Hooks {
 			add_filter( 'bbp_get_reply_content', array( Plugin::get_instance()->blocks, 'limit_blocks' ), 7 );
 		}
 
-		// Strip tags from text and set up message body.
-		$reply_content = strip_tags( bbp_get_reply_content( $reply_id ) );
+		// The mail is plain text, so decode the entities left behind once the tags are gone, like &lt; in code.
+		$reply_content = html_entity_decode( wp_strip_all_tags( bbp_get_reply_content( $reply_id ) ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 		$reply_url = bbp_get_reply_url( $reply_id );
 
-		$message = sprintf( __( '%1$s wrote:
+		$message = sprintf(
+			/* translators: 1: Author, 2: Forum message, 3: Link to the reply, 4: Link to unsubscribe from the topic. */
+			__(
+				'%1$s wrote:
 
 %2$s
 
@@ -1302,11 +1349,17 @@ Post Link: %3$s
 -----------
 You are receiving this email because you subscribed to a forum topic.
 
-Log in and visit the topic to reply to the topic or unsubscribe from these emails. Note that replying to this email has no effect.', 'wporg-forums' ),
-                $reply_author_name,
-                $reply_content,
-                $reply_url
-        );
+Log in and visit the topic to reply to the topic. Note that replying to this email has no effect.
+
+To unsubscribe from future emails, click here:
+%4$s',
+				'wporg-forums'
+			),
+			$reply_author_name,
+			$reply_content,
+			$reply_url,
+			Emails::TOPIC_UNSUBSCRIBE_PLACEHOLDER
+		);
 
 		return $message;
 	}

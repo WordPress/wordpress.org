@@ -11,7 +11,6 @@ namespace Modules\WPOrgSite\Tests;
 
 use App\Conversation;
 use App\User;
-use Modules\WPOrgHelpScoutImport\Entities\ImportedConversation;
 use Modules\WPOrgSite\Providers\WPOrgSiteServiceProvider;
 use Modules\WPOrgSite\Services\HelpScoutLinks;
 use WordPressdotorg\FreeScout\Tests\TestCase;
@@ -47,7 +46,12 @@ final class HelpScoutLinksTest extends TestCase {
 		$this->app['router']->getRoutes()->refreshNameLookups();
 
 		$this->conversation = $this->create_conversation( $this->create_mailbox(), $this->create_sender() );
-		HelpScoutLinks::record( self::HELPSCOUT_ID, (int) $this->conversation->id );
+		\DB::table( HelpScoutLinks::TABLE )->insert(
+			array(
+				'helpscout_id'    => self::HELPSCOUT_ID,
+				'conversation_id' => $this->conversation->id,
+			)
+		);
 	}
 
 	/**
@@ -83,7 +87,12 @@ final class HelpScoutLinksTest extends TestCase {
 	 */
 	public function test_leaves_freescout_conversations_alone(): void {
 		$other = $this->create_conversation( $this->create_mailbox( 'Data' ), $this->create_sender() );
-		HelpScoutLinks::record( (int) $this->conversation->id, (int) $other->id );
+		\DB::table( HelpScoutLinks::TABLE )->insert(
+			array(
+				'helpscout_id'    => $this->conversation->id,
+				'conversation_id' => $other->id,
+			)
+		);
 		$this->actingAs( $this->create_user() );
 
 		\DB::enableQueryLog();
@@ -104,40 +113,5 @@ final class HelpScoutLinksTest extends TestCase {
 		$this->actingAs( $this->create_user( User::ROLE_USER ) );
 
 		$this->get( '/conversation/' . self::HELPSCOUT_ID . '/123456' )->assertStatus( 404 );
-	}
-
-	/**
-	 * The importer's IDs are copied as the table is created, and those it saves later are added.
-	 *
-	 * @return void
-	 */
-	public function test_keeps_importer_ids(): void {
-		\DB::table( HelpScoutLinks::TABLE )->delete();
-		\DB::table( HelpScoutLinks::IMPORTER_TABLE )->insert(
-			array(
-				'helpscout_id'     => self::HELPSCOUT_ID,
-				'helpscout_number' => 123456,
-				'conversation_id'  => $this->conversation->id,
-			)
-		);
-
-		HelpScoutLinks::copy_imported();
-
-		$imported = $this->create_conversation( $this->create_mailbox( 'Data' ), $this->create_sender() );
-		ImportedConversation::query()->create(
-			array(
-				'helpscout_id'     => self::HELPSCOUT_ID + 1,
-				'helpscout_number' => 123457,
-				'conversation_id'  => $imported->id,
-			)
-		);
-
-		$this->assertSame(
-			array(
-				self::HELPSCOUT_ID     => (int) $this->conversation->id,
-				self::HELPSCOUT_ID + 1 => (int) $imported->id,
-			),
-			\DB::table( HelpScoutLinks::TABLE )->orderBy( 'helpscout_id' )->pluck( 'conversation_id', 'helpscout_id' )->map( 'intval' )->all()
-		);
 	}
 }

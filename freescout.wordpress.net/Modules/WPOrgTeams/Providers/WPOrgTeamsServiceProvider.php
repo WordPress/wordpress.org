@@ -9,11 +9,13 @@ declare( strict_types = 1 );
 
 namespace Modules\WPOrgTeams\Providers;
 
+use App\Conversation;
 use App\User;
 use Illuminate\Support\ServiceProvider;
 use Modules\WPOrgTeams\Http\Middleware\TeamAccess;
 use Modules\WPOrgTeams\Services\Access;
 use Modules\WPOrgTeams\Services\Pending;
+use Modules\WPOrgTeams\Services\TeamNotifications;
 use Modules\WPOrgTeams\Services\Teams;
 
 /**
@@ -52,6 +54,7 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 	public function boot(): void {
 		$this->loadViewsFrom( __DIR__ . '/../Resources/views', self::ALIAS );
 		$this->loadRoutesFrom( __DIR__ . '/../Http/routes.php' );
+		$this->loadMigrationsFrom( __DIR__ . '/../Database/Migrations' );
 
 		$this->app['router']->pushMiddlewareToGroup( 'web', TeamAccess::class );
 
@@ -153,17 +156,6 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 			2
 		);
 
-		// The script moves it above the users, which it disables; the Teams module lists the teams and their members.
-		\Eventy::addAction(
-			'mailbox.permissions.before_access_settings',
-			static function (): void {
-				if ( Teams::active() ) {
-					self::render( 'mailbox_permissions', array() );
-				}
-			},
-			5
-		);
-
 		\Eventy::addAction(
 			'user.profile.menu.after_profile',
 			static function ( mixed $user ): void {
@@ -180,6 +172,32 @@ final class WPOrgTeamsServiceProvider extends ServiceProvider {
 					self::render( 'create_user', array( 'teams' => Teams::assignable_by( auth()->user() ) ) );
 				}
 			}
+		);
+
+		// On a user's notifications and on the defaults for new users; the script moves it under "assigned to me".
+		\Eventy::addAction(
+			'notifications_table.general.append',
+			static function ( array $vars ): void {
+				if ( Teams::active() ) {
+					self::render( 'notifications_row', $vars + array( 'event' => TeamNotifications::EVENT ) );
+				}
+			}
+		);
+
+		// After the Teams module's, which adds the members' "my" rows.
+		\Eventy::addFilter(
+			'subscription.subscriptions',
+			static function ( mixed $subscriptions, Conversation $conversation, array $events ): mixed {
+				try {
+					return TeamNotifications::subscriptions( $subscriptions, $conversation, $events );
+				} catch ( \Throwable $e ) {
+					\Log::error( '[WPOrgTeams] Could not find who gets notified about conversation ' . $conversation->id . ' of a team: ' . $e->getMessage() );
+
+					return $subscriptions;
+				}
+			},
+			30,
+			3
 		);
 
 		\Eventy::addFilter(

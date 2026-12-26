@@ -10,11 +10,10 @@ use WordPressdotorg\Plugin_Directory\Readme\Validator as Readme_Validator;
 use WordPressdotorg\Plugin_Directory\Tools;
 use WordPressdotorg\Plugin_Directory\Tools\Filesystem;
 use WordPressdotorg\Plugin_Directory\Tools\Helpdesk;
-use WordPressdotorg\Plugin_Directory\Tools\Helpscout;
+use WordPressdotorg\Plugin_Directory\Tools\Helpdesk_Emails;
 use WordPressdotorg\Plugin_Directory\Trademarks;
 use WordPressdotorg\Plugin_Directory\Admin\Status_Transitions;
 use WordPressdotorg\Plugin_Directory\Admin\Tools\Upload_Token;
-use WordPressdotorg\Plugin_Directory\Clients\Helpscout as Helpscout_Client;
 use WordPressdotorg\MU_Plugins\Utilities\FreeScout as FreeScout_Client;
 use WordPressdotorg\Plugin_Directory\Email\Plugin_Submission as Plugin_Submission_Email;
 
@@ -688,7 +687,8 @@ class Upload_Handler {
 				esc_html( $this->plugin['Name'] )
 			);
 
-			if ( 'pending' === $plugin_post->post_status ) {
+			// Only the plugin author has a review email to respond to.
+			if ( 'pending' === $plugin_post->post_status && get_current_user_id() === (int) $plugin_post->post_author ) {
 				$message .= '<br>' . __( 'Please respond to the review email to let us know, and address any feedback that was given to you.', 'wporg-plugins' );
 			}
 
@@ -1012,7 +1012,7 @@ class Upload_Handler {
 	}
 
 	/**
-	 * Locate the HelpScout review email and it's status.
+	 * Locate the review email and its status.
 	 *
 	 * @param WP_Post $post The plugin post.
 	 *
@@ -1023,7 +1023,7 @@ class Upload_Handler {
 			return false;
 		}
 
-		return Helpscout::get_review_emails( $post, [ 'limit' => 1 ] );
+		return Helpdesk_Emails::get_review_emails( $post, [ 'limit' => 1 ] );
 	}
 
 	/**
@@ -1041,21 +1041,16 @@ class Upload_Handler {
 			return false;
 		}
 
-		// Each is a request to its helpdesk; the newest is usually the team's.
-		foreach ( Helpscout::get_review_emails( $post ) as $review_email ) {
-			if ( $review_email->freescout ) {
-				$conversation = FreeScout_Client::get( (int) $review_email->id );
-				$failed       = is_wp_error( $conversation );
-				$qualifies    = ! $failed && 'user' === ( $conversation['createdBy']['type'] ?? '' );
-			} else {
-				$conversation = Helpscout_Client::api( '/v2/conversations/' . $review_email->id, null, 'GET', $http_response_code );
-				$failed       = 200 !== $http_response_code;
-
-				// HelpScout's stored owner can come from a subject line, so its customer has to be the author too.
-				$qualifies = ! $failed &&
-					'user' === ( $conversation->createdBy->type ?? '' ) && // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- HelpScout's field.
-					0 === strcasecmp( (string) ( $conversation->primaryCustomer->email ?? '' ), wp_get_current_user()->user_email ); // phpcs:ignore WordPress.NamingConventions.ValidVariableName.UsedPropertyNotSnakeCase -- HelpScout's field.
+		// Each is a request to FreeScout; the newest is usually the team's.
+		foreach ( Helpdesk_Emails::get_review_emails( $post ) as $review_email ) {
+			// Help Scout's conversations that were never imported can't be replied to any more.
+			if ( ! $review_email->freescout ) {
+				continue;
 			}
+
+			$conversation = FreeScout_Client::get( (int) $review_email->id );
+			$failed       = is_wp_error( $conversation );
+			$qualifies    = ! $failed && 'user' === ( $conversation['createdBy']['type'] ?? '' );
 
 			// Without it, there's no telling whether an older one is the newest the team started.
 			if ( $failed ) {
@@ -1073,7 +1068,7 @@ class Upload_Handler {
 	}
 
 	/**
-	 * Update the review email, in its helpdesk.
+	 * Update the review email, in FreeScout.
 	 *
 	 * @param WP_Post $post       The plugin post.
 	 * @param WP_Post $attachment The uploaded attachment post.
@@ -1106,36 +1101,7 @@ class Upload_Handler {
 		// Append the ZIP URL.
 		$text .= "\n" . wp_get_attachment_url( $attachment->ID );
 
-		if ( $review_email->freescout ) {
-			return self::reply_in_freescout( (int) $review_email->id, $text );
-		}
-
-		$name = wp_get_current_user()->display_name ?: wp_get_current_user()->user_login;
-		$payload = [
-			'customer' => array_filter( [
-				'firstName' => mb_substr( explode( ' ', $name, 2 )[0], 0, 39 ),
-				'lastName'  => trim( mb_substr( explode( ' ', "{$name} ", 2 )[1], 0, 39 ) ),
-				'email'     => wp_get_current_user()->user_email,
-			] ),
-			'text'   => $text,
-			'status' => 'active',
-		];
-
-		$result = Helpscout_Client::api(
-			'/v2/conversations/' . $review_email->id . '/reply',
-			$payload,
-			'POST',
-			$http_response_code
-		);
-
-		$success = ( 201 === $http_response_code );
-
-		if ( ! $success ) {
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Written to the error log by trigger_error(), not rendered.
-			trigger_error( "Helpscout update failed: $http_response_code: " . var_export( $result, true ), E_USER_WARNING );
-		}
-
-		return $success;
+		return self::reply_in_freescout( (int) $review_email->id, $text );
 	}
 
 	/**
@@ -1157,7 +1123,7 @@ class Upload_Handler {
 		);
 
 		if ( is_wp_error( $result ) ) {
-			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DevelopmentFunctions -- Logs the failure, like the HelpScout update; not rendered.
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DevelopmentFunctions -- Logged, not shown.
 			trigger_error( 'FreeScout update failed: ' . $result->get_error_code() . ': ' . $result->get_error_message(), E_USER_WARNING );
 
 			return false;

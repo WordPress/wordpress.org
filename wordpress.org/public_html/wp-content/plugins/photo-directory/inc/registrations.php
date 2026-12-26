@@ -33,9 +33,9 @@ class Registrations {
 	/**
 	 * Returns the taxonomy slug(s).
 	 *
-	 * @param string $type The type(s) of taxnomy slugs to return. One of 'category',
+	 * @param string $type The type(s) of taxonomy slugs to return. One of 'category',
 	 *                     'categories', 'color', 'colors', 'tag', 'tags', or 'all'.
-	 * @return string|array The taxonomy slug, or array of all taxnomy slugs if
+	 * @return string|array The taxonomy slug, or array of all taxonomy slugs if
 	 *                      requested type was 'all'.
 	 */
 	public static function get_taxonomy( $type ) {

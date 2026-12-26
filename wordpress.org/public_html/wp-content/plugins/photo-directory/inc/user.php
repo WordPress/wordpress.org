@@ -558,7 +558,7 @@ class User {
 	 *
 	 * @param int $user_id Optional. The user ID. If not defined, assumes current
 	 *                     user. Default false.
-	 * @return bool True if user has exceeded pending sumission limit, else false.
+	 * @return bool True if user has exceeded pending submission limit, else false.
 	 */
 	public static function has_reached_concurrent_submission_limit( $user_id = false ) {
 		$limit_reached = true;
