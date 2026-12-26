@@ -25,6 +25,25 @@ class Plugin_Directory {
 	);
 
 	/**
+	 * How many plugins to load the 'tested' value of at once, for the sitemap.
+	 */
+	const SITEMAP_BATCH_SIZE = 1000;
+
+	/**
+	 * The loaded 'tested' values for the sitemap, by plugin ID.
+	 *
+	 * @var string[]
+	 */
+	private $sitemap_tested = array();
+
+	/**
+	 * ID of the last plugin checked for the sitemap.
+	 *
+	 * @var int
+	 */
+	private $sitemap_last_id = 0;
+
+	/**
 	 * Fetch the instance of the Plugin_Directory class.
 	 *
 	 * @static
@@ -1725,17 +1744,84 @@ class Plugin_Directory {
 	 */
 	public function jetpack_sitemap_skip_post( $skip, $plugin_db_row ) {
 		static $calls = 0;
-		if ( $calls++ >= 50 ) {
+		if ( $calls++ >= self::SITEMAP_BATCH_SIZE ) {
 			// Clear some memory caches.
 			$calls = 0;
 			Tools::clear_memory_heavy_variables();
 		}
 
-		if ( Template::is_plugin_outdated( $plugin_db_row->ID ) ) {
+		$this->load_sitemap_tested_values( $plugin_db_row );
+
+		// Passing the row, and not its ID, saves loading the post again.
+		add_filter( 'get_post_metadata', array( $this, 'sitemap_tested_value' ), 10, 3 );
+		if ( Template::is_plugin_outdated( $plugin_db_row ) ) {
 			$skip = true;
 		}
+		remove_filter( 'get_post_metadata', array( $this, 'sitemap_tested_value' ) );
 
 		return $skip;
+	}
+
+	/**
+	 * Load the 'tested' values of the next plugins, once the sitemap gets past the loaded ones.
+	 *
+	 * Jetpack goes through the plugins by ascending ID, so a lower ID means a new sitemap.
+	 *
+	 * @param object $plugin_db_row A row from the wp_posts table.
+	 */
+	private function load_sitemap_tested_values( $plugin_db_row ) {
+		global $wpdb;
+
+		if ( 'plugin' !== $plugin_db_row->post_type ) {
+			return;
+		}
+
+		$id        = (int) $plugin_db_row->ID;
+		$is_loaded = $id > $this->sitemap_last_id && $id <= array_key_last( $this->sitemap_tested );
+
+		$this->sitemap_last_id = $id;
+		if ( $is_loaded ) {
+			return;
+		}
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Loads one value for many plugins, get_post_meta() would load all of their meta.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT p.ID, pm.meta_value
+				FROM (
+					SELECT ID FROM $wpdb->posts
+					WHERE post_type = 'plugin' AND post_status = 'publish' AND ID >= %d
+					ORDER BY ID
+					LIMIT %d
+				) p
+				LEFT JOIN $wpdb->postmeta pm ON pm.post_id = p.ID AND pm.meta_key = 'tested'
+				ORDER BY p.ID, pm.meta_id",
+				$id,
+				self::SITEMAP_BATCH_SIZE
+			)
+		);
+
+		$this->sitemap_tested = array();
+		foreach ( $rows as $row ) {
+			// Like get_post_meta(), use the first value.
+			$this->sitemap_tested[ (int) $row->ID ] ??= (string) $row->meta_value;
+		}
+	}
+
+	/**
+	 * Return the 'tested' value loaded for the sitemap, if there is one.
+	 *
+	 * @param mixed  $value    The value to return instead of the post's meta, null to look it up.
+	 * @param int    $post_id  Post ID.
+	 * @param string $meta_key Meta key.
+	 * @return mixed
+	 */
+	public function sitemap_tested_value( $value, $post_id, $meta_key ) {
+		if ( 'tested' === $meta_key && isset( $this->sitemap_tested[ $post_id ] ) ) {
+			return $this->sitemap_tested[ $post_id ];
+		}
+
+		return $value;
 	}
 
 	/**
