@@ -134,21 +134,23 @@ class Upload_Handler {
 	 * @return true|WP_Error True if under the limit, WP_Error with 'count' and 'maximum' data otherwise.
 	 */
 	public static function has_queue_capacity() {
+		global $wpdb;
+
 		$maximum = 1;
+		$user_id = get_current_user_id();
 
-		$active_installs = wp_list_pluck(
-			get_posts(
-				array(
-					'author'      => get_current_user_id(),
-					'post_type'   => 'plugin',
-					'post_status' => 'publish',
-					'numberposts' => -1,
-				)
-			),
-			'_active_installs'
+		$user_active_installs = (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COALESCE( SUM( CAST( pm.meta_value AS UNSIGNED ) ), 0 )
+				FROM {$wpdb->posts} p
+				INNER JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id
+				WHERE p.post_author = %d
+					AND p.post_type = 'plugin'
+					AND p.post_status = 'publish'
+					AND pm.meta_key = '_active_installs'",
+				$user_id
+			)
 		);
-
-		$user_active_installs = array_sum( array_map( 'absint', $active_installs ) );
 
 		if ( $user_active_installs > 1000000 ) {
 			$maximum = 10;
@@ -158,7 +160,7 @@ class Upload_Handler {
 			array(
 				'post_type'   => 'plugin',
 				'post_status' => array( 'new', 'pending', 'approved' ),
-				'author'      => get_current_user_id(),
+				'author'      => $user_id,
 				'numberposts' => -1,
 				'fields'      => 'ids',
 			)
