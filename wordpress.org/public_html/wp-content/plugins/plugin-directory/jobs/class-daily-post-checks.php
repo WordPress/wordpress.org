@@ -51,7 +51,11 @@ class Daily_Post_Checks {
 			'fields' => 'ids',
 		] );
 
-		foreach ( $disabled_plugins as $post_id ) {
+		foreach ( $disabled_plugins as $i => $post_id ) {
+			if ( 0 === $i % 100 ) {
+				Manager::clear_memory_heavy_variables();
+			}
+
 			wp_update_post( [
 				'ID' => $post_id,
 				'post_status' => 'closed'
