@@ -468,12 +468,17 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
 
 	// Catch input like "Portland Maine" and "Sao Paulo Brazil"
 	if ( ! $guess && $location_word_count > 1 ) {
-		foreach ( range( $location_word_count - 1, 1 ) as $i ) {
-			$city_name = implode( ' ', array_slice( $location_name_parts, 0, $i ) );
-			$guess     = guess_location_from_geonames( $city_name, $timezone, $country_code, $wildcard = false );
+		// Catch input like "Banda, Uganda", where the locale or the timezone would pick a Banda in another country.
+		$guess = guess_location_from_named_country( $location_name, $timezone );
 
-			if ( $guess ) {
-				break; // end foreach
+		if ( ! $guess ) {
+			foreach ( range( $location_word_count - 1, 1 ) as $i ) {
+				$city_name = implode( ' ', array_slice( $location_name_parts, 0, $i ) );
+				$guess     = guess_location_from_geonames( $city_name, $timezone, $country_code, $wildcard = false );
+
+				if ( $guess ) {
+					break; // end foreach
+				}
 			}
 		}
 	}
@@ -481,6 +486,59 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
 	wp_cache_set( $cache_key, ( $guess ?: '__NOT_FOUND__' ), $cache_group, $cache_life );
 
 	return $guess;
+}
+
+/**
+ * Look for a city in the country that is named after the last comma, e.g. "Banda, Uganda".
+ *
+ * The country is only used when the text after the last comma is exactly a country name and a city with the given
+ * name exists in that country. Otherwise this returns null and the caller keeps the usual lookup, so "Santa Fe, New
+ * Mexico" still finds Santa Fe in the US.
+ *
+ * @param string $location_name
+ * @param string $timezone
+ *
+ * @return stdClass|null
+ */
+function guess_location_from_named_country( $location_name, $timezone ) {
+	$last_comma = mb_strrpos( $location_name, ',' );
+
+	if ( false === $last_comma ) {
+		return null;
+	}
+
+	$city_text    = trim( mb_substr( $location_name, 0, $last_comma ) );
+	$country_name = trim( mb_substr( $location_name, $last_comma + 1 ) );
+
+	// get_country_from_name() reads two letters as a country code, which would also match state abbreviations like "GA".
+	if ( '' === $city_text || mb_strlen( $country_name ) <= 2 ) {
+		return null;
+	}
+
+	$country = get_country_from_name( $country_name );
+
+	if ( ! $country ) {
+		return null;
+	}
+
+	$city_parts = preg_split( '/[,\s]+/u', $city_text, -1, PREG_SPLIT_NO_EMPTY );
+
+	if ( ! $city_parts ) {
+		// Invalid/Unsupported UTF8 characters encountered.
+		$city_parts = array( $city_text );
+	}
+
+	foreach ( range( count( $city_parts ), 1 ) as $i ) {
+		$city_name = implode( ' ', array_slice( $city_parts, 0, $i ) );
+		$guess     = guess_location_from_geonames( $city_name, $timezone, $country['country_short'], false );
+
+		// The query prefers the given country but doesn't require it, so check that the city is in it.
+		if ( $guess && strtoupper( $guess->country ) === strtoupper( $country['country_short'] ) ) {
+			return $guess;
+		}
+	}
+
+	return null;
 }
 
 /**
@@ -1013,11 +1071,12 @@ function get_events( $args = array() ) {
 	$wheres[]     = '`status` = %s';
 	$sql_values[] = 'scheduled';
 
-	// Just show upcoming events
-	$wheres[] = '`date_utc` >= %s'; // Not actually UTC. WordCamp posts don't store a timezone value.
+	// Just show upcoming events, and events that have started but not ended yet (e.g. multi-week events).
+	$wheres[] = '( `date_utc` >= %s OR `end_date` >= %s )'; // Not actually UTC. WordCamp posts don't store a timezone value.
 
 	// Dates are in local-time not UTC, so the API output will contain events that have already happened in some parts of the world.
 	// TODO update this when the UTC dates are stored.
+	$sql_values[] = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
 	$sql_values[] = gmdate( 'Y-m-d', time() - DAY_IN_SECONDS );
 
 	// Limit

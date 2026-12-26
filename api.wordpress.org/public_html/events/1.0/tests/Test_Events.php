@@ -101,6 +101,88 @@ class Test_Events extends TestCase {
 	}
 
 	/**
+	 * A city name followed by a country should resolve to a city in that country, even when the locale and
+	 * timezone point to another country that has a city with the same name.
+	 *
+	 * @covers ::get_location
+	 * @covers ::guess_location_from_named_country
+	 *
+	 * @group needs-db
+	 */
+	public function test_get_location_prefers_named_country(): void {
+		foreach ( array( 'Banda, Uganda', 'Banda,Uganda' ) as $location_name ) {
+			$location = get_location(
+				array(
+					'location_name' => $location_name,
+					'locale'        => 'en_US',
+					'timezone'      => 'Asia/Kolkata',
+				)
+			);
+
+			$this->assertSame( 'UG', strtoupper( $location['country'] ), $location_name );
+		}
+	}
+
+	/**
+	 * A region that ends with a country's name isn't a country, so the usual lookup should still be used. "Santa Fe,
+	 * New Mexico" must not prefer Santa Fe in Mexico.
+	 *
+	 * @covers ::get_location
+	 * @covers ::guess_location_from_named_country
+	 *
+	 * @group needs-db
+	 */
+	public function test_get_location_ignores_region_ending_with_country_name(): void {
+		$location = get_location(
+			array(
+				'location_name' => 'Santa Fe, New Mexico',
+				'locale'        => 'en_US',
+				'timezone'      => 'America/Denver',
+			)
+		);
+
+		$this->assertSame( 'US', strtoupper( $location['country'] ) );
+	}
+
+	/**
+	 * Events that have started but not ended yet should still be returned.
+	 *
+	 * @covers ::get_events
+	 *
+	 * @group needs-db
+	 */
+	public function test_get_events_includes_ongoing_events(): void {
+		global $wpdb;
+
+		$ongoing = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT `latitude`, `longitude`, `url`
+				FROM `wporg_events`
+				WHERE `status` = 'scheduled' AND `date_utc` < %s AND `end_date` >= %s
+				LIMIT 1",
+				gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ),
+				gmdate( 'Y-m-d', time() + DAY_IN_SECONDS )
+			)
+		);
+
+		if ( ! $ongoing ) {
+			$this->markTestSkipped( 'No ongoing event in the database.' );
+		}
+
+		$events = get_events(
+			array(
+				'number' => 100,
+				'nearby' => array(
+					'latitude'  => $ongoing->latitude,
+					'longitude' => $ongoing->longitude,
+				),
+			)
+		);
+
+		$this->assertContains( $ongoing->url, array_column( $events, 'url' ) );
+	}
+
+	/**
 	 * @covers ::get_events
 	 *
 	 * @group needs-db
