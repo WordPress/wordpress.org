@@ -120,7 +120,7 @@ class Duplicate_Translations {
 	 */
 	private function get_duplicates(): array {
 		global $wpdb;
-		$duplicate_entries = array();
+		$duplicate_chunks = array();
 
 		for ( $limit = $this->low_limit; $limit <= $this->high_limit; $limit += $this->step ) {
 			$upper_limit    = $limit + $this->step - 1;
@@ -144,7 +144,9 @@ class Duplicate_Translations {
 				break;
 			}
 
-			$duplicate_entries = array_merge( $duplicate_entries, $results );
+			if ( $results ) {
+				$duplicate_chunks[] = $results;
+			}
 
 			if ( $this->print_sql ) {
 				foreach ( $results as $result ) {
@@ -164,7 +166,13 @@ class Duplicate_Translations {
 					}
 				}
 			}
+
+			$wpdb->queries = array();
 		}
+
+		$duplicate_entries = $duplicate_chunks ? array_merge( ...$duplicate_chunks ) : array();
+		unset( $duplicate_chunks );
+
 		if ( $this->verbose ) {
 			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			echo 'Number of duplicate entries: ' . number_format_i18n( count( $duplicate_entries ) ) . "\n";
