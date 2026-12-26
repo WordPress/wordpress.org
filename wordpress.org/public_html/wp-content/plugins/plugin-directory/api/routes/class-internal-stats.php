@@ -4,6 +4,7 @@ namespace WordPressdotorg\Plugin_Directory\API\Routes;
 use WordPressdotorg\Plugin_Directory\Plugin_Directory;
 use WordPressdotorg\Plugin_Directory\API\Base;
 use WordPressdotorg\Plugin_Directory\Template;
+use WordPressdotorg\Plugin_Directory\Tools;
 
 /**
  * WordPress.org is many different systems operating with one anothers data.
@@ -68,8 +69,14 @@ class Internal_Stats extends Base {
 	 */
 	function bulk_update_stats( $request ) {
 		$data = $request['plugins'];
+		$i    = 0;
 
 		foreach ( $data as $plugin_slug => $stats ) {
+			++$i;
+			if ( 0 === $i % 100 ) {
+				Tools::clear_memory_heavy_variables();
+			}
+
 			$plugin = Plugin_Directory::get_plugin_post( $plugin_slug );
 			if ( ! $plugin ) {
 				continue;
