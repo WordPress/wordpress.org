@@ -379,7 +379,8 @@ function unpublish( string $path, ?callable $log = null ): ?\WP_Error {
 
 		restore_current_blog();
 
-		if ( 0 === ++$i % 20 ) {
+		++$i;
+		if ( 0 === $i % 20 ) {
 			$GLOBALS['wpdb']->queries = array();
 			wp_cache_flush_runtime();
 		}
