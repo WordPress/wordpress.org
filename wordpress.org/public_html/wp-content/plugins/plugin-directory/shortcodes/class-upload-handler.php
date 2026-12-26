@@ -158,14 +158,11 @@ class Upload_Handler {
 
 		$in_queue = get_posts(
 			array(
-				'post_type'              => 'plugin',
-				'post_status'            => array( 'new', 'pending', 'approved' ),
-				'author'                 => $user_id,
-				'numberposts'            => -1,
-				'fields'                 => 'ids',
-				'no_found_rows'          => true,
-				'update_post_meta_cache' => false,
-				'update_post_term_cache' => false,
+				'post_type'   => 'plugin',
+				'post_status' => array( 'new', 'pending', 'approved' ),
+				'author'      => $user_id,
+				'numberposts' => -1,
+				'fields'      => 'ids',
 			)
 		);
 
