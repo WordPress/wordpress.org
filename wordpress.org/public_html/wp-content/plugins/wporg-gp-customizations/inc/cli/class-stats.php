@@ -1513,25 +1513,41 @@ class Stats {
 	 */
 	private function count_managers( string $role, string $type = 'total' ): array {
 		global $wpdb;
+		static $site_ids = array();
 
-		$locales  = get_locales();
-		$managers = array();
+		$locales      = get_locales();
+		$managers     = array();
+		$locale_index = 0;
+
 		foreach ( $locales as $locale ) {
-			$result  = get_sites(
-				array(
-					'locale'     => $locale->wp_locale,
-					'network_id' => WPORG_GLOBAL_NETWORK_ID,
-					'path'       => '/',
-					'archived'   => 0,
-					'deleted'    => 0,
-					'fields'     => 'ids',
-					'number'     => '1',
-				)
-			);
-			$site_id = array_shift( $result );
+			++$locale_index;
+			if ( 0 === $locale_index % 50 ) {
+				$wpdb->queries = array();
+				wp_cache_flush_runtime();
+			}
+
+			if ( ! array_key_exists( $locale->wp_locale, $site_ids ) ) {
+				$result = get_sites(
+					array(
+						'locale'     => $locale->wp_locale,
+						'network_id' => WPORG_GLOBAL_NETWORK_ID,
+						'path'       => '/',
+						'archived'   => 0,
+						'deleted'    => 0,
+						'fields'     => 'ids',
+						'number'     => '1',
+					)
+				);
+
+				$site_id                        = array_shift( $result );
+				$site_ids[ $locale->wp_locale ] = $site_id ? (int) $site_id : null;
+			}
+
+			$site_id = $site_ids[ $locale->wp_locale ];
 			if ( ! $site_id ) {
 				continue;
 			}
+
 			$query = new \WP_User_Query();
 
 			$query->prepare_query(
@@ -1553,7 +1569,7 @@ class Stats {
 				// Get the users that have start translating this year.
 				$user_ids = $wpdb->get_col(
 					$wpdb->prepare(
-						"SELECT `user_id`
+						"SELECT DISTINCT `user_id`
 						FROM `{$wpdb->user_translations_count}`
 						WHERE `locale` = %s AND
 							`accepted` > 0 AND
@@ -1569,6 +1585,7 @@ class Stats {
 				}
 
 				$query->query_where .= ' AND user_id IN (' . implode( ', ', array_map( 'intval', $user_ids ) ) . ')';
+				unset( $user_ids );
 			}
 
 			$query->query();
