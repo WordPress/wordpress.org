@@ -365,6 +365,7 @@ function unpublish( string $path, ?callable $log = null ): ?\WP_Error {
 
 	$errors = new \WP_Error();
 	$emails = pause_change_emails();
+	$i      = 0;
 
 	foreach ( get_target_site_ids() as $site_id ) {
 		switch_to_blog( $site_id );
@@ -377,6 +378,12 @@ function unpublish( string $path, ?callable $log = null ): ?\WP_Error {
 		}
 
 		restore_current_blog();
+
+		++$i;
+		if ( 0 === $i % 20 ) {
+			$GLOBALS['wpdb']->queries = array();
+			wp_cache_flush_runtime();
+		}
 	}
 
 	resume_change_emails( $emails );
@@ -452,7 +459,7 @@ function sync( array $requested = array(), ?callable $log = null ): ?\WP_Error {
 	$done     = 0;
 	$emails   = pause_change_emails();
 
-	foreach ( $site_ids as $site_id ) {
+	foreach ( $site_ids as $i => $site_id ) {
 		switch_to_blog( $site_id );
 
 		foreach ( $fields as $path => $page_fields ) {
@@ -474,6 +481,11 @@ function sync( array $requested = array(), ?callable $log = null ): ?\WP_Error {
 		}
 
 		restore_current_blog();
+
+		if ( 0 === ( $i + 1 ) % 20 ) {
+			$GLOBALS['wpdb']->queries = array();
+			wp_cache_flush_runtime();
+		}
 	}
 
 	resume_change_emails( $emails );
