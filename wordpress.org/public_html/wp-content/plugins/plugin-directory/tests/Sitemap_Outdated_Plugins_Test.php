@@ -164,5 +164,9 @@ class Sitemap_Outdated_Plugins_Test extends TestCase {
 
 		update_post_meta( $first, 'tested', '4.0' );
 		$this->assertTrue( $check( $first ) );
+
+		// The next sitemap starts at the plugin the last one ended with.
+		update_post_meta( $first, 'tested', $version );
+		$this->assertFalse( $check( $first ) );
 	}
 }

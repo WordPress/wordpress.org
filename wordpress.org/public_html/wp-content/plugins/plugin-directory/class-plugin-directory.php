@@ -1777,7 +1777,7 @@ class Plugin_Directory {
 		}
 
 		$id        = (int) $plugin_db_row->ID;
-		$is_loaded = $id >= $this->sitemap_last_id && $id <= array_key_last( $this->sitemap_tested );
+		$is_loaded = $id > $this->sitemap_last_id && $id <= array_key_last( $this->sitemap_tested );
 
 		$this->sitemap_last_id = $id;
 		if ( $is_loaded ) {
