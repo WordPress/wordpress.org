@@ -105,7 +105,7 @@ class Test_Events extends TestCase {
 	 * timezone point to another country that has a city with the same name.
 	 *
 	 * @covers ::get_location
-	 * @covers ::guess_location_from_city
+	 * @covers ::guess_location_from_named_country
 	 *
 	 * @group needs-db
 	 */
@@ -121,6 +121,27 @@ class Test_Events extends TestCase {
 
 			$this->assertSame( 'UG', strtoupper( $location['country'] ), $location_name );
 		}
+	}
+
+	/**
+	 * A region that ends with a country's name isn't a country, so the usual lookup should still be used. "Santa Fe,
+	 * New Mexico" must not prefer Santa Fe in Mexico.
+	 *
+	 * @covers ::get_location
+	 * @covers ::guess_location_from_named_country
+	 *
+	 * @group needs-db
+	 */
+	public function test_get_location_ignores_region_ending_with_country_name(): void {
+		$location = get_location(
+			array(
+				'location_name' => 'Santa Fe, New Mexico',
+				'locale'        => 'en_US',
+				'timezone'      => 'America/Denver',
+			)
+		);
+
+		$this->assertSame( 'US', strtoupper( $location['country'] ) );
 	}
 
 	/**
