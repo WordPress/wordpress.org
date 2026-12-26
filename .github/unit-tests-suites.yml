@@ -61,6 +61,14 @@ suites:
     paths:
       - 'api.wordpress.org/public_html/dotorg/trac/pr/**'
 
+  translate-stats:
+    type: standalone
+    name: Translate Stats
+    working-directory: wordpress.org/public_html/wp-content/plugins/wporg-gp-customizations/phpunit/stats
+    paths:
+      - 'wordpress.org/public_html/wp-content/plugins/wporg-gp-customizations/inc/cli/class-stats.php'
+      - 'wordpress.org/public_html/wp-content/plugins/wporg-gp-customizations/phpunit/stats/**'
+
   freescout-api:
     type: standalone
     name: FreeScout API
