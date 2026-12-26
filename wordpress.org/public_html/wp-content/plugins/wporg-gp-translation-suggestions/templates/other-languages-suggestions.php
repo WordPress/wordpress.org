@@ -3,6 +3,9 @@
 if ( empty( $suggestions ) ) {
 	echo '<p class="no-suggestions">No suggestions.</p>';
 } else {
+	// Load all translators at once, instead of one by one in the loop.
+	cache_users( array_filter( wp_list_pluck( $suggestions, 'user_id' ) ) );
+
 	echo '<ul class="suggestions-list">';
 	foreach ( $suggestions as $suggestion ) {
 		echo '<li>';
