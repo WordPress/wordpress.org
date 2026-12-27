@@ -30,7 +30,7 @@ class WPorg_GP_Project_Stats {
 		add_action( 'shutdown', array( $this, 'shutdown' ) );
 
 		// Cron task to cache the wp-themes/wp-plugins string counts.
-		if ( ! wp_next_scheduled ( 'wporg_gp_stats_cache_waiting_strings' ) ) {
+		if ( is_admin() && ! wp_next_scheduled( 'wporg_gp_stats_cache_waiting_strings' ) ) {
 			wp_schedule_event( time(), 'twicedaily', 'wporg_gp_stats_cache_waiting_strings' );
 		}
 		add_action( 'wporg_gp_stats_cache_waiting_strings', [ $this, 'cache_wp_themes_wp_plugins_strings' ] );
