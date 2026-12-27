@@ -47,6 +47,14 @@ suites:
     paths:
       - 'api.wordpress.org/public_html/core/browse-happy/**'
 
+  translations-api:
+    type: standalone
+    name: Translations API
+    working-directory: api.wordpress.org/public_html/translations
+    phpunit-args: --bootstrap tests/bootstrap.php tests
+    paths:
+      - 'api.wordpress.org/public_html/translations/**'
+
   events:
     type: standalone
     name: Events API

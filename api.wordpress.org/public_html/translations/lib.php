@@ -70,7 +70,7 @@ function find_all_translations_for_type_and_domain( $type, $domain = 'default', 
 			// 78 is the wp/dev/admin project. Keep the source strings here so
 			// their IDs can change without requiring an API code change.
 			$installer_strings = array();
-			$translations      = $wpdb->get_results(
+			$installer_rows    = $wpdb->get_results(
 				"SELECT
 					IF(ts.slug <> 'default', CONCAT(ts.locale, '/', ts.slug), ts.locale) as slug,
 					CASE o.singular
@@ -85,11 +85,12 @@ function find_all_translations_for_type_and_domain( $type, $domain = 'default', 
 				INNER JOIN translate_originals o
 				ON o.id = t.original_id
 				WHERE ts.project_id = 78
+				AND t.status = 'current'
 				AND o.singular IN ('Continue', 'Select a default language', 'WordPress &rsaquo; Installation')"
 			);
 
-			foreach ( $translations as $translation ) {
-				$installer_strings[ $translation->slug ][ $translation->string_key ] = $translation->translation;
+			foreach ( $installer_rows as $row ) {
+				$installer_strings[ $row->slug ][ $row->string_key ] = $row->translation;
 			}
 
 			wp_cache_add( 'installer-strings', $installer_strings, $cache_group, $cache_time );
