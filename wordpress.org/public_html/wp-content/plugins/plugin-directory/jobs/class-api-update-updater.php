@@ -45,7 +45,8 @@ class API_Update_Updater {
 		/*
 		 * Each postmeta key is compared in its own query, starting from the `meta_key` index. A single query
 		 * joining postmeta to every plugin has to read all of the metadata of each plugin, once per key.
-		 * STRAIGHT_JOIN and FORCE INDEX keep it that way when table statistics are out of date.
+		 * The joins keep it that way when table statistics are out of date: with IFNULL(), which also skips
+		 * plugins without a row, the LEFT JOIN cannot become an inner join, which could scan all of `update_source`.
 		 *
 		 * `left( pm.meta_value, 128 )` is due to the short `version` field length and some plugins with absurdly long version strings.
 		 *
@@ -72,42 +73,41 @@ class API_Update_Updater {
 
 			SELECT p.ID, p.post_name
 			FROM {$wpdb->postmeta} pm
-				STRAIGHT_JOIN {$wpdb->prefix}update_source u FORCE INDEX (PRIMARY) ON u.plugin_id = pm.post_id
+				LEFT JOIN {$wpdb->prefix}update_source u ON u.plugin_id = pm.post_id
 				STRAIGHT_JOIN {$wpdb->posts} p FORCE INDEX (PRIMARY) ON p.ID = pm.post_id
 			WHERE
 				pm.meta_key = 'version'
 				AND p.post_type = 'plugin'
-				AND u.version != pm.meta_value
-				AND u.version != left( pm.meta_value, 128 )
+				AND IFNULL( u.version != pm.meta_value AND u.version != left( pm.meta_value, 128 ), 0 )
 
 			UNION
 
 			SELECT p.ID, p.post_name
 			FROM {$wpdb->postmeta} pm
-				STRAIGHT_JOIN {$wpdb->prefix}update_source u FORCE INDEX (PRIMARY) ON u.plugin_id = pm.post_id
+				LEFT JOIN {$wpdb->prefix}update_source u ON u.plugin_id = pm.post_id
 				STRAIGHT_JOIN {$wpdb->posts} p FORCE INDEX (PRIMARY) ON p.ID = pm.post_id
 			WHERE
 				pm.meta_key = 'stable_tag'
 				AND p.post_type = 'plugin'
-				AND u.stable_tag != pm.meta_value
-				AND u.stable_tag != left( pm.meta_value, 128 )
+				AND IFNULL( u.stable_tag != pm.meta_value AND u.stable_tag != left( pm.meta_value, 128 ), 0 )
 
 			UNION
 
 			SELECT p.ID, p.post_name
 			FROM {$wpdb->postmeta} pm
-				STRAIGHT_JOIN {$wpdb->prefix}update_source u FORCE INDEX (PRIMARY) ON u.plugin_id = pm.post_id
+				LEFT JOIN {$wpdb->prefix}update_source u ON u.plugin_id = pm.post_id
 				STRAIGHT_JOIN {$wpdb->posts} p FORCE INDEX (PRIMARY) ON p.ID = pm.post_id
 			WHERE
 				pm.meta_key = 'plugin_closed_date'
 				AND p.post_type = 'plugin'
 				AND pm.meta_value IS NOT NULL
-				AND (
+				AND IFNULL(
 					u.meta NOT LIKE '%closed_at%' OR
 					(
 						u.meta NOT LIKE '%closed_reason%' AND
 						DATE_ADD( pm.meta_value, INTERVAL 60 DAY ) <= NOW()
-					)
+					),
+					0
 				)",
 			1
 		);
