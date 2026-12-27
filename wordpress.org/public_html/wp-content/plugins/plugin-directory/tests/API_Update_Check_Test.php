@@ -120,34 +120,67 @@ class API_Update_Check_Test extends TestCase {
 	}
 
 	/**
-	 * Run the check and report whether it updated, created or removed the row of a plugin.
+	 * Run the check and report what it did to the row of a plugin.
+	 *
+	 * A row that was written has to match the plugin, so that a lost or half written row does not pass for an update.
 	 *
 	 * @param \WP_Post $plugin The plugin.
-	 * @return bool Whether the plugin was updated.
+	 * @return string Either 'untouched', 'updated' or 'removed'.
 	 */
-	private function is_updated( \WP_Post $plugin ): bool {
+	private function run_check( \WP_Post $plugin ): string {
 		global $wpdb;
 
 		API_Update_Updater::cron_trigger();
 
-		return self::UNTOUCHED !== $wpdb->get_var(
-			$wpdb->prepare( "SELECT plugin_author FROM {$wpdb->prefix}update_source WHERE plugin_id = %d", $plugin->ID )
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT plugin_slug, available, version, stable_tag, plugin_author, last_updated, meta FROM {$wpdb->prefix}update_source WHERE plugin_id = %d",
+				$plugin->ID
+			),
+			ARRAY_A
 		);
+
+		if ( ! $row ) {
+			return 'removed';
+		}
+
+		if ( self::UNTOUCHED === $row['plugin_author'] ) {
+			return 'untouched';
+		}
+
+		if ( 'closed' === $plugin->post_status ) {
+			$this->assertStringContainsString( 'closed_at', $row['meta'] );
+		}
+		unset( $row['meta'] );
+
+		$this->assertSame(
+			array(
+				'plugin_slug'   => $plugin->post_name,
+				'available'     => in_array( $plugin->post_status, array( 'publish', 'disabled' ), true ) ? '1' : '0',
+				'version'       => (string) get_post_meta( $plugin->ID, 'version', true ),
+				'stable_tag'    => (string) get_post_meta( $plugin->ID, 'stable_tag', true ),
+				'plugin_author' => '',
+				'last_updated'  => $plugin->post_modified,
+			),
+			$row
+		);
+
+		return 'updated';
 	}
 
 	/**
 	 * The stored version and stable tag are compared with every value the plugin has for them.
 	 *
-	 * @param bool   $expected Whether the plugin should be updated.
+	 * @param string $expected What should happen to the row.
 	 * @param string $served   The value in the row.
 	 * @param array  $values   The post meta values.
 	 */
 	#[DataProvider( 'data_versions' )]
-	public function test_version_and_stable_tag( bool $expected, string $served, array $values ): void {
+	public function test_version_and_stable_tag( string $expected, string $served, array $values ): void {
 		foreach ( array( 'version', 'stable_tag' ) as $key ) {
 			$plugin = $this->create_plugin( 'publish', array( $key => $served ), array( $key => $values ) );
 
-			$this->assertSame( $expected, $this->is_updated( $plugin ), $key );
+			$this->assertSame( $expected, $this->run_check( $plugin ), $key );
 		}
 	}
 
@@ -158,15 +191,15 @@ class API_Update_Check_Test extends TestCase {
 	 */
 	public static function data_versions(): array {
 		return array(
-			'same'                      => array( false, '1.0', array( '1.0' ) ),
-			'different'                 => array( true, '1.0', array( '1.1' ) ),
-			'no meta'                   => array( false, '1.0', array() ),
-			'NULL meta'                 => array( false, '1.0', array( null ) ),
-			'empty meta'                => array( true, '1.0', array( '' ) ),
-			'both empty'                => array( false, '', array( '' ) ),
-			'duplicates, all the same'  => array( false, '1.0', array( '1.0', '1.0' ) ),
-			'duplicates, one different' => array( true, '1.0', array( '1.0', '1.1' ) ),
-			'other case'                => array( false, '1.0-Beta', array( '1.0-beta' ) ),
+			'same'                      => array( 'untouched', '1.0', array( '1.0' ) ),
+			'different'                 => array( 'updated', '1.0', array( '1.1' ) ),
+			'no meta'                   => array( 'untouched', '1.0', array() ),
+			'NULL meta'                 => array( 'untouched', '1.0', array( null ) ),
+			'empty meta'                => array( 'updated', '1.0', array( '' ) ),
+			'both empty'                => array( 'untouched', '', array( '' ) ),
+			'duplicates, all the same'  => array( 'untouched', '1.0', array( '1.0', '1.0' ) ),
+			'duplicates, one different' => array( 'updated', '1.0', array( '1.0', '1.1' ) ),
+			'other case'                => array( 'untouched', '1.0-Beta', array( '1.0-beta' ) ),
 		);
 	}
 
@@ -192,12 +225,12 @@ class API_Update_Check_Test extends TestCase {
 	/**
 	 * A closed plugin needs its closing date in the row, and the reason once it can be shown.
 	 *
-	 * @param bool        $expected Whether the plugin should be updated.
+	 * @param string      $expected What should happen to the row.
 	 * @param string|null $days_ago When the plugin was closed. Null for no value, an empty string for no date.
 	 * @param string      $row_meta The meta in the row.
 	 */
 	#[DataProvider( 'data_closed' )]
-	public function test_closed_plugin( bool $expected, ?string $days_ago, string $row_meta ): void {
+	public function test_closed_plugin( string $expected, ?string $days_ago, string $row_meta ): void {
 		$closed = $days_ago ? gmdate( 'Y-m-d H:i:s', time() - (int) ( (float) $days_ago * DAY_IN_SECONDS ) ) : $days_ago;
 		$plugin = $this->create_plugin(
 			'closed',
@@ -205,7 +238,7 @@ class API_Update_Check_Test extends TestCase {
 			array( 'plugin_closed_date' => array( $closed ) )
 		);
 
-		$this->assertSame( $expected, $this->is_updated( $plugin ) );
+		$this->assertSame( $expected, $this->run_check( $plugin ) );
 	}
 
 	/**
@@ -215,27 +248,27 @@ class API_Update_Check_Test extends TestCase {
 	 */
 	public static function data_closed(): array {
 		return array(
-			'no date in the row'                => array( true, '5', '' ),
-			'NULL date, no date in the row'     => array( false, null, '' ),
-			'empty date, no date in the row'    => array( true, '', '' ),
-			'too recent to need a reason'       => array( false, '58', 'closed_at' ),
-			'old enough to need a reason'       => array( true, '62', 'closed_at' ),
-			'old enough, reason already in row' => array( false, '62', 'closed_at closed_reason' ),
+			'no date in the row'                => array( 'updated', '5', '' ),
+			'NULL date, no date in the row'     => array( 'untouched', null, '' ),
+			'empty date, no date in the row'    => array( 'updated', '', '' ),
+			'too recent to need a reason'       => array( 'untouched', '58', 'closed_at' ),
+			'old enough to need a reason'       => array( 'updated', '62', 'closed_at' ),
+			'old enough, reason already in row' => array( 'untouched', '62', 'closed_at closed_reason' ),
 		);
 	}
 
 	/**
 	 * A row that does not fit the status of the plugin is updated or removed.
 	 *
-	 * @param bool   $expected  Whether the plugin should be updated.
+	 * @param string $expected  What should happen to the row.
 	 * @param string $status    The post status.
 	 * @param int    $available Whether the row says the plugin is available.
 	 */
 	#[DataProvider( 'data_statuses' )]
-	public function test_status( bool $expected, string $status, int $available ): void {
+	public function test_status( string $expected, string $status, int $available ): void {
 		$plugin = $this->create_plugin( $status, array( 'available' => $available ) );
 
-		$this->assertSame( $expected, $this->is_updated( $plugin ) );
+		$this->assertSame( $expected, $this->run_check( $plugin ) );
 	}
 
 	/**
@@ -245,14 +278,14 @@ class API_Update_Check_Test extends TestCase {
 	 */
 	public static function data_statuses(): array {
 		return array(
-			'published, available'     => array( false, 'publish', 1 ),
-			'published, not available' => array( true, 'publish', 0 ),
-			'disabled, available'      => array( false, 'disabled', 1 ),
-			'disabled, not available'  => array( true, 'disabled', 0 ),
-			'closed, available'        => array( true, 'closed', 1 ),
-			'closed, not available'    => array( false, 'closed', 0 ),
-			'approved, available'      => array( true, 'approved', 1 ),
-			'approved, not available'  => array( false, 'approved', 0 ),
+			'published, available'     => array( 'untouched', 'publish', 1 ),
+			'published, not available' => array( 'updated', 'publish', 0 ),
+			'disabled, available'      => array( 'untouched', 'disabled', 1 ),
+			'disabled, not available'  => array( 'updated', 'disabled', 0 ),
+			'closed, available'        => array( 'updated', 'closed', 1 ),
+			'closed, not available'    => array( 'untouched', 'closed', 0 ),
+			'approved, available'      => array( 'removed', 'approved', 1 ),
+			'approved, not available'  => array( 'untouched', 'approved', 0 ),
 		);
 	}
 
@@ -285,7 +318,7 @@ class API_Update_Check_Test extends TestCase {
 	public function test_modified_plugin(): void {
 		$plugin = $this->create_plugin( 'publish', array( 'last_updated' => '2020-01-01 00:00:00' ) );
 
-		$this->assertTrue( $this->is_updated( $plugin ) );
+		$this->assertSame( 'updated', $this->run_check( $plugin ) );
 	}
 
 	/**
@@ -295,6 +328,6 @@ class API_Update_Check_Test extends TestCase {
 		$plugin = $this->create_plugin( 'publish', array(), array( 'version' => array( '1.1' ) ), '插件-' );
 
 		$this->assertStringStartsWith( '%e6', $plugin->post_name );
-		$this->assertTrue( $this->is_updated( $plugin ) );
+		$this->assertSame( 'updated', $this->run_check( $plugin ) );
 	}
 }
