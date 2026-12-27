@@ -619,8 +619,6 @@ class Locale extends GP_Route {
 		}
 		unset( $user_ids, $uncached_user_ids, $users );
 
-		// Sorts special characters as well.
-		$collator   = class_exists( 'Collator' ) ? Collator::create( $locale_slug ) : null;
 		$editor_ids = [];
 
 		// WP_User::get_data_by() rather than get_user_by(), which would also load wp_usermeta.
