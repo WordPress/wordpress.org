@@ -255,13 +255,13 @@ class Plugin {
 		", gmdate( 'Y-m-d H:i:s', $last_sync ) ) );
 
 		if ( ! $user_ids ) {
-			update_option( 'wporg_translate_last_badges_sync', $now );
+			update_option( 'wporg_translate_last_badges_sync', $now, false );
 			return;
 		}
 
 		assign_badge( 'translation-contributor', $user_ids );
 
-		update_option( 'wporg_translate_last_badges_sync', $now );
+		update_option( 'wporg_translate_last_badges_sync', $now, false );
 	}
 
 	/**
@@ -745,7 +745,7 @@ class Plugin {
 	 * Used by the Rosetta Roles plugin to invalidate local caches.
 	 */
 	public function update_projects_last_updated() {
-		update_option( 'wporg_projects_last_updated', time() );
+		update_option( 'wporg_projects_last_updated', time(), false );
 	}
 
 	/**
