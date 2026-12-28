@@ -128,12 +128,67 @@ class Send {
 
 		$context = stream_context_create( array(
 			'http' => array(
-				'method'  => 'POST',
-				'header'  => 'Content-Type: application/x-www-form-urlencoded' . PHP_EOL,
-				'content' => $content,
+				'method'        => 'POST',
+				'header'        => 'Content-Type: application/x-www-form-urlencoded' . PHP_EOL,
+				'content'       => $content,
+				// Return error responses too, so the status can be checked.
+				'ignore_errors' => true,
 			),
 		) );
 
-		return file_get_contents( $this->webhook, false, $context );
+		list( $status, $response, $retry_after ) = $this->post( $context );
+
+		// Slack allows about one message per second. Only wait where there's no visitor waiting too.
+		if ( 429 === $status && 'cli' === PHP_SAPI ) {
+			sleep( min( max( 1, $retry_after ), 30 ) );
+			list( $status, $response ) = $this->post( $context );
+		}
+
+		if ( 200 !== $status ) {
+			$reason = $status ? "HTTP {$status}" : 'no response';
+
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DevelopmentFunctions.error_log_trigger_error -- Routed to the error log via E_USER_WARNING; raw is fine.
+			trigger_error( "Slack message to {$channel} failed: {$reason}", E_USER_WARNING );
+			return false;
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Posts to the webhook.
+	 *
+	 * @param resource $context Stream context of the request.
+	 * @return array {
+	 *     @type int          $0 HTTP status, 0 if there was no response.
+	 *     @type string|false $1 Response body.
+	 *     @type int          $2 Seconds Slack asked to wait, 0 if it didn't.
+	 * }
+	 */
+	protected function post( $context ) {
+		// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- send() logs the failure.
+		set_error_handler( static fn() => true );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- This library runs without WordPress.
+		$stream = fopen( $this->webhook, 'r', false, $context );
+		restore_error_handler();
+
+		if ( ! $stream ) {
+			return array( 0, false, 0 );
+		}
+
+		$status      = 0;
+		$retry_after = 0;
+		foreach ( stream_get_meta_data( $stream )['wrapper_data'] ?? array() as $header ) {
+			if ( preg_match( '!^HTTP/\S+ (\d+)!i', $header, $m ) ) {
+				$status = (int) $m[1];
+			} elseif ( preg_match( '!^Retry-After:\s*(\d+)!i', $header, $m ) ) {
+				$retry_after = (int) $m[1];
+			}
+		}
+
+		$response = stream_get_contents( $stream );
+		fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- This library runs without WordPress.
+
+		return array( $status, $response, $retry_after );
 	}
 }

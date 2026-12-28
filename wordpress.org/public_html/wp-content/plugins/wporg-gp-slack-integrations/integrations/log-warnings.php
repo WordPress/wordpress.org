@@ -21,6 +21,20 @@ class WPorg_GP_Slack_Log_Warnings {
 	 */
 	private $warned = array();
 
+	/**
+	 * Most warnings to send in one Slack message.
+	 *
+	 * @var int
+	 */
+	const WARNINGS_PER_MESSAGE = 10;
+
+	/**
+	 * Warnings that haven't been sent to Slack yet.
+	 *
+	 * @var string[]
+	 */
+	private $queue = array();
+
 	public function __construct() {
 		if ( ! defined( 'GLOTPRESS_SLACK_WEBHOOK' ) ) {
 			return;
@@ -29,6 +43,7 @@ class WPorg_GP_Slack_Log_Warnings {
 		add_action( 'gp_warning_discarded', array( $this, 'warning_discarded' ), 10, 5 );
 		add_action( 'gp_translation_created', array( $this, 'translation_created' ) );
 		add_action( 'gp_translation_saved', array( $this, 'translation_saved' ) );
+		add_action( 'shutdown', array( $this, 'send_queue' ) );
 	}
 
 	/**
@@ -120,6 +135,24 @@ class WPorg_GP_Slack_Log_Warnings {
 
 			$message .= "*Warning:* {$warnings}\n\t*Original:* {$original_string}\n\t*Translation:* {$translation_string}\n";
 		}
+
+		// Bulk edits and imports can save many translations at once, and Slack limits how often we can post.
+		$this->queue[] = $message;
+		if ( count( $this->queue ) >= self::WARNINGS_PER_MESSAGE ) {
+			$this->send_queue();
+		}
+	}
+
+	/**
+	 * Sends the queued warnings to Slack in one message.
+	 */
+	public function send_queue() {
+		if ( ! $this->queue ) {
+			return;
+		}
+
+		$message     = implode( "\n", $this->queue );
+		$this->queue = array();
 
 		$this->slack( $message );
 	}
