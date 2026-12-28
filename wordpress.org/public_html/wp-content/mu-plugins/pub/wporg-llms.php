@@ -75,6 +75,9 @@ WordPress is software you own. It runs on your own hosting, stores content in yo
 
 ## AI and Agentic Development
 
+- [WordPress guide for AI agents](https://wordpress.org/agents/): Official guide that teaches AI agents to plan, build, and ship WordPress sites, with a ready-to-copy prompt
+- [Agent guide entry file](https://raw.githubusercontent.com/WordPress/agent-guide/trunk/guide/skill.md): Short Markdown file for agents to read first; it points to the right file for each task
+- [Full agent guide in one file](https://raw.githubusercontent.com/WordPress/agent-guide/trunk/guide/llms-full.txt): The complete guide, for agents that can't open links one at a time
 - [REST API Handbook](https://developer.wordpress.org/rest-api/): Official reference for the WordPress REST API — the foundation for headless, agentic, and programmatic integrations
 - [Introducing the WordPress MCP Adapter](https://developer.wordpress.org/news/2026/02/from-abilities-to-ai-agents-introducing-the-wordpress-mcp-adapter/): How AI agents connect to WordPress via the Model Context Protocol
 - [Block Editor as a framework](https://developer.wordpress.org/block-editor/reference-guides/packages/): JavaScript packages for building rich editing experiences, including AI-assisted tools
