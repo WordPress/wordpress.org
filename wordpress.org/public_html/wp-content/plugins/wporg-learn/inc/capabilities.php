@@ -17,6 +17,7 @@ if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 	add_action( 'init', __NAMESPACE__ . '\add_or_update_lesson_plan_editor_role' );
 	add_action( 'init', __NAMESPACE__ . '\add_or_update_workshop_reviewer_role' );
 }
+add_action( 'updated_option', __NAMESPACE__ . '\sync_roles_on_editor_cap_change', 10, 3 );
 
 /**
  * Assign custom post type caps to roles based on their equivalents for the 'post' post type.
@@ -367,4 +368,37 @@ function get_workshop_reviewer_role_caps() {
 	$role_caps['promote_users'] = true;
 
 	return $role_caps;
+}
+
+/**
+ * Re-sync dependent Learn roles immediately whenever the editor role's capabilities change.
+ *
+ * @param string $option    Name of the updated option.
+ * @param mixed  $old_value The old option value.
+ * @param mixed  $value     The new option value.
+ *
+ * @return void
+ */
+function sync_roles_on_editor_cap_change( $option, $old_value, $value ) {
+	static $syncing = false;
+
+	if ( $syncing || ! str_ends_with( (string) $option, 'user_roles' ) || wp_roles()->role_key !== $option ) {
+		return;
+	}
+
+	$old_caps = is_array( $old_value ) && isset( $old_value['editor']['capabilities'] ) ? $old_value['editor']['capabilities'] : null;
+	$new_caps = is_array( $value ) && isset( $value['editor']['capabilities'] ) ? $value['editor']['capabilities'] : null;
+
+	if ( $old_caps === $new_caps || null === $new_caps ) {
+		return;
+	}
+
+	$syncing = true;
+	try {
+		wp_roles()->for_site();
+		add_or_update_lesson_plan_editor_role();
+		add_or_update_workshop_reviewer_role();
+	} finally {
+		$syncing = false;
+	}
 }
