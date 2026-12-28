@@ -38,9 +38,18 @@ class Plugin {
 	 * Initializes the plugin.
 	 */
 	public function plugins_loaded() {
-		if ( file_exists( WPORGPATH . 'wp-content/plugins/plugin-directory/class-template.php' ) ) {
-			include_once WPORGPATH . 'wp-content/plugins/plugin-directory/class-template.php';
-		}
+		spl_autoload_register(
+			static function ( $class_name ) {
+				if ( 'WordPressdotorg\Plugin_Directory\Template' !== $class_name ) {
+					return;
+				}
+
+				$template_file = WPORGPATH . 'wp-content/plugins/plugin-directory/class-template.php';
+				if ( file_exists( $template_file ) ) {
+					include_once $template_file;
+				}
+			}
+		);
 
 		add_action( 'template_redirect', [ $this, 'register_routes' ], 5 );
 		add_filter( 'gp_locale_glossary_path_prefix', [ $this, 'set_locale_glossary_path_prefix' ] );
