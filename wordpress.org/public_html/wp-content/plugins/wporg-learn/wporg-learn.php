@@ -73,7 +73,6 @@ function get_views_path() {
  * @return void
  */
 function load_files() {
-	require_once get_includes_path() . 'admin.php';
 	require_once get_includes_path() . 'blocks.php';
 	require_once get_includes_path() . 'capabilities.php';
 	require_once get_includes_path() . 'class-markdown-import.php';
@@ -91,9 +90,16 @@ function load_files() {
 	require_once get_includes_path() . 'upload.php';
 	require_once get_includes_path() . 'utils.php';
 	require_once get_includes_path() . 'activity-kit-rest.php';
-	require_once get_includes_path() . 'activity-kit-settings.php';
-	require_once get_includes_path() . 'activity-kit-stats-page.php';
-	require_once get_includes_path() . 'activity-kit-import.php';
+
+	if ( is_admin() ) {
+		require_once get_includes_path() . 'admin.php';
+		require_once get_includes_path() . 'activity-kit-settings.php';
+		require_once get_includes_path() . 'activity-kit-stats-page.php';
+	}
+
+	if ( defined( 'WP_CLI' ) && WP_CLI ) {
+		require_once get_includes_path() . 'activity-kit-import.php';
+	}
 }
 
 /**
