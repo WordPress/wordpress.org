@@ -74,11 +74,16 @@ function add_existing_user_to_site() {
 		$redirect = add_query_arg( array( 'update' => 'addexisting' ), 'user-new.php' );
 	} else {
 		$new_user_key = wp_generate_password( 20, false );
-		add_option( 'new_user_' . $new_user_key, array(
-			'user_id' => $user_id,
-			'email'   => $user_details->user_email,
-			'role'    => $requested_role,
-		) );
+		add_option(
+			'new_user_' . $new_user_key,
+			array(
+				'user_id' => $user_id,
+				'email'   => $user_details->user_email,
+				'role'    => $requested_role,
+			),
+			'',
+			false
+		);
 
 		$roles = get_editable_roles();
 		$role  = $roles[ $requested_role ];
