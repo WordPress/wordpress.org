@@ -22,7 +22,10 @@ require_once dirname( __FILE__ ) . '/src/class-restapi.php';
 require_once dirname( __FILE__ ) . '/src/class-display.php';
 
 add_action( 'init', array( 'PTR\Content_Model', 'action_init_register_post_type' ) );
-add_action( 'init', array( 'PTR\Content_Model', 'action_init_register_role' ) );
+register_activation_hook( __FILE__, array( 'PTR\Content_Model', 'action_init_register_role' ) );
+if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+	add_action( 'init', array( 'PTR\Content_Model', 'action_init_register_role' ) );
+}
 add_action( 'init', array( 'PTR\Display', 'action_init_register_shortcode' ) );
 add_action( 'get_post_metadata', array( 'PTR\Display', 'filter_get_post_metadata' ), 10, 4 );
 add_action( 'body_class', array( 'PTR\Display', 'filter_body_class' ) );

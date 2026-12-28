@@ -141,23 +141,37 @@ class Content_Model {
 				)
 			);
 		}
-		$role = get_role( 'test-reporter' );
+		$reporter_caps = array(
+			'edit_results',
+			'publish_results',
+			'edit_rtc_perf_results',
+			'publish_rtc_perf_results',
+		);
+		$role          = get_role( 'test-reporter' );
 		if ( $role ) {
-			$role->add_cap( 'edit_results' );
-			$role->add_cap( 'publish_results' );
-			$role->add_cap( 'edit_rtc_perf_results' );
-			$role->add_cap( 'publish_rtc_perf_results' );
+			foreach ( $reporter_caps as $cap ) {
+				if ( ! $role->has_cap( $cap ) ) {
+					$role->add_cap( $cap );
+				}
+			}
 		}
-		$role = get_role( 'administrator' );
+		$admin_caps = array(
+			'edit_results',
+			'edit_others_results',
+			'publish_results',
+			'read_private_results',
+			'edit_rtc_perf_results',
+			'edit_others_rtc_perf_results',
+			'publish_rtc_perf_results',
+			'read_private_rtc_perf_results',
+		);
+		$role       = get_role( 'administrator' );
 		if ( $role ) {
-			$role->add_cap( 'edit_results' );
-			$role->add_cap( 'edit_others_results' );
-			$role->add_cap( 'publish_results' );
-			$role->add_cap( 'read_private_results' );
-			$role->add_cap( 'edit_rtc_perf_results' );
-			$role->add_cap( 'edit_others_rtc_perf_results' );
-			$role->add_cap( 'publish_rtc_perf_results' );
-			$role->add_cap( 'read_private_rtc_perf_results' );
+			foreach ( $admin_caps as $cap ) {
+				if ( ! $role->has_cap( $cap ) ) {
+					$role->add_cap( $cap );
+				}
+			}
 		}
 	}
 
