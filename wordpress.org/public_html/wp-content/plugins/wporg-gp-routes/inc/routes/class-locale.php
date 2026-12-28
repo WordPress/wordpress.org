@@ -135,6 +135,10 @@ class Locale extends GP_Route {
 		$filter       = $paged_sub_projects['filter'];
 		unset( $paged_sub_projects );
 
+		if ( $page > 1 && empty( $sub_projects ) ) {
+			return $this->die_with_404();
+		}
+
 		$project_status = $project_icons = array();
 		foreach ( $sub_projects as $key => $sub_project ) {
 			$project_status[ $sub_project->id ] = $this->get_project_status( $sub_project, $locale_slug, $set_slug );
@@ -144,11 +148,11 @@ class Locale extends GP_Route {
 		$contributors_count = Plugin::get_contributors_count();
 
 		$can_create_locale_glossary = GP::$permission->current_user_can( 'admin' );
-		$locale_glossary_translation_set = GP::$translation_set->by_project_id_slug_and_locale( 0, $set_slug, $locale_slug );
-		$locale_glossary = false;
-		if ( $locale_glossary_translation_set ) {
-			$locale_glossary = GP::$glossary->by_set_id( $locale_glossary_translation_set->id );
-		}
+
+		[
+			'translation_set' => $locale_glossary_translation_set,
+			'glossary'        => $locale_glossary,
+		] = $this->get_locale_glossary_details( $locale_slug, $set_slug );
 
 		$this->tmpl( 'locale-projects', get_defined_vars() );
 	}
@@ -208,8 +212,11 @@ class Locale extends GP_Route {
 		$locale_contributors = $this->get_locale_contributors( $sub_project, $locale_slug, $set_slug );
 
 		$can_create_locale_glossary = GP::$permission->current_user_can( 'admin' );
-		$locale_glossary_translation_set = GP::$translation_set->by_project_id_slug_and_locale( 0, $set_slug, $locale_slug );
-		$locale_glossary = GP::$glossary->by_set_id( $locale_glossary_translation_set->id );
+
+		[
+			'translation_set' => $locale_glossary_translation_set,
+			'glossary'        => $locale_glossary,
+		] = $this->get_locale_glossary_details( $locale_slug, $set_slug );
 
 		$this->tmpl( 'locale-project', get_defined_vars() );
 	}
@@ -308,6 +315,30 @@ class Locale extends GP_Route {
 			$locale,
 			2 // wp/dev
 		) );
+	}
+
+	/**
+	 * Retrieves the locale glossary and its translation set for a given locale and set.
+	 *
+	 * @param string $locale_slug Slug of the locale.
+	 * @param string $set_slug    Slug of the translation set.
+	 * @return array {
+	 *     @type GP_Translation_Set|false $translation_set The root translation set, if found.
+	 *     @type GP_Glossary|false        $glossary        The glossary instance, if found.
+	 * }
+	 */
+	private function get_locale_glossary_details( $locale_slug, $set_slug ) {
+		$translation_set = GP::$translation_set->by_project_id_slug_and_locale( 0, $set_slug, $locale_slug );
+		$glossary        = false;
+
+		if ( $translation_set ) {
+			$glossary = GP::$glossary->by_set_id( $translation_set->id );
+		}
+
+		return array(
+			'translation_set' => $translation_set,
+			'glossary'        => $glossary,
+		);
 	}
 
 	/**
@@ -727,6 +758,8 @@ class Locale extends GP_Route {
 		$r = wp_parse_args( $args, $defaults );
 		extract( $r, EXTR_SKIP );
 
+		$page = max( 1, (int) $page );
+
 		$limit_sql = '';
 		if ( $per_page ) {
 			$limit_sql = $wpdb->prepare( 'LIMIT %d, %d', ( $page - 1 ) * $per_page, $per_page );
@@ -825,7 +858,7 @@ class Locale extends GP_Route {
 			// Exclude projects which have an assigned editor.
 			if ( $without_editors ) {
 				$project_ids_with_editor = $wpdb->get_col( $wpdb->prepare(
-					"SELECT DISTINCT(project_id) FROM `translate_translation_editors` WHERE (locale = %s OR locale = 'all-locales') AND project_id != 0 AND user_id != %d",
+					"SELECT DISTINCT(project_id) FROM {$wpdb->wporg_translation_editors} WHERE (locale = %s OR locale = 'all-locales') AND project_id != 0 AND user_id != %d",
 					$locale,
 					$user_id
 				) );
@@ -886,12 +919,12 @@ class Locale extends GP_Route {
 				break;
 
 			case 'strings-waiting-and-fuzzy':
-				$stats_where    .= ' AND stats.has_pending = 1';
+				$stats_where     = ' AND stats.has_pending = 1';
 				$filter_order_by = "tp.path LIKE 'wp/%%' DESC, (stats.fuzzy + stats.waiting) $sort_order, tp.name ASC";
 				break;
 
 			case 'strings-waiting-and-fuzzy-by-modified-date':
-				$stats_where    .= ' AND stats.has_pending = 1 AND stats.date_modified > "0000-00-00 00:00:00"';
+				$stats_where     = ' AND stats.has_pending = 1 AND stats.date_modified > "0000-00-00 00:00:00"';
 				$filter_order_by = "stats.date_modified $sort_order, tp.name ASC";
 				break;
 
@@ -979,9 +1012,12 @@ class Locale extends GP_Route {
 				// Fall through to include both Themes and Plugins
 			case 'wp-themes':
 				// Theme favorites are stored as theme slugs, these map 1:1 to GlotPress projects.
-				$theme_favorites = array_map( function( $slug ) {
-					return "wp-themes/$slug";
-				}, (array) get_user_meta( $user_id, 'theme_favorites', true ) );
+				$theme_favorites = array_map(
+					function ( $slug ) {
+						return "wp-themes/$slug";
+					},
+					array_filter( (array) get_user_meta( $user_id, 'theme_favorites', true ) )
+				);
 
 				if ( 'wp-themes' === $project_slug ) {
 					return $theme_favorites;
@@ -989,9 +1025,12 @@ class Locale extends GP_Route {
 
 			case 'wp-plugins':
 				// Plugin favorites are stored as plugin slugs, these map 1:1 to GlotPress projects.
-				$plugin_favorites = array_map( function( $slug ) {
-					return "wp-plugins/$slug";
-				}, (array) get_user_meta( $user_id, 'plugin_favorites', true ) );
+				$plugin_favorites = array_map(
+					function ( $slug ) {
+						return "wp-plugins/$slug";
+					},
+					array_filter( (array) get_user_meta( $user_id, 'plugin_favorites', true ) )
+				);
 
 				if ( 'wp-plugins' === $project_slug ) {
 					return $plugin_favorites;
