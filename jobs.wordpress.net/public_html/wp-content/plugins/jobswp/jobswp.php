@@ -12,7 +12,9 @@ defined( 'ABSPATH' ) or die();
 require_once __DIR__ . '/class-jobs-dot-wp-digest.php';
 require_once( dirname( __FILE__ ) . '/jobswp-captcha.php' );
 require_once( dirname( __FILE__ ) . '/jobswp-contact-form.php' );
-require_once( dirname( __FILE__ ) . '/jobswp-moderation.php' );
+if ( is_admin() ) {
+	require_once( dirname( __FILE__ ) . '/jobswp-moderation.php' );
+}
 require_once( dirname( __FILE__ ) . '/jobswp-template.php' );
 require_once( dirname( __FILE__ ) . '/jobswp-walker.php' );
 
@@ -117,9 +119,11 @@ class Jobs_Dot_WP {
 		add_action( 'pre_get_posts',                  array( $this, 'add_jobs_to_feed' ) );
 
 		// For enabling admin job post type searches to also search custom fields.
-		add_filter( 'posts_join',                     array( $this, 'admin_search_job_posts_join' ), 10, 2 );
-		add_filter( 'posts_search',                   array( $this, 'admin_search_job_posts_search' ), 10, 2 );
-		add_filter( 'posts_request',                  array( $this, 'admin_search_job_posts_request' ), 10, 2 );
+		if ( is_admin() ) {
+			add_filter( 'posts_join',                     array( $this, 'admin_search_job_posts_join' ), 10, 2 );
+			add_filter( 'posts_search',                   array( $this, 'admin_search_job_posts_search' ), 10, 2 );
+			add_filter( 'posts_request',                  array( $this, 'admin_search_job_posts_request' ), 10, 2 );
+		}
 
 		foreach ( [ 'the_content', 'the_title', 'single_post_title' ] as $filter ) {
 			add_filter( $filter,                  array( $this, 'proper_project_names_dangit' ) );
@@ -131,7 +135,9 @@ class Jobs_Dot_WP {
 		add_action( 'save_post_job',                  array( $this, 'email_job_poster' ), 10, 3 );
 		add_action( 'wp',                             array( $this, 'maybe_remove_job' ) );
 		$this->save_job();
-		$this->schedule_job_pruning();
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			$this->schedule_job_pruning();
+		}
 
 		add_action( 'jobswp_scheduled_job_pruning',   array( $this, 'scheduled_job_pruning' ) );
 
