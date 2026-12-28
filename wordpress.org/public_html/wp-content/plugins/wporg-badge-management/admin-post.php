@@ -111,7 +111,7 @@ function save_settings() {
 
 	// Note to team.
 	$note_to_team = isset( $_POST['note_to_team'] ) ? sanitize_textarea_field( wp_unslash( $_POST['note_to_team'] ) ) : '';
-	update_option( 'wporg_profile_badge_note_to_team', $note_to_team );
+	update_option( 'wporg_profile_badge_note_to_team', $note_to_team, false );
 
 	if ( null !== $required_cap ) {
 		update_option( 'wporg_profile_badge_required_cap', $required_cap );
@@ -121,7 +121,7 @@ function save_settings() {
 	if ( is_super_admin() ) {
 		$badges = isset( $_POST['badges'] ) ? array_map( 'sanitize_text_field', (array) wp_unslash( $_POST['badges'] ) ) : array();
 		$badges = array_intersect( $badges, array_keys( get_badges() ) );
-		update_option( 'wporg_profile_badges', $badges );
+		update_option( 'wporg_profile_badges', $badges, false );
 	}
 
 	wp_safe_redirect( wp_get_referer() );
