@@ -120,8 +120,9 @@ class Stats_Report {
 			date( 'Y-m-d', strtotime( $args['date'] ) )
 		) );
 
+		// A LEFT JOIN, to start from the plugins closed in the interval instead of every close reason. HAVING drops those without a reason.
 		$stats[ 'plugin_delist_reasons' ] = array_column( $wpdb->get_results( $wpdb->prepare(
-			"SELECT reason.meta_value as reason, COUNT(*) as count FROM $wpdb->postmeta closed_date JOIN $wpdb->postmeta reason ON closed_date.post_id = reason.post_id AND reason.meta_key = '_close_reason' WHERE closed_date.meta_key = 'plugin_closed_date' AND closed_date.meta_value >= %s AND closed_date.meta_value < %s GROUP BY reason.meta_value",
+			"SELECT reason.meta_value as reason, COUNT(reason.meta_id) as count FROM $wpdb->postmeta closed_date LEFT JOIN $wpdb->postmeta reason ON closed_date.post_id = reason.post_id AND reason.meta_key = '_close_reason' WHERE closed_date.meta_key = 'plugin_closed_date' AND closed_date.meta_value >= %s AND closed_date.meta_value < %s GROUP BY reason.meta_value HAVING count > 0",
 			date( 'Y-m-d', strtotime( $args['date'] ) - ( $args['num_days'] * DAY_IN_SECONDS ) ),
 			date( 'Y-m-d', strtotime( $args['date'] ) )
 		) ), 'count', 'reason' );
@@ -153,8 +154,16 @@ class Stats_Report {
 			"SELECT COUNT(*) FROM $wpdb->posts WHERE `post_type` = 'plugin' AND `post_status` = 'pending'"
 		);
 
-		// Break down the plugins in the queue by whom we're waiting on, from WordPress.org's copy of the conversations.
+		/*
+		 * Break down the plugins in the queue by whom we're waiting on, from WordPress.org's copy of the conversations.
+		 *
+		 * The conversations' slugs are latin1. Without CONVERT(), a utf8mb4 post_name can't use their index, and each plugin
+		 * reads every conversation. The post types let the posts' index find the pending ones.
+		 */
+		$post_types = array_values( get_post_types() );
+
 		$stats['in_queue_pending_why'] = $wpdb->get_row(
+			// phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The placeholders are added for each post type.
 			$wpdb->prepare(
 				'SELECT
 					SUM( IF( active = 0 AND closed > 0, 1, 0 ) ) AS `author`,
@@ -166,14 +175,15 @@ class Stats_Report {
 						SUM( IF( emails.status = "closed", 1, 0 ) ) AS `closed`,
 						SUM( IF( emails.status = "active", 1, 0 ) ) AS `active`
 					FROM %i p
-						LEFT JOIN %i meta ON meta.meta_key = "plugins" AND meta.meta_value = p.post_name
+						LEFT JOIN %i meta ON meta.meta_key = "plugins" AND meta.meta_value = CONVERT( p.post_name USING latin1 )
 						LEFT JOIN %i emails ON meta.helpscout_id = emails.id
-					WHERE p.post_status = "pending"
+					WHERE p.post_type IN ( ' . implode( ', ', array_fill( 0, count( $post_types ), '%s' ) ) . ' ) AND p.post_status = "pending"
 					GROUP BY p.ID
 				) subquery',
 				$wpdb->posts,
 				"{$wpdb->base_prefix}helpscout_meta",
-				"{$wpdb->base_prefix}helpscout"
+				"{$wpdb->base_prefix}helpscout",
+				...$post_types
 			),
 			ARRAY_A
 		);
