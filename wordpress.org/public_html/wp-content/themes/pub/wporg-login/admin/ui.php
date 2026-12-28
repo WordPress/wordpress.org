@@ -658,4 +658,5 @@ add_action( 'load-toplevel_page_user-registrations', function() {
 	$url = add_query_arg( 'action', 'blocked_account', $url );
 	wp_safe_redirect( $url );
 	exit;
-} );
+}
+);
