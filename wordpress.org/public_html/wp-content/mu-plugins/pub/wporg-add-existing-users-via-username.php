@@ -12,6 +12,10 @@
 
 namespace WordPressdotorg\AddViaUsername;
 
+if ( ! is_admin() ) {
+	return;
+}
+
 /**
  * Outputs inline scripts in the footer to replace labels and descriptions.
  */
