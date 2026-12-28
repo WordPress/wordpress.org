@@ -63,7 +63,9 @@ class Jobs_Dot_WP_Digest {
 	 * @return void
 	 */
 	public static function init(): void {
-		add_action( 'init', array( __CLASS__, 'schedule' ) );
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			add_action( 'init', array( __CLASS__, 'schedule' ) );
+		}
 		add_action( self::CRON_HOOK, array( __CLASS__, 'publish_digests' ) );
 		add_action( 'created_job_category', array( __CLASS__, 'set_up_categories' ), 10, 0 );
 
