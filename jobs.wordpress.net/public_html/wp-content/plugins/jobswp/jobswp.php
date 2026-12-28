@@ -13,7 +13,7 @@ require_once __DIR__ . '/class-jobs-dot-wp-digest.php';
 require_once( dirname( __FILE__ ) . '/jobswp-captcha.php' );
 require_once( dirname( __FILE__ ) . '/jobswp-contact-form.php' );
 if ( is_admin() ) {
-	require_once( dirname( __FILE__ ) . '/jobswp-moderation.php' );
+	require_once __DIR__ . '/jobswp-moderation.php';
 }
 require_once( dirname( __FILE__ ) . '/jobswp-template.php' );
 require_once( dirname( __FILE__ ) . '/jobswp-walker.php' );
@@ -120,9 +120,9 @@ class Jobs_Dot_WP {
 
 		// For enabling admin job post type searches to also search custom fields.
 		if ( is_admin() ) {
-			add_filter( 'posts_join',                     array( $this, 'admin_search_job_posts_join' ), 10, 2 );
-			add_filter( 'posts_search',                   array( $this, 'admin_search_job_posts_search' ), 10, 2 );
-			add_filter( 'posts_request',                  array( $this, 'admin_search_job_posts_request' ), 10, 2 );
+			add_filter( 'posts_join', array( $this, 'admin_search_job_posts_join' ), 10, 2 );
+			add_filter( 'posts_search', array( $this, 'admin_search_job_posts_search' ), 10, 2 );
+			add_filter( 'posts_request', array( $this, 'admin_search_job_posts_request' ), 10, 2 );
 		}
 
 		foreach ( [ 'the_content', 'the_title', 'single_post_title' ] as $filter ) {
