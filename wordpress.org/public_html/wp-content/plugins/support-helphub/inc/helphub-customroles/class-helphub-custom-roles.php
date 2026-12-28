@@ -110,7 +110,7 @@ class HelpHub_Custom_Roles {
 		$this->file = $file;
 		$this->dir  = dirname( $this->file );
 
-		add_action( 'admin_init', array( $this, 'add_helphub_customrole' ) );
+		add_action( 'init', array( $this, 'add_helphub_customrole' ), 0 );
 
 		add_action( 'admin_init', array( $this, 'hh_restrict_admin_pages' ), 0 );
 
@@ -220,6 +220,10 @@ class HelpHub_Custom_Roles {
 		$default_editorroles = $wp_roles->get_role( 'editor' );
 		if ( $default_editorroles ) {
 			$wp_roles->add_role( $role, __( 'HelpHub Editor', 'wporg-forums' ), $default_editorroles->capabilities );
+
+			if ( did_action( 'set_current_user' ) ) {
+				wp_get_current_user()->get_role_caps();
+			}
 		}
 	}
 }
