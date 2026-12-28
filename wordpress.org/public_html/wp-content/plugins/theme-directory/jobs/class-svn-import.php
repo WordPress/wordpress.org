@@ -112,7 +112,7 @@ class SVN_Import {
 			wp_schedule_single_event( time(), 'theme_directory_svn_import', array( $change ) );
 		}
 
-		update_option( 'svn_import_last_revision', $current_revision );
+		update_option( 'svn_import_last_revision', $current_revision, false );
 	}
 
 	/**

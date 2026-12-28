@@ -55,7 +55,7 @@ class Trac_Sync {
 
 		$trac         = new \Trac( 'themetracbot', THEME_TRACBOT_PASSWORD, 'https://themes.trac.wordpress.org/login/xmlrpc' );
 		$last_request = get_option( 'wporg-themes-last-trac-sync', strtotime( '-2 days' ) );
-		update_option( 'wporg-themes-last-trac-sync', time() );
+		update_option( 'wporg-themes-last-trac-sync', time(), false );
 
 		// Migrate approved theme updates whose release delay has elapsed to live on Trac,
 		// so the sync below imports them as it would any other newly-live ticket.
