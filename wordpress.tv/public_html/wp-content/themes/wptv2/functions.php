@@ -302,7 +302,7 @@ class WordPressTV_Theme {
 	 */
 	function posts_per_page( $query ) {
 		$posts_per_page = $query->get( 'posts_per_page' );
-		if ( ! $query->is_main_query() || ! empty( $posts_per_page ) ) {
+		if ( is_admin() || ! $query->is_main_query() || ! empty( $posts_per_page ) ) {
 			return;
 		}
 
