@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param \WP_Query $query The query.
  */
 function posts_per_page( $query ) {
-	if ( ! $query->is_main_query() || ! empty( $query->get( 'posts_per_page' ) ) ) {
+	if ( is_admin() || ! $query->is_main_query() || ! empty( $query->get( 'posts_per_page' ) ) ) {
 		return;
 	}
 
