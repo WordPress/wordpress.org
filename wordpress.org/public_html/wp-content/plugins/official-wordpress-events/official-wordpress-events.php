@@ -87,7 +87,9 @@ class Official_WordPress_Events {
 	 */
 	public function __construct() {
 		add_action( 'wp_enqueue_scripts',               array( $this, 'enqueue_scripts'       ) );
-		add_action( 'init',                             array( $this, 'schedule_cron_jobs'    ) );
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			add_action( 'init', array( $this, 'schedule_cron_jobs' ) );
+		}
 		add_action( 'owpe_prime_events_cache',          array( $this, 'prime_events_cache'    ) );
 		add_action( 'owpe_mark_deleted_meetups',        array( $this, 'mark_deleted_meetups'  ) );
 		add_action( 'owpe_mark_postponed_wordcamps',    array( $this, 'mark_postponed_wordcamps' ) );
@@ -99,8 +101,8 @@ class Official_WordPress_Events {
 	/**
 	 * Schedule cron jobs.
 	 *
-	 * This needs to run on the `init` action, because Cavalcade isn't fully loaded before that, and events
-	 * wouldn't be scheduled.
+	 * This runs on `init` (once Cavalcade is loaded), restricted to admin, cron, and WP-CLI requests
+	 * to avoid checking scheduled events on every frontend request.
 	 *
 	 * @see https://dotorg.trac.wordpress.org/changeset/15351/
 	 */
