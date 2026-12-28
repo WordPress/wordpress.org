@@ -41,9 +41,11 @@ add_action( 'wporg_learn_update_course_average_grades', __NAMESPACE__ . '\schedu
 add_action( 'wporg_learn_update_course_average_grade', __NAMESPACE__ . '\update_course_average_grade' );
 add_filter( 'sensei_duplicate_post_ignore_meta', __NAMESPACE__ . '\skip_duplicating_course_average_grade' );
 
-if ( ! wp_next_scheduled( 'wporg_learn_update_course_average_grades' ) ) {
-	wp_schedule_event( time(), 'daily', 'wporg_learn_update_course_average_grades' );
-}
+add_action( 'admin_init', function () {
+	if ( ! wp_next_scheduled( 'wporg_learn_update_course_average_grades' ) ) {
+		wp_schedule_event( time(), 'daily', 'wporg_learn_update_course_average_grades' );
+	}
+} );
 
 /**
  * Slugs in Sensei are translatable, which won't work for our site and the language switcher.
