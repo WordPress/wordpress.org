@@ -303,7 +303,7 @@ class Manager {
 
 		// Check to see if `WP_CORE_LATEST_RELEASE` has changed since we last ran.
 		if ( defined( 'WP_CORE_LATEST_RELEASE' ) && get_option( 'plugins_last_core_release_seen' ) !== WP_CORE_LATEST_RELEASE ) {
-			update_option( 'plugins_last_core_release_seen', WP_CORE_LATEST_RELEASE );
+			update_option( 'plugins_last_core_release_seen', WP_CORE_LATEST_RELEASE, false );
 
 			// If the next "Meta Sync" is more than 5 minutes away, perform one ASAP.
 			if ( wp_next_scheduled( 'plugin_directory_meta_sync' ) > ( time() + 5 * MINUTE_IN_SECONDS ) ) {
