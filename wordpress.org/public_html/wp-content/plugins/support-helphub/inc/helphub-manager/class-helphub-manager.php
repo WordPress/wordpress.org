@@ -105,7 +105,7 @@ class HelpHub_Manager {
 		$this->file = $file;
 		$this->dir  = dirname( $this->file );
 
-		$this->add_helphub_customrole();
+		add_action( 'admin_init', array( $this, 'add_helphub_customrole' ) );
 
 		add_action( 'bbp_template_after_user_profile', array( $this, 'helphub_profile_section' ) );
 
@@ -288,18 +288,16 @@ class HelpHub_Manager {
 	 * Adds a HelpHub custom role.
 	 */
 	public function add_helphub_customrole() {
+		$role     = 'helphub_manager';
+		$wp_roles = wp_roles();
 
-		// Load users library.
-		if ( ! function_exists( 'get_editable_roles' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/user.php';
+		// Bail early if the HelpHub Manager role is already added.
+		if ( $wp_roles->is_role( $role ) ) {
+			return;
 		}
-		get_editable_roles();
-		$role = 'helphub_manager';
 
-		// Check if the HelpHub Manager role is already added.
-		global $wp_roles;
 		$default_editorroles = $wp_roles->get_role( 'editor' );
-		if ( empty( $GLOBALS['wp_roles']->is_role( $role ) ) ) {
+		if ( $default_editorroles ) {
 			$wp_roles->add_role( $role, __( 'HelpHub Manager', 'wporg-forums' ), $default_editorroles->capabilities );
 
 			$wp_roles->add_cap( $role, 'edit_theme_options' );
