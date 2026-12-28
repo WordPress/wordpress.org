@@ -13,8 +13,10 @@ add_filter( 'user_has_cap', __NAMESPACE__ . '\set_caps_for_internal_notes' );
 add_filter( 'map_meta_cap', __NAMESPACE__ . '\map_meta_caps', 20, 4 ); // Needs to fire after meta caps in wporg-internal-notes.
 add_filter( 'editable_roles', __NAMESPACE__ . '\restrict_editable_roles' );
 add_action( 'load-user-new.php', __NAMESPACE__ . '\restrict_invited_user_role' );
-add_action( 'init', __NAMESPACE__ . '\add_or_update_lesson_plan_editor_role' );
-add_action( 'init', __NAMESPACE__ . '\add_or_update_workshop_reviewer_role' );
+if ( is_admin() ) {
+	add_action( 'init', __NAMESPACE__ . '\add_or_update_lesson_plan_editor_role' );
+	add_action( 'init', __NAMESPACE__ . '\add_or_update_workshop_reviewer_role' );
+}
 
 /**
  * Assign custom post type caps to roles based on their equivalents for the 'post' post type.
