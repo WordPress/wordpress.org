@@ -256,7 +256,7 @@ class Dropin {
 
 			// Set transient for throttle check (only on new, not edit)
 			if ( empty( $is_edit ) ) {
-				set_transient( '_bbp_' . bbp_current_author_ip() . '_last_posted', time() );
+				set_transient( '_bbp_' . bbp_current_author_ip() . '_last_posted', time(), max( HOUR_IN_SECONDS, (int) get_option( '_bbp_throttle_time', 10 ) ) );
 			}
 
 		} else {
@@ -380,7 +380,7 @@ class Dropin {
 
 			// Set transient for throttle check (only on new, not edit)
 			if ( empty( $is_edit ) ) {
-				set_transient( '_bbp_' . bbp_current_author_ip() . '_last_posted', time() );
+				set_transient( '_bbp_' . bbp_current_author_ip() . '_last_posted', time(), max( HOUR_IN_SECONDS, (int) get_option( '_bbp_throttle_time', 10 ) ) );
 			}
 
 		} else {
