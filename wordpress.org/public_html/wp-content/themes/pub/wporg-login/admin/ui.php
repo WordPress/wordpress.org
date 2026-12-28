@@ -629,7 +629,10 @@ function wporg_login_block_account( $user, $reason = '' ) {
 	return true;
 }
 
-add_action( 'load-toplevel_page_user-registrations', function() {
+/**
+ * Handles bulk actions on the User Registrations admin screen.
+ */
+function wporg_login_handle_user_registrations_bulk_actions() {
 	// Perform bulk actions.
 	$action = $_REQUEST['action'] ?? ( $_REQUEST['action2'] ?? '' );
 	if (
@@ -659,4 +662,4 @@ add_action( 'load-toplevel_page_user-registrations', function() {
 	wp_safe_redirect( $url );
 	exit;
 }
-);
+add_action( 'load-toplevel_page_user-registrations', 'wporg_login_handle_user_registrations_bulk_actions' );
