@@ -155,7 +155,7 @@ class Content_Model {
 				}
 			}
 		}
-		$admin_caps    = array(
+		$admin_caps = array(
 			'edit_results',
 			'edit_others_results',
 			'publish_results',
@@ -165,7 +165,7 @@ class Content_Model {
 			'publish_rtc_perf_results',
 			'read_private_rtc_perf_results',
 		);
-		$role          = get_role( 'administrator' );
+		$role       = get_role( 'administrator' );
 		if ( $role ) {
 			foreach ( $admin_caps as $cap ) {
 				if ( ! $role->has_cap( $cap ) ) {
