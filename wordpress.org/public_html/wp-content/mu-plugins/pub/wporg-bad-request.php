@@ -199,6 +199,7 @@ add_action( 'bp_template_redirect', function() {
 		'members_search',
 		'groups_search',
 		'blogs_search',
+		'sites_search', // The blogs component's default search arg.
 		'activity_search',
 		'forums_search',
 	];
