@@ -3,6 +3,7 @@
 namespace WordPressdotorg\GlotPress\Plugin_Directory\CLI;
 
 use GP;
+use GP_Locales;
 use stdClass;
 use WordPressdotorg\GlotPress\Plugin_Directory\Plugin;
 use WP_CLI;
@@ -261,6 +262,12 @@ class Set_Plugin_Project extends WP_CLI_Command {
 		foreach ( $translation_sets as $ts ) {
 			if ( isset( $existing_sets[ $ts->locale . ':' . $ts->slug ] ) ) {
 				// This translation set already exists.
+				continue;
+			}
+
+			$locale_slug = ( 'default' === $ts->slug ) ? $ts->locale : "{$ts->locale}/{$ts->slug}";
+			if ( ! GP_Locales::by_slug( $locale_slug ) ) {
+				// Skip sets whose locale/variant is no longer defined in GP_Locales (e.g. ca/valencia).
 				continue;
 			}
 
