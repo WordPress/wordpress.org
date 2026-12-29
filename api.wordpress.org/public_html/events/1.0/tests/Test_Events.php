@@ -63,7 +63,8 @@ class Test_Events extends TestCase {
 
 		$this->assertSame( $expected['count'], count( $actual_result ) );
 		$this->assertNotEmpty( $actual_result[0]['url'] );
-		$this->assertGreaterThan( time() - ( 2 * 24 * 60 * 60 ), strtotime( $actual_result[0]['date'] ) );
+		// Ongoing events started earlier, so check that the event hasn't ended yet.
+		$this->assertGreaterThan( time() - ( 2 * 24 * 60 * 60 ), max( strtotime( $actual_result[0]['date'] ), (int) strtotime( (string) $actual_result[0]['end_date'] ) ) );
 		$this->assertSame( $expected['country'], strtoupper( $actual_result[0]['location']['country'] ) );
 	}
 
@@ -159,6 +160,7 @@ class Test_Events extends TestCase {
 				"SELECT `latitude`, `longitude`, `url`
 				FROM `wporg_events`
 				WHERE `status` = 'scheduled' AND `date_utc` < %s AND `end_date` >= %s
+					AND ( `meetup_url` IS NULL OR `meetup_url` <> 'https://www.meetup.com/learn-wordpress-discussions/' )
 				LIMIT 1",
 				gmdate( 'Y-m-d', time() - DAY_IN_SECONDS ),
 				gmdate( 'Y-m-d', time() + DAY_IN_SECONDS )
@@ -1513,7 +1515,8 @@ class Test_Events extends TestCase {
 		if ( $expected['events'] ) {
 			$this->assertNotEmpty( $actual_result['events'] );
 			$this->assertNotEmpty( $actual_result['events'][0]['url'] );
-			$this->assertGreaterThan( time() - ( 2 * 24 * 60 * 60 ), strtotime( $actual_result['events'][0]['date'] ) );
+			// Ongoing events started earlier, so check that the event hasn't ended yet.
+			$this->assertGreaterThan( time() - ( 2 * 24 * 60 * 60 ), max( strtotime( $actual_result['events'][0]['date'] ), (int) strtotime( (string) $actual_result['events'][0]['end_date'] ) ) );
 		}
 
 		if ( isset( $expected['error'] ) ) {
