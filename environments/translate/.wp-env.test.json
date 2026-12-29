@@ -5,6 +5,7 @@
 		"GlotPress/GlotPress",
 		"https://downloads.wordpress.org/plugin/sqlite-object-cache.zip",
 		"../wordpress.org/public_html/wp-content/plugins/wporg-gp-translation-events",
+		"../wordpress.org/public_html/wp-content/plugins/wporg-gp-custom-stats",
 		"../wordpress.org/public_html/wp-content/plugins/wporg-gp-profiles"
 	],
 	"lifecycleScripts": {
