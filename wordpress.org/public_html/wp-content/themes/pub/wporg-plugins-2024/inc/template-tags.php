@@ -369,10 +369,12 @@ function the_previous_version_download( $post = null ) {
 
 	echo '<p>' . esc_html__( 'Please select a specific version to download.', 'wporg-plugins' ) . '</p>';
 
+	$releases = Plugin_Directory::get_releases( $post );
+
 	echo '<select class="previous-versions" onchange="getElementById(\'download-previous-link\').href=this.value;">';
 	foreach ( $tags as $version ) {
 		// Check the tag against the confirmed releases.
-		$release = Plugin_Directory::get_release( $post, $version );
+		$release = Plugin_Directory::find_release( $releases, $version );
 		if ( $release && ! $release['zips_built'] ) {
 			continue;
 		}
