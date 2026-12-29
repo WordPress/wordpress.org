@@ -54,6 +54,15 @@ suites:
     paths:
       - 'api.wordpress.org/public_html/events/1.0/**'
 
+  patterns-api:
+    type: standalone
+    name: Patterns API
+    working-directory: api.wordpress.org/public_html/patterns/1.0
+    # The e2e tests send requests to production, so they are run by hand.
+    phpunit-args: --exclude-group e2e
+    paths:
+      - 'api.wordpress.org/public_html/patterns/1.0/**'
+
   trac-pr:
     type: standalone
     name: Trac PR Syncer

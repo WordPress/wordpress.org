@@ -893,6 +893,17 @@ function wporg_themes_get_header_data( $theme_file ) {
 				'filename'   => wp_tempnam( 'style.css' ),
 			]
 		);
+
+		// An error page has no headers, and would be read as a theme without any.
+		if ( 200 !== wp_remote_retrieve_response_code( $request ) ) {
+			$error = is_wp_error( $request ) ? $request->get_error_message() : 'HTTP ' . wp_remote_retrieve_response_code( $request );
+
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped, WordPress.PHP.DevelopmentFunctions.error_log_trigger_error -- Routed to the error log via E_USER_WARNING; raw is fine.
+			trigger_error( "Could not read the theme headers from {$theme_file}: {$error}", E_USER_WARNING );
+
+			return false;
+		}
+
 		$theme_file = $request['filename'] ?? false;
 	}
 
