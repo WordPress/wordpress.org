@@ -1392,7 +1392,7 @@ class Plugin_Directory {
 			case 'plugin_contributors':
 			case 'plugin_committers':
 				$user = get_user_by( 'slug', $term->name );
-				$name = $user->display_name;
+				$name = $user ? $user->display_name : $name;
 				break;
 		}
 

@@ -400,12 +400,7 @@ class Plugin_Fields {
 		// Enhance plugin_contributors taxonomy terms with user data.
 		// These fields appear on each term in _embedded['wp:term'] when using ?_embed.
 		register_rest_field( 'plugin_contributors', 'display_name', [
-			'get_callback' => function ( array $term ): string {
-				$user = get_user_by( 'slug', $term['slug'] );
-
-				return $user ? $user->display_name : $term['name'];
-			},
-			'schema'       => [
+			'schema' => [
 				'description' => 'Display name of the contributor.',
 				'type'        => 'string',
 				'context'     => [ 'view', 'embed' ],
@@ -413,12 +408,7 @@ class Plugin_Fields {
 		] );
 
 		register_rest_field( 'plugin_contributors', 'avatar', [
-			'get_callback' => function ( array $term ): string {
-				$user = get_user_by( 'slug', $term['slug'] );
-
-				return $user ? get_avatar_url( $user->ID, [ 'size' => 96 ] ) : '';
-			},
-			'schema'       => [
+			'schema' => [
 				'description' => 'Avatar URL of the contributor.',
 				'type'        => 'string',
 				'context'     => [ 'view', 'embed' ],
@@ -426,12 +416,31 @@ class Plugin_Fields {
 		] );
 
 		register_rest_field( 'plugin_contributors', 'profile', [
-			'get_callback' => fn( array $term ): string => 'https://profiles.wordpress.org/' . $term['slug'] . '/',
-			'schema'       => [
+			'schema' => [
 				'description' => 'Profile URL of the contributor.',
 				'type'        => 'string',
 				'context'     => [ 'view', 'embed' ],
 			],
 		] );
+
+		// The values are set in add_contributor_fields(), as get_callback only receives the fields in `?_fields`.
+		add_filter( 'rest_prepare_plugin_contributors', [ __CLASS__, 'add_contributor_fields' ], 10, 2 );
+	}
+
+	/**
+	 * Add the user data to a contributor. Fields that weren't requested are removed by core afterwards.
+	 *
+	 * @param \WP_REST_Response $response The response object.
+	 * @param \WP_Term          $term     The contributor.
+	 * @return \WP_REST_Response
+	 */
+	public static function add_contributor_fields( $response, $term ) {
+		$user = get_user_by( 'slug', $term->slug );
+
+		$response->data['display_name'] = $user ? $user->display_name : $term->name;
+		$response->data['avatar']       = $user ? get_avatar_url( $user->ID, [ 'size' => 96 ] ) : '';
+		$response->data['profile']      = 'https://profiles.wordpress.org/' . $term->slug . '/';
+
+		return $response;
 	}
 }
