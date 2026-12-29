@@ -74,6 +74,7 @@ class Plugin {
 	 * Removes:
 	 *  - API: /languages
 	 *  - API: /languages/$locale
+	 *  - API: /languages/$locale/$path
 	 *  - /languages/$locale
 	 *  - /languages/$locale
 	 *  - /languages/$locale/$path
@@ -120,6 +121,7 @@ class Plugin {
 			// Delete default routes.
 			GP::$router->remove( '/languages' );
 			GP::$router->remove( "/languages/$locale" );
+			GP::$router->remove( "/languages/$locale/$path" ); // Loads every translation set of the locale.
 			GP::$router->remove( '/profile' );
 		} else {
 			// Delete default routes.
