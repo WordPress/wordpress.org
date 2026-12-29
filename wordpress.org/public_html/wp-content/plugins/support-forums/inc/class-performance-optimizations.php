@@ -10,6 +10,13 @@ class Performance_Optimizations {
 	var $query = null;
 	var $bound_id = array();
 
+	/**
+	 * Whether counting the topics of each tag is deferred.
+	 *
+	 * @var bool
+	 */
+	private $deferred_tag_counts = false;
+
 	function __construct() {
 		// Remove query to get adjacent posts.
 		remove_action( 'wp_head', 'adjacent_posts_rel_link_wp_head', 10 );
@@ -62,6 +69,12 @@ class Performance_Optimizations {
 		add_filter( 'bbp_edit_topic_pre_insert',       array( $this, 'limit_topic_tag_creation' ) );
 		add_filter( 'bbp_new_reply_pre_set_terms',     array( $this, 'limit_topic_reply_tag_creation' ) );
 		add_filter( 'bbp_edit_reply_pre_set_terms',    array( $this, 'limit_topic_reply_tag_creation' ) );
+
+		// Count the topics of each tag once when merging tags, not after every topic.
+		add_action( 'bbp_post_request', array( $this, 'defer_topic_tag_counts' ), 0 );
+		add_action( 'bbp_merge_topic_tag', array( $this, 'update_deferred_topic_tag_counts' ), 0 );
+		add_action( 'bbp_post_request', array( $this, 'update_deferred_topic_tag_counts' ), 2 );
+		add_action( 'shutdown', array( $this, 'update_deferred_topic_tag_counts' ), 0 );
 
 		// Add some caching on count_users().
 		add_filter( 'pre_count_users', array( $this, 'cache_count_users' ), 10, 3 );
@@ -662,6 +675,30 @@ class Performance_Optimizations {
 		}
 
 		return $existing_terms;
+	}
+
+	/**
+	 * Defer counting the topics of each tag while two tags are merged.
+	 *
+	 * @param string $action The requested action.
+	 */
+	public function defer_topic_tag_counts( $action ) {
+		if ( 'bbp-merge-topic-tag' === $action ) {
+			$this->deferred_tag_counts = true;
+			wp_defer_term_counting( true );
+		}
+	}
+
+	/**
+	 * Count the topics of the merged tags.
+	 *
+	 * This runs before the redirect after a merge, after an error, and when the request ends early.
+	 */
+	public function update_deferred_topic_tag_counts() {
+		if ( $this->deferred_tag_counts ) {
+			$this->deferred_tag_counts = false;
+			wp_defer_term_counting( false );
+		}
 	}
 
 	/**
