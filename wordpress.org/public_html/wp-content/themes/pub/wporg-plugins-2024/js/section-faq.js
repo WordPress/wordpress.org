@@ -4,7 +4,7 @@
 	questions
 		.each( function ( index, question ) {
 			const $question = $( question ),
-				$button = $( '<button />' ),
+				$button = $( '<button type="button" aria-expanded="false" />' ),
 				$h3 = $( '<h3 />' );
 
 			$question.html( $h3.html( $button.text( $question.text() ) ) );
@@ -22,8 +22,10 @@
 
 				$question
 					.siblings( '.open' )
-					.toggleClass( 'open' )
+					.removeClass( 'open' )
+					.find( 'button' )
 					.attr( 'aria-expanded', false )
+					.end()
 					.next( 'dd' )
 					.slideToggle( {
 						duration: 200,
@@ -39,9 +41,9 @@
 
 			$question
 				.toggleClass( 'open' )
-				.attr( 'aria-expanded', function ( index, attribute ) {
-					return 'true' !== attribute;
-				} )
+				.find( 'button' )
+				.attr( 'aria-expanded', $question.is( '.open' ) )
+				.end()
 				.next( 'dd' )
 				.slideToggle( 200 );
 
