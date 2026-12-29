@@ -367,9 +367,9 @@ function the_previous_version_download( $post = null ) {
 
 	echo '<div class="plugin-notice notice notice-info notice-alt"><p>' . esc_html__( 'Previous versions of plugins may not be secure or stable. They are not recommended for use on production websites.', 'wporg-plugins' ) . '</p></div>';
 
-	echo '<p>' . esc_html__( 'Please select a specific version to download.', 'wporg-plugins' ) . '</p>';
+	echo '<p id="previous-versions-label">' . esc_html__( 'Please select a specific version to download.', 'wporg-plugins' ) . '</p>';
 
-	echo '<select class="previous-versions" onchange="getElementById(\'download-previous-link\').href=this.value;">';
+	echo '<select class="previous-versions" aria-labelledby="previous-versions-label" onchange="getElementById(\'download-previous-link\').href=this.value;">';
 	foreach ( $tags as $version ) {
 		// Check the tag against the confirmed releases.
 		$release = Plugin_Directory::get_release( $post, $version );
