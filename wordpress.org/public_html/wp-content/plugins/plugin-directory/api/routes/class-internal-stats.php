@@ -67,10 +67,19 @@ class Internal_Stats extends Base {
 	 * @return bool true
 	 */
 	function bulk_update_stats( $request ) {
-		$data = $request['plugins'];
+		$data    = $request['plugins'];
+		$slugs   = array_keys( (array) $data );
+		$count   = 0;
+		$plugins = array();
 
 		foreach ( $data as $plugin_slug => $stats ) {
-			$plugin = Plugin_Directory::get_plugin_post( $plugin_slug );
+			if ( 0 === $count % 100 ) {
+				$plugins = $this->get_plugins( array_slice( $slugs, $count, 100 ) );
+			}
+			++$count;
+
+			// Look anything that was not found with the rest up individually.
+			$plugin = $plugins[ $plugin_slug ] ?? Plugin_Directory::get_plugin_post( $plugin_slug );
 			if ( ! $plugin ) {
 				continue;
 			}
@@ -78,7 +87,7 @@ class Internal_Stats extends Base {
 			foreach ( $stats as $stat_name => $value ) {
 				if ( 'active_installs' == $stat_name ) {
 					// Store an unsanitized private version of the active_installs stat for consistent ordering.
-					update_post_meta( $plugin->ID, '_active_installs', wp_slash( $value ) );
+					$this->update_stat( $plugin->ID, '_active_installs', $value );
 
 					$value = Template::sanitize_active_installs( $value );
 				} elseif ( 'usage' == $stat_name ) {
@@ -89,11 +98,77 @@ class Internal_Stats extends Base {
 					continue; // Unknown key
 				}
 
-				update_post_meta( $plugin->ID, $stat_name, wp_slash( $value ) );
+				$this->update_stat( $plugin->ID, $stat_name, $value );
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Gets a batch of plugins by slug, and loads their meta into the object cache.
+	 *
+	 * @param array $slugs The plugin slugs.
+	 * @return \WP_Post[] Plugins, keyed by slug. Slugs that were not found are left out.
+	 */
+	private function get_plugins( $slugs ) {
+		global $wpdb;
+
+		// Numeric slugs are integers as array keys, which Plugin_Directory::get_plugin_post() checks for post IDs first. Leave those to it.
+		$slugs = array_filter( $slugs, 'is_string' );
+
+		// Without any slugs, the query would return every plugin.
+		$slugs = array_filter( array_map( 'sanitize_title_for_query', $slugs ) );
+		if ( ! $slugs ) {
+			return array();
+		}
+
+		$posts = get_posts(
+			array(
+				'post_type'              => 'plugin',
+				'post_name__in'          => $slugs,
+				'post_status'            => array( 'publish', 'pending', 'disabled', 'closed', 'new', 'draft', 'approved', 'rejected' ),
+				'posts_per_page'         => -1,
+				'update_post_meta_cache' => false,
+				'update_post_term_cache' => false,
+			)
+		);
+
+		$plugins = array();
+		foreach ( $posts as $post ) {
+			$plugins[ $post->post_name ] ??= $post;
+		}
+
+		$plugin_ids = wp_list_pluck( $posts, 'ID' );
+		update_postmeta_cache( $plugin_ids );
+
+		// A failed query caches every plugin as having no meta. Let each be loaded again instead.
+		if ( $wpdb->last_error ) {
+			wp_cache_delete_multiple( $plugin_ids, 'post_meta' );
+		}
+
+		return $plugins;
+	}
+
+	/**
+	 * Updates a stat, unless it's a number that is already stored.
+	 *
+	 * Meta is stored as strings, and update_post_meta() compares strictly, so given a number it never sees that nothing changed.
+	 * The whole list of values is compared, so that missing and duplicate rows are still written.
+	 *
+	 * @param int    $post_id  The post ID.
+	 * @param string $meta_key The meta key.
+	 * @param mixed  $value    The new value.
+	 */
+	private function update_stat( $post_id, $meta_key, $value ) {
+		if (
+			( is_int( $value ) || is_float( $value ) ) &&
+			get_metadata_raw( 'post', $post_id, $meta_key, false ) === array( (string) $value )
+		) {
+			return;
+		}
+
+		update_post_meta( $post_id, $meta_key, wp_slash( $value ) );
 	}
 
 	/**
