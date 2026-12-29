@@ -9,7 +9,7 @@
  *   - trac_<team>_props      (release credits — high weight)
  *   - trac_<team>_revisions  (committed work — medium weight, when author maps)
  *   - wporg_github_activity  (PRs, pushes, issues — tiered by category)
- *   - bpmain_wporg_activity  (profile activity digests, e.g. Photo Directory, translate.wordpress.org — high weight)
+ *   - bpmain_wporg_activity  (profile activity, e.g. Photo Directory, translate.wordpress.org, events — high weight)
  *
  * Weight tiers per spec:
  *   weighted_volume = 3 * high_count + 1 * medium_count + 0 * low_count
@@ -39,6 +39,7 @@ const CACHE_PREFIX        = '5ftf_contrib_metrics_v1_';
  *   3. Add the team's post_name slug to this list.
  */
 const TEAMS_WITH_DATA = array(
+	'community',
 	'core',
 	'core-ai',
 	'flow', // https://make.wordpress.org/test.
@@ -154,9 +155,10 @@ function team_to_github_repos( string $slug ): array {
  * Map a team slug to the WordPress.org profile activity types that count toward
  * that team's weighted_volume, all as high-weight contributions.
  *
- * These activities are daily digests: one row per user, type and day, with the
- * number of actions in its `digest_count` meta. Each action counts, unless the
+ * Most of these activities are daily digests: one row per user, type and day, with
+ * the number of actions in its `digest_count` meta. Each action counts, unless the
  * team is in PROFILE_ACTIVITY_COUNTED_BY_DAY, where each digest counts once.
+ * Event activities have no `digest_count`, so each row counts as one action.
  *
  * Returns an empty array when the team has no mapped activity types — the
  * profile activity branch of get_team_contribution_metrics() is skipped in that
@@ -168,6 +170,13 @@ function team_to_github_repos( string $slug ): array {
  */
 function team_to_profile_activity_types( string $slug ): array {
 	$map = array(
+		'community' => array(
+			'group_host_add',
+			'group_speaker_add',
+			'wordcamp_mentor_assign',
+			'wordcamp_organizer_add',
+			'wordcamp_speaker_add',
+		),
 		'photos'    => array( 'photos_photo_published', 'photos_photo_reviewed' ),
 		'polyglots' => array( 'glotpress_translation_approved', 'glotpress_translation_reviewed' ),
 	);
@@ -344,9 +353,9 @@ function get_team_contribution_metrics( array $user_ids, string $team_slug, int 
 	}
 
 	/*
-	 * 3. Profile activity digests — high weight. Each row is one day's
-	 * digest, so the number of actions is the sum of their digest_count,
-	 * and the number of days is the number of rows.
+	 * 3. Profile activity — high weight. A digest row is one day's worth, so
+	 * its number of actions is its digest_count. Other rows are one action.
+	 * Removed activities are marked as spam, so they don't count.
 	 */
 	$activity_types = team_to_profile_activity_types( $team_slug );
 	if ( ! empty( $activity_types ) ) {
@@ -361,11 +370,12 @@ function get_team_contribution_metrics( array $user_ids, string $team_slug, int 
 		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 		$rows = $wpdb->get_results(
 			$wpdb->prepare(
-				"SELECT a.user_id, SUM(m.meta_value) AS actions, COUNT(*) AS days, MAX(a.date_recorded) AS last_ts
+				"SELECT a.user_id, SUM(COALESCE(m.meta_value, 1)) AS actions, COUNT(*) AS days, MAX(a.date_recorded) AS last_ts
 				 FROM bpmain_wporg_activity a
-				 INNER JOIN bpmain_wporg_activity_meta m ON m.activity_id = a.id AND m.meta_key = 'digest_count'
+				 LEFT JOIN bpmain_wporg_activity_meta m ON m.activity_id = a.id AND m.meta_key = 'digest_count'
 				 WHERE a.user_id IN ($placeholders)
 				   AND a.type IN ($type_placeholders)
+				   AND a.is_spam = 0
 				   AND a.date_recorded >= DATE_SUB(NOW(), INTERVAL %d DAY)
 				 GROUP BY a.user_id",
 				$activity_args
