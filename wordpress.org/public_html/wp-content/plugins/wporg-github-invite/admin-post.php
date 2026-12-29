@@ -82,7 +82,7 @@ add_action( 'admin_post_github_invite', function() {
 				// Note that it was invited via this site..
 				$invited_gh_users = get_option( 'invited_gh_users', [] );
 				$invited_gh_users[] = $result->id;
-				update_option( 'invited_gh_users', $invited_gh_users );
+				update_option( 'invited_gh_users', $invited_gh_users, false );
 
 				delete_site_transient( 'gh_invites' );
 			}
@@ -163,7 +163,7 @@ add_action( 'admin_post_github_invite_settings', function() {
 	$team_ids = wp_unslash( $_POST['team_id'] ?? [] );
 	$team_ids = array_map( 'intval', $team_ids );
 
-	update_option( 'gh_invite_allowed_teams', $team_ids );
+	update_option( 'gh_invite_allowed_teams', $team_ids, false );
 
 	wp_safe_redirect( admin_url( 'tools.php?page=gh_invite_collaborator&updated=settings' ) );
 	die();
