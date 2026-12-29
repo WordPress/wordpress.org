@@ -620,6 +620,99 @@ class User {
 		return false;
 	}
 
+	/**
+	 * Returns the moderation activity of multiple users.
+	 *
+	 * The values are those of `count_photos_moderated()`,
+	 * `count_photos_rejected_as_moderator()`, and `get_last_moderated()`, but
+	 * obtained for all of the users in a single query.
+	 *
+	 * @param int[] $user_ids The user IDs.
+	 * @return array[] {
+	 *     Moderation activity, keyed by user ID.
+	 *
+	 *     @type int $approved       Number of published photos moderated by the user.
+	 *     @type int $rejected       Number of photos rejected by the user as a moderator.
+	 *     @type int $moderated      Number of photos moderated by the user, rejections included.
+	 *     @type int $last_moderated ID of the photo most recently moderated by the user,
+	 *                               rejections included, or 0 if there is none.
+	 * }
+	 */
+	public static function get_moderators_activity( $user_ids ) {
+		global $wpdb;
+
+		$user_ids = array_unique( array_filter( array_map( 'intval', $user_ids ) ) );
+		if ( ! $user_ids ) {
+			return [];
+		}
+		sort( $user_ids );
+
+		// Cached like the results of `WP_Query`: any change to a post or its meta invalidates it.
+		$cache_key    = 'photo_moderators_activity:' . md5( implode( ',', $user_ids ) );
+		$last_changed = wp_cache_get_last_changed( 'posts' );
+		$activity     = wp_cache_get_salted( $cache_key, 'post-queries', $last_changed );
+		if ( false !== $activity ) {
+			return $activity;
+		}
+
+		$quoted_user_ids = "'" . implode( "','", $user_ids ) . "'";
+
+		// The subquery has one row per user and photo, so a photo naming the user more than once counts once.
+		// The post ID is zero-padded so that `last_moderated` sorts by date and then by ID.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- The user IDs are integers.
+		$query = $wpdb->prepare(
+			"SELECT user_id,
+				SUM( approved ) AS approved,
+				SUM( rejected ) AS rejected,
+				COUNT( * ) AS moderated,
+				MAX( CONCAT( post_date, ' ', LPAD( ID, 20, '0' ) ) ) AS last_moderated
+			FROM (
+				SELECT CAST( pm.meta_value AS UNSIGNED ) AS user_id, p.ID, p.post_date,
+					MAX( pm.meta_key = %s AND p.post_status = 'publish' ) AS approved,
+					MAX( pm.meta_key = 'rejected_by' AND p.post_status = %s ) AS rejected
+				FROM $wpdb->postmeta AS pm
+				INNER JOIN $wpdb->posts AS p ON p.ID = pm.post_id
+				WHERE pm.meta_key IN ( %s, 'rejected_by' )
+					AND pm.meta_value IN ( $quoted_user_ids )
+					AND p.post_type = %s
+					AND p.post_status IN ( 'publish', %s )
+				GROUP BY user_id, p.ID, p.post_date
+			) AS photos
+			GROUP BY user_id",
+			Registrations::get_meta_key( 'moderator' ),
+			Rejection::get_post_status(),
+			Registrations::get_meta_key( 'moderator' ),
+			Registrations::get_post_type(),
+			Rejection::get_post_status()
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$rows = $wpdb->get_results( $query ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Prepared above.
+
+		$activity = array_fill_keys(
+			$user_ids,
+			[
+				'approved'       => 0,
+				'rejected'       => 0,
+				'moderated'      => 0,
+				'last_moderated' => 0,
+			]
+		);
+		foreach ( (array) $rows as $row ) {
+			$activity[ (int) $row->user_id ] = [
+				'approved'       => (int) $row->approved,
+				'rejected'       => (int) $row->rejected,
+				'moderated'      => (int) $row->moderated,
+				'last_moderated' => (int) substr( $row->last_moderated, -20 ),
+			];
+		}
+
+		if ( ! $wpdb->last_error ) {
+			wp_cache_set_salted( $cache_key, $activity, 'post-queries', $last_changed );
+		}
+
+		return $activity;
+	}
+
 }
 
 add_action( 'plugins_loaded', [ __NAMESPACE__ . '\User', 'init' ] );
