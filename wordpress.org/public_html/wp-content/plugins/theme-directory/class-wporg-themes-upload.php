@@ -1211,7 +1211,7 @@ class WPORG_Themes_Upload {
 
 		// Fix any permissions issues with the files. Sets 755 on directories, 644 on files.
 		$this->exec_with_notify( escapeshellcmd( "chmod -R 755 {$tmp_dir}/{$base_name}" ) );
-		$this->exec_with_notify( escapeshellcmd( "find {$tmp_dir}/{$base_name} -type f -print0" ) . ' | xargs -I% -0 chmod 644 %' );
+		$this->exec_with_notify( escapeshellcmd( "find {$tmp_dir}/{$base_name} -type f -print0" ) . ' | xargs -r0 chmod 644' );
 
 		// Remove any unexpected entries, we only need basic files and directories, anything else will cause problems when installed onto a site.
 		$this->exec_with_notify( escapeshellcmd( "find {$tmp_dir}/{$base_name} -not -type f -not -type d -delete" ) );

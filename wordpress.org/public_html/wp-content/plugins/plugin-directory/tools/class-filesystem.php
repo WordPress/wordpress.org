@@ -66,7 +66,7 @@ class Filesystem {
 
 		// Fix any permissions issues with the files. Sets 755 on directories, 644 on files.
 		exec( "chmod -R 755 {$esc_directory}" );
-		exec( "find {$esc_directory} -type f -exec chmod 644 {} \;" );
+		exec( "find {$esc_directory} -type f -exec chmod 644 {} +" ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Archives are handled with command line tools.
 
 		// Keep only files and directories. Runs after the permissions fix, as a read-only directory can't be emptied.
 		exec( "find {$esc_directory} -not -type f -not -type d -delete" ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Archives are handled with command line tools.

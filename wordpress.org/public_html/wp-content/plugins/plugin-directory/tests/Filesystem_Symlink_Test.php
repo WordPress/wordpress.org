@@ -166,4 +166,26 @@ class Filesystem_Symlink_Test extends TestCase {
 			$modes
 		);
 	}
+
+	/**
+	 * Permissions are reset whatever the files are called.
+	 *
+	 * @return void
+	 */
+	public function test_unzip_resets_permissions_of_unusual_file_names(): void {
+		$names = array( '-rf', '100%.txt', 'a b.txt', 'it\'s "quoted".txt', '{}', '$(id);.txt' );
+		$zip   = new ZipArchive();
+		$this->assertTrue( $zip->open( $this->outside . '/names.zip', ZipArchive::CREATE ) );
+		foreach ( $names as $name ) {
+			$zip->addFromString( $name, 'real' );
+			$zip->setExternalAttributesName( $name, ZipArchive::OPSYS_UNIX, 0100777 << 16 );
+		}
+		$this->assertTrue( $zip->close() );
+
+		$extracted = Filesystem::unzip( $this->outside . '/names.zip', $this->dir . '/extracted' );
+
+		foreach ( $names as $name ) {
+			$this->assertSame( '100644', decoct( lstat( "{$extracted}/{$name}" )['mode'] ), $name );
+		}
+	}
 }
