@@ -678,6 +678,96 @@ class Media_Cleanup_Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Runs the ownership check for files that need not exist.
+	 *
+	 * @param string[] $names Filenames recorded for the attachment being cleaned up.
+	 * @return true|WP_Error
+	 */
+	private function check_ownership( array $names ) {
+		$directory = wp_upload_dir()['path'];
+		$files     = array_map( static fn( $name ) => $directory . '/' . $name, $names );
+		return ( new ReflectionMethod( Media_Cleanup::class, 'check_file_ownership' ) )->invoke( null, PHP_INT_MAX, $files );
+	}
+
+	/**
+	 * The ownership check finds every name that the database's collation considers equal.
+	 *
+	 * @param string[] $names   Filenames recorded for the attachment being cleaned up.
+	 * @param array    $claim   Metadata of another attachment.
+	 * @param bool     $blocked Whether the claim must block deletion.
+	 * @param string   $key     Metadata key holding the claim.
+	 */
+	#[DataProvider( 'ownership_claims' )]
+	public function test_ownership_check_finds_all_claims( array $names, array $claim, bool $blocked, string $key = '_wp_attachment_metadata' ): void {
+		$other = wp_insert_attachment( [ 'post_mime_type' => 'image/jpeg' ], 'unrelated.jpg' );
+		update_post_meta( $other, $key, $claim );
+		$result = $this->check_ownership( $names );
+		if ( $blocked ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 'cleanup_file_ownership', $result->get_error_code() );
+		} else {
+			$this->assertTrue( $result );
+		}
+	}
+
+	/**
+	 * Provides filenames and another attachment's metadata.
+	 *
+	 * @return array
+	 */
+	public static function ownership_claims(): array {
+		$name   = '1166b2cf729b5a066.78943241';
+		$names  = [ "$name-scaled.jpg", "$name-300x200.jpg", "$name.jpg", "$name-e1700000000-150x150.jpg" ];
+		$size   = static fn( $file ) => [ 'sizes' => [ 'medium' => [ 'file' => $file ] ] ];
+		$legacy = [ 'lake.jpg', 'lake-300x200.jpg', 'Other.jpg' ];
+		return [
+			'size'                      => [ $names, $size( "$name-300x200.jpg" ), true ],
+			'original image'            => [ $names, [ 'original_image' => "$name.jpg" ], true ],
+			'backup'                    => [ $names, [ 'full-orig' => [ 'file' => "$name-scaled.jpg" ] ], true, '_wp_attachment_backup_sizes' ],
+			'edited size'               => [ $names, $size( "$name-e1700000000-150x150.jpg" ), true ],
+			'different case'            => [ $names, $size( strtoupper( "$name-300x200.jpg" ) ), true ],
+			'accented letter'           => [ $names, $size( '1166b2çf729b5a066.78943241-300x200.jpg' ), true ],
+			'full-width digit'          => [ $names, $size( '1166b2cf729b5a066.７8943241-300x200.jpg' ), true ],
+			'accent elsewhere'          => [ $names, $size( "$name.jpg" ) + [ 'image_meta' => [ 'credit' => 'Zoë' ] ], true ],
+			'same digits, other name'   => [ $names, $size( '2266b2cf729b5a066.78943241-300x200.jpg' ), false ],
+			'other digits'              => [ $names, $size( '1166b2cf729b5a066.78943242-300x200.jpg' ), false ],
+			'other size'                => [ $names, $size( "$name-301x200.jpg" ), false ],
+			'other name with accents'   => [ $names, $size( 'été.jpg' ), false ],
+			'no digits'                 => [ $legacy, $size( 'lake-300x200.jpg' ), true ],
+			'no digits, different case' => [ $legacy, $size( 'LAKE.jpg' ), true ],
+			'no digits, no common stem' => [ $legacy, $size( 'other.jpg' ), true ],
+			'digits not in every name'  => [ [ "$name.jpg", 'lake.jpg' ], $size( 'lake.jpg' ), true ],
+			'LIKE wildcards'            => [ [ 'a_%20250101.jpg' ], $size( 'a_%20250101.jpg' ), true ],
+			'LIKE wildcards, no match'  => [ [ 'a_%20250101.jpg' ], $size( 'abc20250101.jpg' ), false ],
+			'quotes'                    => [ [ "it's\"20250101.jpg" ], $size( "it's\"20250101.jpg" ), true ],
+		];
+	}
+
+	/** A failed search of other attachments' metadata must not look like exclusive ownership. */
+	public function test_ownership_check_blocks_on_query_error(): void {
+		global $wpdb;
+		$failed = false;
+		$fail   = static function ( $query ) use ( &$failed ) {
+			if ( str_contains( $query, "IN ('_wp_attachment_metadata', '_wp_attachment_backup_sizes')" ) ) {
+				$failed = true;
+				return 'SELECT nonexistent_test_column';
+			}
+			return $query;
+		};
+		add_filter( 'query', $fail );
+		$suppress = $wpdb->suppress_errors();
+		try {
+			$result = $this->check_ownership( [ '1166b2cf729b5a066.78943241.jpg' ] );
+		} finally {
+			$wpdb->suppress_errors( $suppress );
+			remove_filter( 'query', $fail );
+		}
+		$this->assertTrue( $failed );
+		$this->assertWPError( $result );
+		$this->assertSame( 'cleanup_file_ownership', $result->get_error_code() );
+	}
+
+	/**
 	 * The recovery record remains usable if moderators trash the rejected photo.
 	 */
 	public function test_pending_cleanup_survives_trash(): void {
