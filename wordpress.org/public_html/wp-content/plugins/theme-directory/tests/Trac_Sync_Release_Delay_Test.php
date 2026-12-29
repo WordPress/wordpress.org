@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
 use WordPressdotorg\Theme_Directory\Jobs\Trac_Sync;
 
 /**
- * Covers Trac_Sync::release_to_live().
+ * Covers Trac_Sync::release_to_live() and the theme lookup it uses.
  *
  * @group trac-sync
  */
@@ -40,6 +40,13 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 	 * @var int
 	 */
 	protected $post_id = 0;
+
+	/**
+	 * IDs of further theme posts created during a test.
+	 *
+	 * @var int[]
+	 */
+	protected $extra_post_ids = array();
 
 	/**
 	 * The cooldown filter callback, kept so it can be removed again.
@@ -75,7 +82,11 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 
 		// The plugin prevents repopackages from being deleted; detach that specific guard while cleaning up.
 		remove_filter( 'before_delete_post', 'wporg_theme_no_delete_repopackage' );
-		wp_delete_post( $this->post_id, true );
+		foreach ( array_filter( array( $this->post_id, ...$this->extra_post_ids ) ) as $post_id ) {
+			wp_delete_post( $post_id, true );
+		}
+		$this->post_id        = 0;
+		$this->extra_post_ids = array();
 		add_filter( 'before_delete_post', 'wporg_theme_no_delete_repopackage' );
 
 		parent::tearDown();
@@ -103,6 +114,27 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 			 * @var array
 			 */
 			public $updates = array();
+
+			/**
+			 * The ticket id of every `ticket_get()` call.
+			 *
+			 * @var int[]
+			 */
+			public $gets = array();
+
+			/**
+			 * The status the ticket is reported to have.
+			 *
+			 * @var string
+			 */
+			public $status = 'approved';
+
+			/**
+			 * Runs while the ticket is being fetched, if set.
+			 *
+			 * @var callable|null
+			 */
+			public $during_get = null;
 
 			/**
 			 * The one ticket Trac knows about.
@@ -146,16 +178,22 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 			 * @return array
 			 */
 			public function ticket_get( int $id ): array {
+				$this->gets[] = $id;
+
+				if ( $this->during_get ) {
+					call_user_func( $this->during_get );
+				}
+
 				return array(
 					0        => $id,
 					1        => new IXR_Date( $this->changed - DAY_IN_SECONDS ),
 					2        => new IXR_Date( $this->changed ),
 					3        => array(
-						'status' => 'approved',
+						'status' => $this->status,
 						'_ts'    => '2026-12-01 12:00:00.000000+00:00',
 					),
 					'id'     => $id,
-					'status' => 'approved',
+					'status' => $this->status,
 					'_ts'    => '2026-12-01 12:00:00.000000+00:00',
 				);
 			}
@@ -265,5 +303,163 @@ class Trac_Sync_Release_Delay_Test extends TestCase {
 				true,
 			),
 		);
+	}
+
+	/**
+	 * A ticket still inside the delay is skipped without asking Trac about it.
+	 *
+	 * @return void
+	 */
+	public function test_ticket_inside_the_delay_is_not_fetched(): void {
+		$this->create_theme( array( array( 1, self::TICKET_ID ) ) );
+		$trac = $this->create_trac_double( time() - 7 * HOUR_IN_SECONDS );
+
+		Trac_Sync::release_to_live( $trac );
+
+		$this->assertSame( array(), $trac->gets );
+		$this->assertSame( array(), $trac->updates );
+	}
+
+	/**
+	 * A ticket that was force-released or reopened since the query is left alone.
+	 *
+	 * @return void
+	 */
+	public function test_ticket_no_longer_approved_is_not_released(): void {
+		$this->create_theme( array( array( 7, self::TICKET_ID ) ) );
+		$trac         = $this->create_trac_double( time() );
+		$trac->status = 'reopened';
+
+		Trac_Sync::release_to_live( $trac );
+
+		$this->assertSame( array( self::TICKET_ID ), $trac->gets );
+		$this->assertSame( array(), $trac->updates );
+	}
+
+	/**
+	 * A version uploaded by another request while waiting on Trac restarts the delay.
+	 *
+	 * @return void
+	 */
+	public function test_upload_while_fetching_the_ticket_restarts_the_delay(): void {
+		global $wpdb;
+
+		$this->create_theme( array( array( 7, self::TICKET_ID ) ) );
+		$trac             = $this->create_trac_double( time() );
+		$trac->during_get = function () use ( $wpdb ): void {
+			$dates   = get_post_meta( $this->post_id, '_upload_date', true );
+			$tickets = get_post_meta( $this->post_id, '_ticket_id', true );
+
+			$dates['1.1']   = wp_date( 'Y-m-d H:i:s' );
+			$tickets['1.1'] = self::TICKET_ID;
+
+			// Written straight to the database, so this request's cached meta stays outdated.
+			foreach ( array(
+				'_upload_date' => $dates,
+				'_ticket_id'   => $tickets,
+			) as $key => $value ) {
+				$wpdb->update(
+					$wpdb->postmeta,
+					array( 'meta_value' => maybe_serialize( $value ) ),
+					array(
+						'post_id'  => $this->post_id,
+						'meta_key' => $key,
+					)
+				);
+			}
+		};
+
+		Trac_Sync::release_to_live( $trac );
+
+		$this->assertSame( array( self::TICKET_ID ), $trac->gets );
+		$this->assertSame( array(), $trac->updates );
+	}
+
+	/**
+	 * Creates a theme that is only found through its ticket meta.
+	 *
+	 * @param int    $ticket_id Trac ticket number.
+	 * @param string $status    Post status.
+	 * @param string $date      Post date.
+	 * @return int The post ID.
+	 */
+	protected function create_theme_with_ticket( int $ticket_id, string $status, string $date ): int {
+		$post_id = wp_insert_post(
+			array(
+				'post_type'   => 'repopackage',
+				'post_status' => $status,
+				'post_title'  => 'Fixture Ticket ' . $ticket_id . ' ' . $status . ' ' . $date,
+				'post_author' => 1,
+				'post_date'   => $date,
+			)
+		);
+		add_post_meta( $post_id, '_trac_ticket_10', $ticket_id );
+		$this->extra_post_ids[] = $post_id;
+
+		return $post_id;
+	}
+
+	/**
+	 * Every post status is searched, and the newest theme with the ticket is used.
+	 *
+	 * @return void
+	 */
+	public function test_get_theme_ids_uses_the_newest_theme_of_any_status(): void {
+		$expected = array();
+		foreach ( array( 'publish', 'pending', 'draft', 'trash', 'suspend', 'delist' ) as $index => $status ) {
+			$ticket_id = self::TICKET_ID + $index;
+
+			$this->create_theme_with_ticket( $ticket_id, 'publish', '2020-01-01 00:00:00' );
+			$expected[ $ticket_id ] = $this->create_theme_with_ticket( $ticket_id, $status, '2021-01-01 00:00:00' );
+			$this->create_theme_with_ticket( $ticket_id, 'publish', '2019-01-01 00:00:00' );
+		}
+
+		$theme_ids = Trac_Sync::get_theme_ids( array_merge( array_keys( $expected ), array( 999999 ) ) );
+		ksort( $theme_ids );
+		$this->assertSame( $expected, $theme_ids );
+
+		foreach ( $expected as $ticket_id => $theme_id ) {
+			$this->assertSame( $theme_id, Trac_Sync::get_theme_id( $ticket_id ) );
+		}
+		$this->assertSame( 0, Trac_Sync::get_theme_id( 999999 ) );
+	}
+
+	/**
+	 * A long list is looked up in full, in a few queries rather than one or more per ticket.
+	 *
+	 * @return void
+	 */
+	public function test_get_theme_ids_batches_a_long_list(): void {
+		global $wpdb;
+
+		$first = $this->create_theme_with_ticket( self::TICKET_ID, 'publish', '2020-01-01 00:00:00' );
+		$last  = $this->create_theme_with_ticket( self::TICKET_ID + 249, 'publish', '2020-01-01 00:00:00' );
+
+		$queries   = $wpdb->num_queries;
+		$theme_ids = Trac_Sync::get_theme_ids( range( self::TICKET_ID, self::TICKET_ID + 249 ) );
+
+		$this->assertSame(
+			array(
+				self::TICKET_ID       => $first,
+				self::TICKET_ID + 249 => $last,
+			),
+			$theme_ids
+		);
+		$this->assertLessThanOrEqual( 6, $wpdb->num_queries - $queries );
+	}
+
+	/**
+	 * An empty queue, or the `false` a failed Trac query returns, looks nothing up.
+	 *
+	 * @return void
+	 */
+	public function test_get_theme_ids_ignores_empty_values(): void {
+		global $wpdb;
+
+		$queries = $wpdb->num_queries;
+
+		$this->assertSame( array(), Trac_Sync::get_theme_ids( array() ) );
+		$this->assertSame( array(), Trac_Sync::get_theme_ids( array( false ) ) );
+		$this->assertSame( $queries, $wpdb->num_queries );
 	}
 }
