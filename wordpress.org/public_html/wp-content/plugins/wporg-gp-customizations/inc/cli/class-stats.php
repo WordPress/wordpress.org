@@ -156,6 +156,39 @@ class Stats {
 	private const POLYGLOTS_PAGE_ID = 42132;
 
 	/**
+	 * The option with the translation totals of past years.
+	 *
+	 * @var string
+	 */
+	private const YEARLY_TOTALS_OPTION = 'wporg_translate_yearly_totals';
+
+	/**
+	 * Version of the data in the option. Increase it when the data changes, to count every year again.
+	 *
+	 * @var int
+	 */
+	private const YEARLY_TOTALS_VERSION = 1;
+
+	/**
+	 * Translation totals of a year without translations.
+	 *
+	 * @var array
+	 */
+	private const EMPTY_TOTALS = array(
+		'strings_added'       => 0,
+		'contributors'        => 0,
+		'repeat_contributors' => 0,
+		'most_active'         => array(),
+	);
+
+	/**
+	 * Translation totals by year, once they are known.
+	 *
+	 * @var array[]
+	 */
+	private array $yearly_totals = array();
+
+	/**
 	 * Prints the Polyglots stats or stores them on a page.
 	 *
 	 * @param bool        $echo_the_values Whether it should print the info in the CLI or stores it on a page.
@@ -692,7 +725,6 @@ class Stats {
 	 * @return void
 	 */
 	private function print_total_translations_translators_by_year() {
-		global $wpdb;
 		if ( ! $this->echo_the_values ) {
 			$this->translations_translators_by_year = $this->create_gutenberg_heading( 'Number of translations and translators in the last ' . $this->number_of_years . ' years.' );
 		} else {
@@ -703,61 +735,21 @@ class Stats {
 		$code      .= '................................................................' . PHP_EOL;
 		$last_year  = gmdate( 'Y' );
 		$first_year = $last_year - $this->number_of_years;
-		$first_id   = 0;
 
 		for ( $year = $last_year; $year > $first_year; $year -- ) {
-			$first_id = $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT MIN(id) FROM {$wpdb->gp_translations} WHERE date_added BETWEEN %s AND %s",
-					$year . '-01-01 00:00:00',
-					$year . '-01-02 00:00:00',
-				)
-			);
+			$totals = $this->get_yearly_totals()[ $year ];
 
 			if ( gmdate( 'Y' ) == $year ) {
-				$last_id = $wpdb->get_var( "SELECT MAX(id) FROM {$wpdb->gp_translations}" );
-			} else {
-				$last_id = $first_id - 1;
-			}
-
-			$row = $wpdb->get_row(
-				$wpdb->prepare(
-					"SELECT
-						COUNT(*) as strings_added,
-						COUNT( DISTINCT user_id ) as contributors
-					FROM {$wpdb->gp_translations}
-					WHERE id BETWEEN %d AND %d",
-					$first_id,
-					$last_id,
-				),
-				ARRAY_A
-			);
-
-			$repeat_contributors_val = $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT COUNT(user_id) FROM (
-						SELECT DISTINCT user_id, count(id) as translations_number
-						FROM {$wpdb->gp_translations} 
-						WHERE id BETWEEN %d AND %d 
-						GROUP BY user_id 
-						HAVING translations_number > 1
-					) a",
-					$first_id,
-					$last_id,
-				)
-			);
-
-			if ( gmdate( 'Y' ) == $year ) {
-				$strings_added       = str_pad( number_format_i18n( $this->estimate_value_for_full_year( $row['strings_added'] ?? 0 ) ), 10, ' ', STR_PAD_LEFT );
-				$contributors        = str_pad( number_format_i18n( $this->estimate_value_for_full_year( $row['contributors'] ?? 0 ) ), 6, ' ', STR_PAD_LEFT );
-				$repeat_contributors = str_pad( number_format_i18n( $this->estimate_value_for_full_year( $repeat_contributors_val ?? 0 ) ), 8, ' ', STR_PAD_LEFT );
+				$strings_added       = str_pad( number_format_i18n( $this->estimate_value_for_full_year( $totals['strings_added'] ) ), 10, ' ', STR_PAD_LEFT );
+				$contributors        = str_pad( number_format_i18n( $this->estimate_value_for_full_year( $totals['contributors'] ) ), 6, ' ', STR_PAD_LEFT );
+				$repeat_contributors = str_pad( number_format_i18n( $this->estimate_value_for_full_year( $totals['repeat_contributors'] ) ), 8, ' ', STR_PAD_LEFT );
 				$code               .= "{$year} (*) \t {$strings_added} \t\t\t {$contributors} \t {$repeat_contributors}" . PHP_EOL;
 			}
-			$strings_added       = number_format_i18n( $row['strings_added'] ?? 0 );
-			$contributors        = number_format_i18n( $row['contributors'] ?? 0 );
+			$strings_added       = number_format_i18n( $totals['strings_added'] );
+			$contributors        = number_format_i18n( $totals['contributors'] );
 			$strings_added       = str_pad( $strings_added, 10, ' ', STR_PAD_LEFT );
 			$contributors        = str_pad( $contributors, 6, ' ', STR_PAD_LEFT );
-			$repeat_contributors = str_pad( number_format_i18n( $repeat_contributors_val ?? 0 ), 8, ' ', STR_PAD_LEFT );
+			$repeat_contributors = str_pad( number_format_i18n( $totals['repeat_contributors'] ), 8, ' ', STR_PAD_LEFT );
 			$code               .= "{$year} \t\t {$strings_added} \t\t\t {$contributors} \t {$repeat_contributors}" . PHP_EOL;
 		}
 
@@ -846,11 +838,8 @@ class Stats {
 	 * @return void
 	 */
 	private function print_most_active_translators(): void {
-		global $wpdb;
-
 		$last_year  = gmdate( 'Y' );
 		$first_year = $last_year - $this->number_of_years;
-		$first_id   = 0;
 
 		if ( ! $this->echo_the_values ) {
 			$this->most_active_translators = $this->create_gutenberg_heading( 'Most active translators in the last ' . $this->number_of_years . ' years.' );
@@ -860,38 +849,8 @@ class Stats {
 
 		$code = "Year \t Translations \t Translator" . PHP_EOL;
 		for ( $year = $last_year; $year > $first_year; $year -- ) {
-			if ( gmdate( 'Y' ) == $year ) {
-				$last_id = $wpdb->get_var( "SELECT MAX(id) FROM {$wpdb->gp_translations}" );
-			} else {
-				$last_id = $first_id - 1;
-			}
-
-			$first_id = $wpdb->get_var(
-				$wpdb->prepare(
-					"SELECT MIN(id) FROM {$wpdb->gp_translations} WHERE date_added >= %s",
-					$year . '-01-01'
-				)
-			);
-
-			$rows = $wpdb->get_results(
-				$wpdb->prepare(
-					"SELECT  
-						user_id, 
-						COUNT(*) as strings_added 
-					FROM {$wpdb->gp_translations} 
-					WHERE id BETWEEN %d AND %d
-					GROUP BY user_id 
-					ORDER BY `strings_added` DESC 
-					LIMIT %d",
-					$first_id,
-					$last_id,
-					$this->number_of_translators
-				),
-				ARRAY_A
-			);
-
 			$code .= '................................................................' . PHP_EOL;
-			foreach ( $rows as $row ) {
+			foreach ( $this->get_yearly_totals()[ $year ]['most_active'] as $row ) {
 				if ( 0 == $row['user_id'] ) {
 					continue;
 				}
@@ -908,6 +867,165 @@ class Stats {
 		} else {
 			WP_CLI::log( $code );
 		}
+	}
+
+	/**
+	 * Get the translation totals of each year.
+	 *
+	 * The current year is counted in every run. Past years hardly change, so their totals are stored, and each
+	 * run counts only one of them again, the one counted longest ago. This way, deleted translations and merged
+	 * users show up after as many runs as there are past years, at most. Years without stored totals are counted too.
+	 *
+	 * @return array[] Totals by year. See count_translations_of_year().
+	 */
+	private function get_yearly_totals(): array {
+		$current_year = (int) gmdate( 'Y' );
+		if ( isset( $this->yearly_totals[ $current_year ] ) ) {
+			return $this->yearly_totals;
+		}
+
+		$stored     = get_option( self::YEARLY_TOTALS_OPTION );
+		$totals     = array();
+		$counted_at = array();
+
+		for ( $year = $current_year - 1; $year > $current_year - $this->number_of_years; $year-- ) {
+			$totals[ $year ]     = self::EMPTY_TOTALS;
+			$counted_at[ $year ] = 0;
+
+			if ( self::YEARLY_TOTALS_VERSION === ( $stored['version'] ?? 0 ) && isset( $stored['years'][ $year ], $stored['counted_at'][ $year ] ) ) {
+				$totals[ $year ]     = $stored['years'][ $year ];
+				$counted_at[ $year ] = $stored['counted_at'][ $year ];
+			}
+		}
+
+		// All the years which were never counted, or else the one counted longest ago.
+		$years_to_count = array_keys( $counted_at, 0, true );
+		if ( ! $years_to_count && $counted_at ) {
+			$years_to_count = array( array_search( min( $counted_at ), $counted_at, true ) );
+		}
+
+		foreach ( $years_to_count as $year ) {
+			$year_totals = $this->count_translations_of_year( $year );
+			if ( ! $year_totals ) {
+				continue;
+			}
+
+			$totals[ $year ]     = $year_totals;
+			$counted_at[ $year ] = time();
+
+			// Store the totals after each year, to not lose them if the run gets interrupted.
+			$counted = array_filter( $counted_at );
+			update_option(
+				self::YEARLY_TOTALS_OPTION,
+				array(
+					'version'    => self::YEARLY_TOTALS_VERSION,
+					'years'      => array_intersect_key( $totals, $counted ),
+					'counted_at' => $counted,
+				),
+				false
+			);
+		}
+
+		$totals[ $current_year ] = $this->count_translations_of_year( $current_year ) ?? self::EMPTY_TOTALS;
+
+		$this->yearly_totals = $totals;
+
+		return $this->yearly_totals;
+	}
+
+	/**
+	 * Count the translations and the translators of a year.
+	 *
+	 * @param int $year The year.
+	 *
+	 * @return array|null The number of translations, of translators and of translators with more than one translation,
+	 *                    and the rows of the most active translators. Null if a query failed.
+	 */
+	private function count_translations_of_year( int $year ): ?array {
+		global $wpdb;
+
+		$first_id = $this->get_first_translation_id( $year );
+		if ( $wpdb->last_error ) {
+			return null;
+		}
+
+		// The year ends where the next one starts, or with the last translation.
+		$next_first_id = $year < (int) gmdate( 'Y' ) ? $this->get_first_translation_id( $year + 1 ) : 0;
+		if ( $wpdb->last_error ) {
+			return null;
+		}
+
+		$last_id = $next_first_id ? $next_first_id - 1 : (int) $wpdb->get_var( "SELECT MAX(id) FROM {$wpdb->gp_translations}" );
+		if ( $wpdb->last_error ) {
+			return null;
+		}
+
+		$rows = array();
+		if ( $first_id ) {
+			$rows = $wpdb->get_results(
+				$wpdb->prepare(
+					"SELECT
+						user_id,
+						COUNT(*) as strings_added
+					FROM {$wpdb->gp_translations}
+					WHERE id BETWEEN %d AND %d
+					GROUP BY user_id
+					ORDER BY strings_added DESC, user_id",
+					$first_id,
+					$last_id
+				),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error ) {
+				return null;
+			}
+		}
+
+		$totals                = self::EMPTY_TOTALS;
+		$totals['most_active'] = array_slice( $rows, 0, $this->number_of_translators );
+		foreach ( $rows as $row ) {
+			$totals['strings_added'] += (int) $row['strings_added'];
+
+			// Translations without a user count as translations only.
+			if ( null !== $row['user_id'] ) {
+				++$totals['contributors'];
+				$totals['repeat_contributors'] += $row['strings_added'] > 1 ? 1 : 0;
+			}
+		}
+
+		return $totals;
+	}
+
+	/**
+	 * Get the id of the first translation added since the start of a year.
+	 *
+	 * @param int $year The year.
+	 *
+	 * @return int The id, or 0 if there are no translations since then.
+	 */
+	private function get_first_translation_id( int $year ): int {
+		global $wpdb;
+
+		// Looking only at the first day avoids reading the index up to today.
+		$first_id = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT MIN(id) FROM {$wpdb->gp_translations} WHERE date_added BETWEEN %s AND %s",
+				$year . '-01-01 00:00:00',
+				$year . '-01-02 00:00:00'
+			)
+		);
+
+		// The first translations are from February 2010, so that year has none on its first day.
+		if ( ! $first_id && ! $wpdb->last_error ) {
+			$first_id = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$wpdb->gp_translations} WHERE date_added >= %s ORDER BY date_added, id LIMIT 1",
+					$year . '-01-01 00:00:00'
+				)
+			);
+		}
+
+		return (int) $first_id;
 	}
 
 	/**
