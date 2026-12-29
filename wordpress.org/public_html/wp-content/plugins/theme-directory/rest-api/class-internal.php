@@ -115,21 +115,34 @@ class Internal {
 	 * @return bool true
 	 */
 	function bulk_update_stats( $request ) {
-		$data = $request['themes'];
+		$data      = $request['themes'];
+		$slugs     = array_keys( (array) $data );
+		$count     = 0;
+		$theme_ids = array();
 
 		foreach ( $data as $theme_slug => $stats ) {
-			$theme = get_posts( array(
-				'name'             => $theme_slug,
-				'posts_per_page'   => 1,
-				'post_type'        => 'repopackage',
-				'post_status'      => array( 'publish', 'pending', 'draft', 'future', 'trash', 'suspend' ),
-				'suppress_filters' => false,
-			) );
-			if ( ! $theme ) {
-				continue;
+			if ( 0 === $count % 100 ) {
+				$theme_ids = $this->get_theme_ids( array_slice( $slugs, $count, 100 ) );
 			}
-			$theme = current( $theme );
+			++$count;
 
+			// Look anything that was not found with the rest up individually.
+			$theme_id = $theme_ids[ $theme_slug ] ?? 0;
+			if ( ! $theme_id ) {
+				$theme = get_posts(
+					array(
+						'name'             => $theme_slug,
+						'posts_per_page'   => 1,
+						'post_type'        => 'repopackage',
+						'post_status'      => array( 'publish', 'pending', 'draft', 'future', 'trash', 'suspend' ),
+						'suppress_filters' => false,
+					)
+				);
+				if ( ! $theme ) {
+					continue;
+				}
+				$theme_id = current( $theme )->ID;
+			}
 
 			foreach ( $stats as $stat_name => $value ) {
 				$stat_name = sanitize_key( (string) $stat_name );
@@ -144,11 +157,76 @@ class Internal {
 					continue;
 				}
 
-				update_post_meta( $theme->ID, $meta_key, wp_slash( $value ) );
+				$this->update_stat( $theme_id, $meta_key, $value );
 			}
 		}
 
 		return true;
+	}
+
+	/**
+	 * Gets the post IDs for a batch of theme slugs, and loads the posts and their meta into the object cache.
+	 *
+	 * This queries the database directly, as wporg_themes_pre_get_posts() limits queries for several themes to recently updated ones.
+	 * It also adds delisted themes to queries for a single theme, so they're included here.
+	 *
+	 * @param array $slugs The theme slugs.
+	 * @return int[] Post IDs, keyed by slug. Slugs that were not found are left out.
+	 */
+	private function get_theme_ids( $slugs ) {
+		global $wpdb;
+
+		$slugs = array_filter( array_map( 'sanitize_title_for_query', $slugs ) );
+		if ( ! $slugs ) {
+			return array();
+		}
+
+		$themes = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT ID, post_name
+				FROM {$wpdb->posts}
+				WHERE post_type = 'repopackage'
+					AND post_status IN ( 'publish', 'pending', 'draft', 'future', 'trash', 'suspend', 'delist' )
+					AND post_name IN ( " . implode( ', ', array_fill( 0, count( $slugs ), '%s' ) ) . ' )
+				ORDER BY post_date DESC',
+				$slugs
+			)
+		);
+
+		$theme_ids = array();
+		foreach ( $themes as $theme ) {
+			$theme_ids[ $theme->post_name ] ??= (int) $theme->ID;
+		}
+
+		_prime_post_caches( $theme_ids, false );
+
+		// A failed query caches every theme as having no meta. Let each be loaded again instead.
+		if ( $wpdb->last_error ) {
+			wp_cache_delete_multiple( $theme_ids, 'post_meta' );
+		}
+
+		return $theme_ids;
+	}
+
+	/**
+	 * Updates a stat, unless it's a number that is already stored.
+	 *
+	 * Meta is stored as strings, and update_post_meta() compares strictly, so given a number it never sees that nothing changed.
+	 * The whole list of values is compared, so that missing and duplicate rows are still written.
+	 *
+	 * @param int    $post_id  The post ID.
+	 * @param string $meta_key The meta key.
+	 * @param mixed  $value    The new value.
+	 */
+	private function update_stat( $post_id, $meta_key, $value ) {
+		if (
+			( is_int( $value ) || is_float( $value ) ) &&
+			get_metadata_raw( 'post', $post_id, $meta_key, false ) === array( (string) $value )
+		) {
+			return;
+		}
+
+		update_post_meta( $post_id, $meta_key, wp_slash( $value ) );
 	}
 
 	/**
