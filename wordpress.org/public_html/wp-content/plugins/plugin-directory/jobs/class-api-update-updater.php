@@ -18,40 +18,7 @@ class API_Update_Updater {
 	 * This cron is a backup in the event that the import doesn't trigger it correctly.
 	 */
 	public static function cron_trigger() {
-		global $wpdb;
-
-		// Note: `left( pm.meta_value, 128 )` is due to the short `version` field length and some plugins with absurdly long version strings.
-		$out_of_date_plugins = $wpdb->get_col(
-			"SELECT p.post_name
-			FROM {$wpdb->posts} p
-				LEFT JOIN {$wpdb->prefix}update_source u ON p.ID = u.plugin_id
-				LEFT JOIN {$wpdb->postmeta} pm ON p.ID = pm.post_id AND pm.meta_key = 'version'
-				LEFT JOIN {$wpdb->postmeta} pm_stable ON p.ID = pm_stable.post_id AND pm_stable.meta_key = 'stable_tag'
-				LEFT JOIN {$wpdb->postmeta} pm_closed ON p.ID = pm_closed.post_id AND pm_closed.meta_key = 'plugin_closed_date'
-			WHERE
-				p.post_type = 'plugin'
-				AND (
-					p.post_status IN( 'publish', 'disabled', 'closed' ) OR
-					u.plugin_id IS NOT NULL
-				)
-				AND (
-					u.plugin_id IS NULL OR
-					u.last_updated != p.post_modified OR
-					( u.version != pm.meta_value AND u.version != left( pm.meta_value, 128 ) ) OR
-					( u.stable_tag != pm_stable.meta_value AND u.stable_tag != left( pm_stable.meta_value, 128 ) ) OR
-					( u.available = 1 AND p.post_status NOT IN( 'publish', 'disabled' ) ) OR
-					( u.available = 0 AND p.post_status IN( 'publish', 'disabled' ) ) OR
-					(
-						pm_closed.meta_value IS NOT NULL AND (
-							u.meta NOT LIKE '%closed_at%' OR
-							(
-								u.meta NOT LIKE '%closed_reason%' AND
-								DATE_ADD( pm_closed.meta_value, INTERVAL 60 DAY ) <= NOW()
-							)
-						)
-					)
-				)"
-		);
+		$out_of_date_plugins = self::get_out_of_date_plugins();
 
 		if ( ! $out_of_date_plugins ) {
 			return;
@@ -65,6 +32,85 @@ class API_Update_Updater {
 				self::update_single_plugin( $plugin_slug );
 			}
 		}
+	}
+
+	/**
+	 * Finds the plugins whose `update_source` row is missing or no longer matches the plugin.
+	 *
+	 * @return string[] The plugin slugs.
+	 */
+	protected static function get_out_of_date_plugins(): array {
+		global $wpdb;
+
+		/*
+		 * Each postmeta key is compared in its own query, starting from the `meta_key` index. A single query
+		 * joining postmeta to every plugin has to read all of the metadata of each plugin, once per key.
+		 * The joins keep it that way when table statistics are out of date: with IFNULL(), which also skips
+		 * plugins without a row, the LEFT JOIN cannot become an inner join, which could scan all of `update_source`.
+		 *
+		 * `left( pm.meta_value, 128 )` is due to the short `version` field length and some plugins with absurdly long version strings.
+		 *
+		 * The post ID is selected so that UNION only merges a plugin with itself, not with one that has a similar slug.
+		 */
+		return $wpdb->get_col(
+			"SELECT p.ID, p.post_name
+			FROM {$wpdb->posts} p
+				LEFT JOIN {$wpdb->prefix}update_source u ON p.ID = u.plugin_id
+			WHERE
+				p.post_type = 'plugin'
+				AND (
+					p.post_status IN( 'publish', 'disabled', 'closed' ) OR
+					u.plugin_id IS NOT NULL
+				)
+				AND (
+					u.plugin_id IS NULL OR
+					u.last_updated != p.post_modified OR
+					( u.available = 1 AND p.post_status NOT IN( 'publish', 'disabled' ) ) OR
+					( u.available = 0 AND p.post_status IN( 'publish', 'disabled' ) )
+				)
+
+			UNION
+
+			SELECT p.ID, p.post_name
+			FROM {$wpdb->postmeta} pm
+				LEFT JOIN {$wpdb->prefix}update_source u ON u.plugin_id = pm.post_id
+				STRAIGHT_JOIN {$wpdb->posts} p FORCE INDEX (PRIMARY) ON p.ID = pm.post_id
+			WHERE
+				pm.meta_key = 'version'
+				AND p.post_type = 'plugin'
+				AND IFNULL( u.version != pm.meta_value AND u.version != left( pm.meta_value, 128 ), 0 )
+
+			UNION
+
+			SELECT p.ID, p.post_name
+			FROM {$wpdb->postmeta} pm
+				LEFT JOIN {$wpdb->prefix}update_source u ON u.plugin_id = pm.post_id
+				STRAIGHT_JOIN {$wpdb->posts} p FORCE INDEX (PRIMARY) ON p.ID = pm.post_id
+			WHERE
+				pm.meta_key = 'stable_tag'
+				AND p.post_type = 'plugin'
+				AND IFNULL( u.stable_tag != pm.meta_value AND u.stable_tag != left( pm.meta_value, 128 ), 0 )
+
+			UNION
+
+			SELECT p.ID, p.post_name
+			FROM {$wpdb->postmeta} pm
+				LEFT JOIN {$wpdb->prefix}update_source u ON u.plugin_id = pm.post_id
+				STRAIGHT_JOIN {$wpdb->posts} p FORCE INDEX (PRIMARY) ON p.ID = pm.post_id
+			WHERE
+				pm.meta_key = 'plugin_closed_date'
+				AND p.post_type = 'plugin'
+				AND pm.meta_value IS NOT NULL
+				AND IFNULL(
+					u.meta NOT LIKE '%closed_at%' OR
+					(
+						u.meta NOT LIKE '%closed_reason%' AND
+						DATE_ADD( pm.meta_value, INTERVAL 60 DAY ) <= NOW()
+					),
+					0
+				)",
+			1
+		);
 	}
 
 	/**
