@@ -4,6 +4,8 @@ namespace WordPressdotorg\Forums;
 
 class Dropin {
 
+	const RECOUNT_FORUM_HOOK = 'wporg_bbp_recount_forum';
+
 	function __construct() {
 		add_action( 'plugins_loaded', array( $this, 'plugins_loaded' ), 11 );
 	}
@@ -32,6 +34,15 @@ class Dropin {
 		add_action( 'bbp_unspammed_reply',     array( $this, 'update_reply_topic_meta' ) );
 		add_action( 'bbp_approved_reply',      array( $this, 'update_reply_topic_meta' ) );
 		add_action( 'bbp_unapproved_reply',    array( $this, 'update_reply_topic_meta' ) );
+
+		// Avoid recounting whole forums while a topic is merged or split, or a reply is moved.
+		remove_action( 'bbp_merged_topic', 'bbp_merge_topic_count', 1 );
+		remove_action( 'bbp_post_split_topic', 'bbp_split_topic_count', 1 );
+		remove_action( 'bbp_post_move_reply', 'bbp_move_reply_count', 1 );
+		add_action( 'bbp_merged_topic', array( $this, 'merge_topic_count' ), 1, 3 );
+		add_action( 'bbp_post_split_topic', array( $this, 'split_topic_count' ), 1, 3 );
+		add_action( 'bbp_post_move_reply', array( $this, 'split_topic_count' ), 1, 3 );
+		add_action( self::RECOUNT_FORUM_HOOK, array( $this, 'recount_forum' ) );
 
 		add_action( 'bbp_edit_topic',          array( $this, 'update_old_topic_meta' ) );
 		add_action( 'bbp_edit_reply',          array( $this, 'update_old_reply_meta' ) );
@@ -109,6 +120,91 @@ class Dropin {
 
 		// Filter & return
 		return (int) apply_filters( 'bbp_update_topic_reply_count_hidden', $reply_count, $topic_id );
+	}
+
+	/**
+	 * Update the counts after a topic is merged into another.
+	 *
+	 * Like bbp_merge_topic_count(), but recounts the forums in the background.
+	 *
+	 * @param int $destination_topic_id  Destination topic ID.
+	 * @param int $source_topic_id       ID of the merged topic, which is now a reply.
+	 * @param int $source_topic_forum_id Forum ID of the merged topic.
+	 */
+	public function merge_topic_count( $destination_topic_id, $source_topic_id, $source_topic_forum_id ) {
+		$this->schedule_forum_recounts( array( $source_topic_forum_id, bbp_get_topic_forum_id( $destination_topic_id ) ) );
+		$this->recount_topic( $destination_topic_id );
+
+		if ( bbp_is_reply_published( $source_topic_id ) ) {
+			$user_id = bbp_get_reply_author_id( $source_topic_id );
+			bbp_bump_user_topic_count( $user_id, -1 );
+			bbp_bump_user_reply_count( $user_id, 1 );
+		}
+
+		do_action( 'bbp_merge_topic_count', $destination_topic_id, $source_topic_id, $source_topic_forum_id );
+	}
+
+	/**
+	 * Update the counts after a topic is split or a reply is moved.
+	 *
+	 * Like bbp_split_topic_count() and bbp_move_reply_count(), but recounts the forums in the background.
+	 *
+	 * @param int $reply_id             ID of the moved reply, which is a topic if it wasn't moved to an existing one.
+	 * @param int $source_topic_id      Source topic ID.
+	 * @param int $destination_topic_id Destination topic ID.
+	 */
+	public function split_topic_count( $reply_id, $source_topic_id, $destination_topic_id ) {
+		$this->schedule_forum_recounts( array( bbp_get_topic_forum_id( $source_topic_id ), bbp_get_topic_forum_id( $destination_topic_id ) ) );
+		$this->recount_topic( $source_topic_id );
+		$this->recount_topic( $destination_topic_id );
+
+		if ( bbp_is_topic( $reply_id ) && bbp_is_topic_published( $reply_id ) ) {
+			$user_id = bbp_get_topic_author_id( $reply_id );
+			bbp_bump_user_reply_count( $user_id, -1 );
+			bbp_bump_user_topic_count( $user_id, 1 );
+		}
+
+		$action = 'bbp_post_move_reply' === current_action() ? 'bbp_move_reply_count' : 'bbp_split_topic_count';
+		do_action( $action, $reply_id, $source_topic_id, $destination_topic_id );
+	}
+
+	/**
+	 * Recount the replies and voices of a topic.
+	 *
+	 * @param int $topic_id Topic ID.
+	 */
+	private function recount_topic( $topic_id ) {
+		bbp_update_topic_reply_count( $topic_id );
+		bbp_update_topic_reply_count_hidden( $topic_id );
+		bbp_recalculate_topic_engagements( $topic_id );
+		bbp_update_topic_voice_count( $topic_id );
+	}
+
+	/**
+	 * Recount forums in a minute. Actions until then share one recount per forum.
+	 *
+	 * @param int[] $forum_ids Forum IDs.
+	 */
+	private function schedule_forum_recounts( $forum_ids ) {
+		foreach ( array_unique( array_filter( array_map( 'intval', $forum_ids ) ) ) as $forum_id ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::RECOUNT_FORUM_HOOK, array( $forum_id ) );
+		}
+	}
+
+	/**
+	 * Recount the topics and replies of a forum, and update the totals of its parents.
+	 *
+	 * @param int $forum_id Forum ID.
+	 */
+	public function recount_forum( $forum_id ) {
+		if ( ! bbp_is_forum( $forum_id ) ) {
+			return;
+		}
+
+		bbp_update_forum_topic_count( $forum_id, true );
+		bbp_update_forum_topic_count_hidden( $forum_id, false, true );
+		bbp_update_forum_reply_count( $forum_id, true );
+		bbp_update_forum_reply_count_hidden( $forum_id, true );
 	}
 
 	/**
