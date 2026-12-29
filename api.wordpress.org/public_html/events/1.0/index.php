@@ -477,7 +477,7 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
 				$guess     = guess_location_from_geonames( $city_name, $timezone, $country_code, $wildcard = false );
 
 				if ( $guess ) {
-					break; // end foreach
+					break; // End foreach.
 				}
 			}
 		}
@@ -495,8 +495,8 @@ function guess_location_from_city( $location_name, $timezone, $country_code ) {
  * name exists in that country. Otherwise this returns null and the caller keeps the usual lookup, so "Santa Fe, New
  * Mexico" still finds Santa Fe in the US.
  *
- * @param string $location_name
- * @param string $timezone
+ * @param string $location_name The location entered by the user, e.g. "Banda, Uganda".
+ * @param string $timezone      The user's timezone, used to choose between cities with the same name.
  *
  * @return stdClass|null
  */
@@ -521,21 +521,12 @@ function guess_location_from_named_country( $location_name, $timezone ) {
 		return null;
 	}
 
-	$city_parts = preg_split( '/[,\s]+/u', $city_text, -1, PREG_SPLIT_NO_EMPTY );
+	// Use the full city name only. A shortened match, like "Banda" for "Banda Aceh, Uganda", is left to the usual lookup.
+	$guess = guess_location_from_geonames( $city_text, $timezone, $country['country_short'], false );
 
-	if ( ! $city_parts ) {
-		// Invalid/Unsupported UTF8 characters encountered.
-		$city_parts = array( $city_text );
-	}
-
-	foreach ( range( count( $city_parts ), 1 ) as $i ) {
-		$city_name = implode( ' ', array_slice( $city_parts, 0, $i ) );
-		$guess     = guess_location_from_geonames( $city_name, $timezone, $country['country_short'], false );
-
-		// The query prefers the given country but doesn't require it, so check that the city is in it.
-		if ( $guess && strtoupper( $guess->country ) === strtoupper( $country['country_short'] ) ) {
-			return $guess;
-		}
+	// The query prefers the given country but doesn't require it, so check that the city is in it.
+	if ( $guess && strtoupper( $guess->country ) === strtoupper( $country['country_short'] ) ) {
+		return $guess;
 	}
 
 	return null;
