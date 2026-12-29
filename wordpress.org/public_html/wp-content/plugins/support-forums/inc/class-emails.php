@@ -47,9 +47,59 @@ class Emails {
 		add_action( 'bbp_post_notify_subscribers', [ $this, 'stop_topic_unsubscribe_links' ] );
 		add_action( 'bbp_template_redirect', array( $this, 'topic_unsubscribe_handler' ), 0 ); // Before private and hidden forums 404.
 
+		// Load subscribers together, before bbPress notifies them at priority 11.
+		add_action( 'bbp_new_topic', array( $this, 'cache_forum_subscribers' ), 10, 2 );
+		add_action( 'bbp_new_reply', array( $this, 'cache_topic_subscribers' ), 10, 2 );
+		add_action( 'bbp_deferred_topic_published', array( $this, 'cache_forum_subscribers' ), 10, 2 );
+		add_action( 'bbp_deferred_reply_published', array( $this, 'cache_topic_subscribers' ), 10, 2 );
+
 		// Before any subscription notification for an approved or unspammed topic/reply goes out.
 		add_action( 'bbp_deferred_topic_published', [ $this, 'init_compat_for_deferred_topic' ], 5 );
 		add_action( 'bbp_deferred_reply_published', [ $this, 'init_compat_for_deferred_reply' ], 5, 2 );
+	}
+
+	// --- Loading subscribers...
+
+	/**
+	 * Loads the subscribers of a forum into the cache before they're notified of a new topic.
+	 *
+	 * @param int $topic_id Topic ID.
+	 * @param int $forum_id Forum ID.
+	 */
+	public function cache_forum_subscribers( $topic_id, $forum_id ) {
+		// Nobody is notified of a held topic.
+		if ( bbp_is_topic_public( $topic_id ) ) {
+			$this->cache_subscribers( $forum_id );
+		}
+	}
+
+	/**
+	 * Loads the subscribers of a topic into the cache before they're notified of a new reply.
+	 *
+	 * @param int $reply_id Reply ID.
+	 * @param int $topic_id Topic ID.
+	 */
+	public function cache_topic_subscribers( $reply_id, $topic_id ) {
+		// Nobody is notified of a held reply.
+		if ( bbp_is_reply_published( $reply_id ) ) {
+			$this->cache_subscribers( $topic_id );
+		}
+	}
+
+	/**
+	 * Loads the subscribers of a forum or topic into the cache.
+	 *
+	 * Otherwise they're loaded one by one, when bbPress checks the capabilities of each subscriber.
+	 *
+	 * This isn't done on the `bbp_{forum,topic}_subscription_user_ids` filters, as Stats uses their
+	 * presence to tell these emails apart from term subscriptions.
+	 *
+	 * @param int $post_id Forum or topic ID.
+	 */
+	private function cache_subscribers( $post_id ) {
+		foreach ( array_chunk( bbp_get_subscribers( $post_id ), 100 ) as $user_ids ) {
+			cache_users( $user_ids );
+		}
 	}
 
 	// --- Notifications sent after moderation...
