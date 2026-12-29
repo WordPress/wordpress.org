@@ -48,9 +48,55 @@ class Dropin {
 		add_action( 'bbp_new_reply',     array( $this, 'bbp_update_reply' ), 10, 7 );
 		add_action( 'bbp_edit_reply',    array( $this, 'bbp_update_reply' ), 10, 7 );
 
+		// Avoid sorting all topics of both forums when a topic is moved. The move runs between these two actions.
+		add_action( 'bbp_edit_topic', array( $this, 'before_topic_move' ) );
+		add_action( 'bbp_edit_topic_post_extras', array( $this, 'after_topic_move' ), 0 );
+
 		if ( is_admin() ) {
 			remove_filter( 'the_title', 'bbp_get_reply_title_fallback', 2 );
 		}
+	}
+
+	/**
+	 * Set the last activity of forums ourselves while a topic is moved.
+	 */
+	public function before_topic_move() {
+		add_filter( 'bbp_after_update_forum_parse_args', array( $this, 'set_forum_last_activity' ) );
+	}
+
+	/**
+	 * Let bbPress look up the last activity of forums again.
+	 */
+	public function after_topic_move() {
+		remove_filter( 'bbp_after_update_forum_parse_args', array( $this, 'set_forum_last_activity' ) );
+	}
+
+	/**
+	 * Take a forum's last topic from its last activity.
+	 *
+	 * To find the last topic, bbPress sorts all topics of the forum by a meta value.
+	 * It has a much faster query for the last reply or topic.
+	 *
+	 * @param array $r Arguments of bbp_update_forum().
+	 * @return array Arguments with the last activity set, if it could be found.
+	 */
+	public function set_forum_last_activity( $r ) {
+		if (
+			! empty( $r['last_topic_id'] ) ||
+			! function_exists( 'bbp_forum_query_last_activity_id' ) || // Added in bbPress 2.6.21.
+			bbp_forum_query_subforum_ids( $r['forum_id'] ) // bbPress also updates the subforums.
+		) {
+			return $r;
+		}
+
+		$active_id = bbp_forum_query_last_activity_id( $r['forum_id'] );
+		if ( $active_id ) {
+			$r['last_topic_id']  = bbp_is_reply( $active_id ) ? wp_get_post_parent_id( $active_id ) : $active_id;
+			$r['last_reply_id']  = $active_id; // bbPress uses the last reply or topic here too.
+			$r['last_active_id'] = $active_id;
+		}
+
+		return $r;
 	}
 
 	/**
