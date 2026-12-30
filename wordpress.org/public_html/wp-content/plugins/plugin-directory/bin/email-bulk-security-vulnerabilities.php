@@ -363,10 +363,13 @@ foreach ( $all_csv_vulns as $plugin_slug => $vulns ) {
 	$active_installs = (int) $plugin->active_installs;
 	$vuln_desc       = format_vulns_for_email( $vulns, $plugin );
 
+	// Decoded for plain-text use, as in `Email\Base::plugin_title()`.
+	$plugin_title = html_entity_decode( $plugin->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
 	if ( $active_installs >= WARN_THRESHOLD || $only_warn ) {
 		// WARN, with a 30day followup.
 		$email_template = get_email_template( WARN_TEMPLATE );
-		$subject        = '[WordPress Plugin Directory] Security Notice: ' . $plugin->post_title;
+		$subject        = '[WordPress Plugin Directory] Security Notice: ' . $plugin_title;
 		$bcc            = '30days@followupthen.com';
 
 		$body = fill_email_template( $email_template, $plugin, $vuln_desc );
@@ -397,7 +400,7 @@ foreach ( $all_csv_vulns as $plugin_slug => $vulns ) {
 		// Close
 
 		$email_template = get_email_template( CLOSE_TEMPLATE );
-		$subject        = '[WordPress Plugin Directory] Closure Notice - Security: ' . $plugin->post_title;
+		$subject        = '[WordPress Plugin Directory] Closure Notice - Security: ' . $plugin_title;
 		$bcc            = [];
 
 		$body = fill_email_template( $email_template, $plugin, $vuln_desc );
