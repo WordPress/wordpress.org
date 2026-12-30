@@ -13,7 +13,9 @@ class Rosetta_Downloads {
 	 * Class Constructor.
 	 */
 	public function __construct() {
-		add_action( 'plugins_loaded', array( $this, 'plugins_loaded' ) );
+		if ( is_admin() ) {
+			add_action( 'plugins_loaded', array( $this, 'plugins_loaded' ) );
+		}
 	}
 
 	/**

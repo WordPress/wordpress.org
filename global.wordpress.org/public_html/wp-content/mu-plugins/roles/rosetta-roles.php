@@ -11,8 +11,6 @@ if ( ! class_exists( 'GP_Locales' ) ) {
 	require_once GLOTPRESS_LOCALES_PATH;
 }
 
-require __DIR__ . '/cross-locale-pte.php';
-
 class Rosetta_Roles {
 	/**
 	 * Endpoint for profiles.wordpress.org updates.
@@ -82,8 +80,6 @@ class Rosetta_Roles {
 
 		$this->gp_locale = $gp_locale;
 
-		add_action( 'admin_menu', array( $this, 'register_translation_editors_page' ) );
-		add_filter( 'set-screen-option', array( $this, 'save_custom_screen_options' ), 10, 3 );
 		add_action( 'after_setup_theme', array( $this, 'register_resources_nav_menu' ) );
 
 		add_action( 'translation_editor_added', array( $this, 'update_wporg_profile_badge' ) );
@@ -92,9 +88,14 @@ class Rosetta_Roles {
 		add_action( 'translation_editor_added', array( $this, 'send_email_notification' ), 10, 2 );
 		add_action( 'translation_editor_updated', array( $this, 'send_email_notification' ), 10, 2 );
 
-		add_action( 'wp_ajax_rosetta-get-projects', array( $this, 'ajax_rosetta_get_projects' ) );
+		if ( is_admin() ) {
+			add_action( 'admin_menu', array( $this, 'register_translation_editors_page' ) );
+			add_filter( 'set-screen-option', array( $this, 'save_custom_screen_options' ), 10, 3 );
+			add_action( 'wp_ajax_rosetta-get-projects', array( $this, 'ajax_rosetta_get_projects' ) );
 
-		Cross_Locale_PTE::init_admin();
+			require_once __DIR__ . '/cross-locale-pte.php';
+			Cross_Locale_PTE::init_admin();
+		}
 	}
 
 	/**
