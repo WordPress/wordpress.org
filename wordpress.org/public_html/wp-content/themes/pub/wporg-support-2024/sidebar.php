@@ -22,16 +22,30 @@
 
 		<?php if ( bbp_is_single_forum() || ( bb_is_intl_forum() && bb_base_topic_search_query( false ) ) ) : ?>
 
-			<div>
-				<ul class="forum-info">
-					<?php bb_base_single_forum_description(); ?>
-					<li><a class="feed" href="<?php bbp_forum_permalink(); ?>feed/"><?php esc_html_e( 'RSS Recent Posts', 'wporg-forums' ); ?></a></li>
-					<li><a class="feed" href="<?php bbp_forum_permalink(); ?>feed/?type=topic"><?php esc_html_e( 'RSS Recent Topics', 'wporg-forums' ); ?></a></li>
-					<?php if ( is_user_logged_in() && $forum_subscription_link = bbp_get_forum_subscription_link() ) : ?>
-						<li class="forum-subscribe"><?php echo wp_kses_post( $forum_subscription_link ); ?></li>
-					<?php endif; ?>
-				</ul>
-			</div>
+			<?php
+				// Always run: this also unhooks the `view=all` argument from forum permalinks, including the feed links below.
+				ob_start();
+				bb_base_single_forum_description();
+				$forum_info = trim( ob_get_clean() );
+
+				$forum_subscription_link = is_user_logged_in() ? bbp_get_forum_subscription_link() : '';
+			?>
+
+			<?php if ( $forum_info || $forum_subscription_link ) : ?>
+
+				<div>
+					<ul class="forum-info">
+						<?php
+						// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Captured template output, escaped where it is built.
+						echo $forum_info;
+						?>
+						<?php if ( $forum_subscription_link ) : ?>
+							<li class="forum-subscribe"><?php echo wp_kses_post( $forum_subscription_link ); ?></li>
+						<?php endif; ?>
+					</ul>
+				</div>
+
+			<?php endif; ?>
 
 		<?php elseif ( wporg_support_is_compat_view() ) : ?>
 
@@ -103,13 +117,18 @@
 
 		<?php endif; ?>
 
-		<?php if ( bbp_is_single_view() && ! wporg_support_is_compat_view() || is_tax( 'topic-tag' ) ) : ?>
+		<?php if ( bbp_is_single_forum() || ( bbp_is_single_view() && ! wporg_support_is_compat_view() ) || is_tax( 'topic-tag' ) ) : ?>
 
 			<div>
 				<h2><?php esc_html_e( 'Feeds', 'wporg-forums' ); ?></h2>
 				<ul class="forum-feeds">
-					<li><a class="feed" href="<?php bbp_forums_url(); ?>feed/"><?php esc_html_e( 'RSS Recent Posts', 'wporg-forums' ); ?></a></li>
-					<li><a class="feed" href="<?php bbp_topics_url(); ?>feed/"><?php esc_html_e( 'RSS Recent Topics', 'wporg-forums' ); ?></a></li>
+					<?php if ( bbp_is_single_forum() ) : ?>
+						<li><a class="feed" href="<?php bbp_forum_permalink(); ?>feed/"><?php esc_html_e( 'RSS Recent Posts', 'wporg-forums' ); ?></a></li>
+						<li><a class="feed" href="<?php bbp_forum_permalink(); ?>feed/?type=topic"><?php esc_html_e( 'RSS Recent Topics', 'wporg-forums' ); ?></a></li>
+					<?php else : ?>
+						<li><a class="feed" href="<?php bbp_forums_url(); ?>feed/"><?php esc_html_e( 'RSS Recent Posts', 'wporg-forums' ); ?></a></li>
+						<li><a class="feed" href="<?php bbp_topics_url(); ?>feed/"><?php esc_html_e( 'RSS Recent Topics', 'wporg-forums' ); ?></a></li>
+					<?php endif; ?>
 				</ul>
 			</div>
 
