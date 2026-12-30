@@ -253,7 +253,7 @@ npm run translate:env -- run cli -- wp <command>
 npm run translate:test
 ```
 
-To run one plugin's suite against the started test environment, use `npm run translate:test:events` or `npm run translate:test:profiles`.
+To run one plugin's suite against the started test environment, use `npm run translate:test:events`, `npm run translate:test:profiles` or `npm run translate:test:suggestions`.
 
 **Local overrides:** create `translate/.wp-env.override.json` (git-ignored) to override config values like `WP_HOME` / `WP_SITEURL` for testing behind a custom hostname.
 

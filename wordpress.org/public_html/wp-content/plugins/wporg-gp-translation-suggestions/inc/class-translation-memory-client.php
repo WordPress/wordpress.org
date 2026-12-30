@@ -222,7 +222,100 @@ class Translation_Memory_Client {
 			];
 		}
 
-		return $suggestions;
+		return self::rank_suggestions( $suggestions, $text, $target_locale );
+	}
+
+	/**
+	 * Puts the exact matches that are a current translation first, and merges identical translations.
+	 *
+	 * Translation memory can also have translations that were replaced or rejected since they were
+	 * added. They stay in the list, because a translation that isn't current here can still be valid.
+	 *
+	 * @param array  $suggestions   List of suggestions.
+	 * @param string $text          Text the suggestions are for.
+	 * @param string $target_locale Locale of the suggestions.
+	 * @return array List of suggestions, in the order of the API within each group.
+	 */
+	protected static function rank_suggestions( array $suggestions, string $text, string $target_locale ): array {
+		$exact = [];
+		foreach ( $suggestions as $suggestion ) {
+			if ( 1.0 === (float) $suggestion['similarity_score'] ) {
+				$exact[] = $suggestion['translation'];
+			}
+		}
+		$exact = array_values( array_unique( $exact ) );
+
+		// The lookup can only change the order of two or more translations.
+		$current = count( $exact ) > 1 ? self::get_current_translations( $exact, $text, $target_locale ) : [];
+
+		$groups = [
+			'current' => [],
+			'exact'   => [],
+			'partial' => [],
+		];
+		foreach ( $suggestions as $suggestion ) {
+			$group = 'partial';
+			if ( 1.0 === (float) $suggestion['similarity_score'] ) {
+				$group = in_array( $suggestion['translation'], $current, true ) ? 'current' : 'exact';
+			}
+			$groups[ $group ][] = $suggestion;
+		}
+
+		// A duplicate keeps the place of the first one, with the best score: the API doesn't promise to sort by score.
+		$ranked = [];
+		foreach ( array_merge( ...array_values( $groups ) ) as $suggestion ) {
+			$key = $suggestion['translation'];
+			if ( ! isset( $ranked[ $key ] ) || $suggestion['similarity_score'] > $ranked[ $key ]['similarity_score'] ) {
+				$ranked[ $key ] = $suggestion;
+			}
+		}
+
+		return array_values( $ranked );
+	}
+
+	/**
+	 * Finds which translations are a current translation of a string, in any active project.
+	 *
+	 * Hidden originals don't count, as they aren't sent to translation memory either.
+	 *
+	 * @param array  $translations  Translations to look for.
+	 * @param string $text          The original string.
+	 * @param string $target_locale Locale slug, followed by an underscore and the set slug if it isn't the default set.
+	 * @return array The translations that are current.
+	 */
+	protected static function get_current_translations( array $translations, string $text, string $target_locale ): array {
+		global $wpdb;
+
+		list( $locale, $set_slug ) = array_pad( explode( '_', $target_locale, 2 ), 2, 'default' );
+
+		$placeholders = implode( ', ', array_fill( 0, count( $translations ), '%s' ) );
+
+		// Compared as binary because the collation ignores case and accents. The plain comparison of the singular uses the index.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders -- $placeholders only has placeholders.
+		return $wpdb->get_col(
+			$wpdb->prepare(
+				"SELECT DISTINCT CAST( t.translation_0 AS BINARY )
+				FROM {$wpdb->gp_originals} AS o
+				JOIN {$wpdb->gp_projects} AS p ON p.id = o.project_id
+				JOIN {$wpdb->gp_translation_sets} AS ts ON ts.project_id = o.project_id
+				JOIN {$wpdb->gp_translations} AS t ON t.original_id = o.id AND t.translation_set_id = ts.id
+				WHERE o.singular = %s
+					AND CAST( o.singular AS BINARY ) = CAST( %s AS BINARY )
+					AND o.status = '+active'
+					AND o.priority > -2
+					AND p.active = 1
+					AND ts.locale = %s
+					AND ts.slug = %s
+					AND t.status = 'current'
+					AND CAST( t.translation_0 AS BINARY ) IN ( {$placeholders} )",
+				$text,
+				$text,
+				$locale,
+				$set_slug,
+				...$translations
+			)
+		);
+		// phpcs:enable
 	}
 
 	/**
