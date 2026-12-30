@@ -127,7 +127,9 @@ class WPorg_Handbook_Importer extends Importer {
 		$this->manifest_url = $config['manifest'];
 
 		add_filter( 'cron_schedules',                                 [ $this, 'filter_cron_schedules' ] );
-		add_action( 'init',                                           [ $this, 'register_cron_jobs' ] );
+		if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+			add_action( 'init', [ $this, 'register_cron_jobs' ] );
+		}
 		add_action( "handbook_{$post_type_base}_import_manifest",     [ $this, 'import_manifest' ] );
 		add_action( "handbook_{$post_type_base}_import_all_markdown", [ $this, 'import_all_markdown' ] );
 		add_filter( 'display_post_states',                            [ $this, 'display_post_states' ], 10, 2 );
