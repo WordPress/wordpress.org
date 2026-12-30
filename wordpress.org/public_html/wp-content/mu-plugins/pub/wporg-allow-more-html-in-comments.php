@@ -138,6 +138,10 @@ function tidy_display_attributes( $html ) {
 
 	$tags = new \WP_HTML_Tag_Processor( $html );
 
+	// An invisible word joiner keeps `<` from starting a tag, wherever the text is printed.
+	$tag_start = '~<(?=[a-z/!?])~i';
+	$as_text   = "<\u{2060}";
+
 	while ( $tags->next_tag() ) {
 		foreach ( array( 'data-tippy', 'data-mejs' ) as $prefix ) {
 			foreach ( $tags->get_attribute_names_with_prefix( $prefix ) ?? array() as $name ) {
@@ -146,16 +150,15 @@ function tidy_display_attributes( $html ) {
 		}
 
 		if ( 'PRE' === $tags->get_tag() ) {
-			// Only the bracket is encoded, so filtering the same content twice changes nothing.
-			replace_in_attribute( $tags, 'title', '/</', '&lt;' );
+			replace_in_attribute( $tags, 'title', $tag_start, $as_text );
 		}
 
 		if ( 'TRACK' === $tags->get_tag() ) {
-			replace_in_attribute( $tags, 'label', '/</', '&lt;' );
+			replace_in_attribute( $tags, 'label', $tag_start, $as_text );
 
 			// The player builds element IDs from these.
-			replace_in_attribute( $tags, 'kind', '/[^a-z0-9-]/i', '' );
-			replace_in_attribute( $tags, 'srclang', '/[^a-z0-9-]/i', '' );
+			replace_in_attribute( $tags, 'kind', '/[^a-z0-9_-]/i', '' );
+			replace_in_attribute( $tags, 'srclang', '/[^a-z0-9_-]/i', '' );
 		}
 	}
 
