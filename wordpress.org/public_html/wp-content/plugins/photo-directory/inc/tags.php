@@ -702,6 +702,32 @@ class Tags {
 	}
 
 	/**
+	 * Resolves merged and renamed tags submitted when saving a photo in wp-admin.
+	 *
+	 * @param string       $taxonomy The taxonomy name.
+	 * @param array|string $terms    Raw term data from the 'tax_input' field.
+	 * @return array Term IDs for existing tags, and slugs or names for the rest.
+	 */
+	public static function sanitize_submitted_tags( $taxonomy, $terms ) {
+		$tags = taxonomy_meta_box_sanitize_cb_input( $taxonomy, $terms );
+
+		foreach ( $tags as $key => $tag ) {
+			// Existing tags are already term IDs.
+			if ( is_int( $tag ) ) {
+				continue;
+			}
+
+			$slug          = sanitize_title( $tag );
+			$resolved_slug = self::resolve_tag_remap( $slug, $taxonomy );
+			if ( $resolved_slug !== $slug ) {
+				$tags[ $key ] = $resolved_slug;
+			}
+		}
+
+		return $tags;
+	}
+
+	/**
 	 * Prevents creation of terms that are remapped to existing terms.
 	 *
 	 * @param mixed  $term     The term data.

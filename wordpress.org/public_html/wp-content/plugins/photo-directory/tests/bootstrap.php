@@ -49,6 +49,7 @@ function manually_load_plugin(): void {
 	}
 	require_once dirname( __DIR__ ) . '/inc/activity.php';
 	require_once dirname( __DIR__ ) . '/inc/registrations.php';
+	require_once dirname( __DIR__ ) . '/inc/tags.php';
 	require_once dirname( __DIR__ ) . '/inc/photo.php';
 	require_once dirname( __DIR__ ) . '/inc/favorites.php';
 	require_once dirname( __DIR__ ) . '/inc/user.php';
