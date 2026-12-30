@@ -654,6 +654,22 @@ nav.o2-dropdown-actions button.o2-dropdown-actions-disclosure.genericon:before {
 	color: inherit;
 }
 
+/*
+ * o2 hides the text of the actions button, which leaves the icon button
+ * without a name. Hide it visually instead, so screen readers can announce it.
+ */
+body nav.o2-dropdown-actions button.o2-dropdown-actions-disclosure.genericon span {
+	display: block;
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: -1px;
+	padding: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 nav.o2-dropdown-actions ul {
 	border-color: var(--wp--custom--color--border);
 	box-shadow: unset;
