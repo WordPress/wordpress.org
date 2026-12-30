@@ -65,20 +65,35 @@ function find_all_translations_for_type_and_domain( $type, $domain = 'default', 
 
 	$_translations = array();
 	if ( 'core' === $type ) {
-		$continue_translations = wp_cache_get( 'continue-strings', $cache_group );
-		if ( ! $continue_translations ) {
-			// Magic numbers: 78 is wp/dev/admin. 326 is 'Continue'.
-			$continue_translations = $wpdb->get_results(
+		$installer_strings = wp_cache_get( 'installer-strings', $cache_group );
+		if ( ! $installer_strings ) {
+			// 78 is the wp/dev/admin project. Keep the source strings here so
+			// their IDs can change without requiring an API code change.
+			$installer_strings = array();
+			$installer_rows    = $wpdb->get_results(
 				"SELECT
 					IF(ts.slug <> 'default', CONCAT(ts.locale, '/', ts.slug), ts.locale) as slug,
+					CASE o.singular
+						WHEN 'Continue' THEN 'continue'
+						WHEN 'Select a default language' THEN 'language_chooser'
+						WHEN 'WordPress &rsaquo; Installation' THEN 'installation_title'
+					END as string_key,
 					translation_0 as translation
 				FROM translate_translation_sets ts
 				INNER JOIN translate_translations t
 				ON ts.id = t.translation_set_id
-				WHERE project_id = 78
-				AND original_id = 326", OBJECT_K
+				INNER JOIN translate_originals o
+				ON o.id = t.original_id
+				WHERE ts.project_id = 78
+				AND t.status = 'current'
+				AND o.singular IN ('Continue', 'Select a default language', 'WordPress &rsaquo; Installation')"
 			);
-			wp_cache_add( 'continue-strings', $continue_translations, $cache_group, $cache_time );
+
+			foreach ( $installer_rows as $row ) {
+				$installer_strings[ $row->slug ][ $row->string_key ] = $row->translation;
+			}
+
+			wp_cache_add( 'installer-strings', $installer_strings, $cache_group, $cache_time );
 		}
 	}
 
@@ -121,8 +136,12 @@ function find_all_translations_for_type_and_domain( $type, $domain = 'default', 
 		$_translations[ $key ]->iso = (object) $isos;
 
 		if ( 'core' === $type ) {
-			$continue = isset( $continue_translations[ $locale->slug ] ) ? $continue_translations[ $locale->slug ]->translation : '';
-			$_translations[ $key ]->strings = (object) array( 'continue' => $continue );
+			$strings                        = isset( $installer_strings[ $locale->slug ] ) ? $installer_strings[ $locale->slug ] : array();
+			$_translations[ $key ]->strings = (object) array(
+				'continue'           => isset( $strings['continue'] ) ? $strings['continue'] : '',
+				'language_chooser'   => isset( $strings['language_chooser'] ) ? $strings['language_chooser'] : '',
+				'installation_title' => isset( $strings['installation_title'] ) ? $strings['installation_title'] : '',
+			);
 		}
 	}
 	ksort( $_translations );
