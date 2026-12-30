@@ -423,12 +423,15 @@ class Review_Tools {
 			$cc_emails = wp_list_pluck( $committers, 'user_email' );
 			$cc_emails = array_values( array_diff( $cc_emails, array( $author->user_email ) ) );
 
+			// Decoded for plain-text use, as in `Email\Base::plugin_title()`.
+			$plugin_title = html_entity_decode( $post->post_title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+
 			if ( 'new' === $post->post_status || 'pending' === $post->post_status ) {
 				/* translators: %s: Plugin Title */
-				$subject = sprintf( __( '[WordPress Plugin Directory] Review in Progress: %s', 'wporg-plugins' ), $post->post_title );
+				$subject = sprintf( __( '[WordPress Plugin Directory] Review in Progress: %s', 'wporg-plugins' ), $plugin_title );
 			} elseif ( 'rejected' === $post->post_status ) {
 				/* translators: %s: Plugin Title */
-				$subject = sprintf( __( '[WordPress Plugin Directory] Rejection Explanation: %s', 'wporg-plugins' ), $post->post_title );
+				$subject = sprintf( __( '[WordPress Plugin Directory] Rejection Explanation: %s', 'wporg-plugins' ), $plugin_title );
 			} elseif ( 'closed' === $post->post_status || 'disabled' === $post->post_status ) {
 				$close_reason  = (string) get_post_meta( $post->ID, '_close_reason', true );
 				$close_reasons = array(
@@ -439,14 +442,14 @@ class Review_Tools {
 
 				if ( isset( $close_reasons[ $close_reason ] ) ) {
 					/* translators: 1: Closure Reason, 2: Plugin Title */
-					$subject = sprintf( __( '[WordPress Plugin Directory] Closure Notice - %1$s: %2$s', 'wporg-plugins' ), $close_reasons[ $close_reason ], $post->post_title );
+					$subject = sprintf( __( '[WordPress Plugin Directory] Closure Notice - %1$s: %2$s', 'wporg-plugins' ), $close_reasons[ $close_reason ], $plugin_title );
 				} else {
 					/* translators: %s: Plugin Title */
-					$subject = sprintf( __( '[WordPress Plugin Directory] Closure Notice: %s', 'wporg-plugins' ), $post->post_title );
+					$subject = sprintf( __( '[WordPress Plugin Directory] Closure Notice: %s', 'wporg-plugins' ), $plugin_title );
 				}
 			} else {
 				/* translators: %s: Plugin Title */
-				$subject = sprintf( __( '[WordPress Plugin Directory] Notice: %s', 'wporg-plugins' ), $post->post_title );
+				$subject = sprintf( __( '[WordPress Plugin Directory] Notice: %s', 'wporg-plugins' ), $plugin_title );
 			}
 
 			$contact_author = Helpdesk::new_conversation_url( $author, $cc_emails, $subject );
