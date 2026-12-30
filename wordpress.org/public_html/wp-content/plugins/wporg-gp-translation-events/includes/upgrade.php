@@ -17,7 +17,7 @@ class Upgrade {
 			$previous_version = 1;
 		}
 
-		if ( self::VERSION === $previous_version ) {
+		if ( self::VERSION === (int) $previous_version ) {
 			// Nothing to do, we're already at the latest version.
 			return;
 		}
