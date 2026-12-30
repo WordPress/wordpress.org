@@ -31,6 +31,7 @@ function init() {
 
 	// After everything that adds to the content, but before o2 copies it into its JSON at 999999.
 	add_filter( 'the_content', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
+	add_filter( 'the_excerpt', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
 	add_filter( 'comment_text', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
 	// o2 skips the_content for cross-posts.
 	add_filter( 'o2_filtered_content', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
@@ -75,13 +76,14 @@ function filter_comment_content( $data ) {
  * o2 reads meaning into both. Same reasoning as the <title> removal below.
  *
  * Data attributes are left out too: they are settings for plugins, not prose.
+ * So are video and audio tags, as comments link to media.
  *
  * @return array[] Allowed HTML tags and attributes.
  */
 function comment_allowed_html() {
 	$tags = \wp_kses_allowed_html( 'post' );
 
-	unset( $tags['textarea'], $tags['button'] );
+	unset( $tags['textarea'], $tags['button'], $tags['video'], $tags['audio'], $tags['track'] );
 
 	foreach ( $tags as $tag => $attributes ) {
 		if ( is_array( $attributes ) ) {
@@ -127,20 +129,54 @@ function strip_o2_control_classes( $html ) {
  * Shows code titles and caption labels as written, such as a title of `<head>`.
  *
  * Tooltip and video player settings come from the plugins, so saved ones are dropped.
+ * Media addresses and image details keep only what the player and carousel expect.
  *
  * @param string $html Rendered post or comment HTML.
  * @return string
  */
 function tidy_display_attributes( $html ) {
-	if ( ! is_string( $html ) || ! preg_match( '/data-tippy|data-mejs|<pre|<track/i', $html ) ) {
+	if ( ! is_string( $html ) || ! preg_match( '/data-|<(?:pre|img|video|audio|source|track)/i', $html ) ) {
 		return $html;
 	}
 
-	$tags = new \WP_HTML_Tag_Processor( $html );
-
 	// An invisible word joiner keeps `<` from starting a tag, wherever the text is printed.
-	$tag_start = '~<(?=[a-z/!?])~i';
-	$as_text   = "<\u{2060}";
+	$text   = static fn( $value ) => preg_replace( '~<(?=[a-z/!?])~i', "<\u{2060}", $value );
+	$word   = static fn( $value ) => preg_replace( '/[^a-z0-9_-]/i', '', $value );
+	$size   = static fn( $value ) => preg_replace( '/[^a-z0-9.%]/i', '', $value );
+	$url    = static fn( $value ) => preg_replace( '/["<>]/', '', $value );
+	$markup = static fn( $value ) => wp_kses( $value, comment_allowed_html() );
+
+	// Each cleans the value of one attribute. Null drops the attribute.
+	$any_tag = array(
+		'data-dependencies'      => '__return_null',
+		'data-image-caption'     => $markup,
+		'data-image-description' => $markup,
+		'data-image-meta'        => __NAMESPACE__ . '\tidy_image_meta',
+		'data-original-width'    => $size,
+		'data-original-height'   => $size,
+		'width'                  => $size,
+		'height'                 => $size,
+	);
+
+	$media = array(
+		'poster' => $url,
+		'src'    => $url,
+	);
+
+	$by_tag = array(
+		'PRE'    => array( 'title' => $text ),
+		'VIDEO'  => $media,
+		'AUDIO'  => $media,
+		'SOURCE' => $media,
+		'TRACK'  => array(
+			'label'   => $text,
+			'kind'    => $word,
+			'srclang' => $word,
+			'src'     => __NAMESPACE__ . '\tidy_caption_url',
+		),
+	);
+
+	$tags = new \WP_HTML_Tag_Processor( $html );
 
 	while ( $tags->next_tag() ) {
 		foreach ( array( 'data-tippy', 'data-mejs' ) as $prefix ) {
@@ -149,16 +185,20 @@ function tidy_display_attributes( $html ) {
 			}
 		}
 
-		if ( 'PRE' === $tags->get_tag() ) {
-			replace_in_attribute( $tags, 'title', $tag_start, $as_text );
-		}
+		foreach ( $any_tag + ( $by_tag[ $tags->get_tag() ] ?? array() ) as $name => $clean ) {
+			$value = $tags->get_attribute( $name );
 
-		if ( 'TRACK' === $tags->get_tag() ) {
-			replace_in_attribute( $tags, 'label', $tag_start, $as_text );
+			if ( ! is_string( $value ) ) {
+				continue;
+			}
 
-			// The player builds element IDs from these.
-			replace_in_attribute( $tags, 'kind', '/[^a-z0-9_-]/i', '' );
-			replace_in_attribute( $tags, 'srclang', '/[^a-z0-9_-]/i', '' );
+			$cleaned = $clean( $value );
+
+			if ( null === $cleaned ) {
+				$tags->remove_attribute( $name );
+			} elseif ( $cleaned !== $value ) {
+				$tags->set_attribute( $name, $cleaned );
+			}
 		}
 	}
 
@@ -166,19 +206,27 @@ function tidy_display_attributes( $html ) {
 }
 
 /**
- * Replaces a pattern in the decoded value of an attribute, if the tag has it.
+ * Keeps the camera details of an image to plain text.
  *
- * @param \WP_HTML_Tag_Processor $tags        Processor, stopped at the tag.
- * @param string                 $name        Attribute name.
- * @param string                 $pattern     Regular expression.
- * @param string                 $replacement Replacement.
+ * @param string $value JSON from the image.
+ * @return string|null
  */
-function replace_in_attribute( $tags, $name, $pattern, $replacement ) {
-	$value = $tags->get_attribute( $name );
+function tidy_image_meta( $value ) {
+	$meta = json_decode( $value, true );
 
-	if ( is_string( $value ) && preg_match( $pattern, $value ) ) {
-		$tags->set_attribute( $name, preg_replace( $pattern, $replacement, $value ) );
-	}
+	return is_array( $meta ) ? wp_json_encode( map_deep( $meta, 'wp_strip_all_tags' ) ) : null;
+}
+
+/**
+ * Keeps the address of a caption file if it is on this site.
+ *
+ * @param string $value Address.
+ * @return string|null
+ */
+function tidy_caption_url( $value ) {
+	preg_match( '~^https?://[^/]+/~i', home_url( '/' ), $site );
+
+	return $site && str_starts_with( $value, $site[0] ) ? $value : null;
 }
 
 /**
