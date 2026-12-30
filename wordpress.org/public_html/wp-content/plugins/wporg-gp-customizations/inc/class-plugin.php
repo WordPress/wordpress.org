@@ -90,7 +90,7 @@ class Plugin {
 
 		// Cron.
 		add_filter( 'cron_schedules', [ $this, 'register_cron_schedules' ] );
-		add_action( 'init', [ $this, 'register_cron_events' ] );
+		add_action( 'admin_init', [ $this, 'register_cron_events' ] );
 		add_action( 'wporg_translate_update_contributor_profile_badges', [ $this, 'update_contributor_profile_badges' ] );
 		add_action( 'wporg_translate_update_polyglots_stats', [ $this, 'update_polyglots_stats' ] );
 		add_action( 'wporg_translate_duplicate_translations', [ $this, 'duplicate_translations' ] );

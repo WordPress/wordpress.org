@@ -207,6 +207,9 @@ $WP wp eval '
 		) );
 	}
 	$proj->cache_wp_themes_wp_plugins_strings();
+	if ( ! wp_next_scheduled( "wporg_gp_stats_cache_waiting_strings" ) ) {
+		wp_schedule_event( time(), "twicedaily", "wporg_gp_stats_cache_waiting_strings" );
+	}
 '
 
 echo "Done."
