@@ -140,11 +140,13 @@ function tidy_display_attributes( $html ) {
 	}
 
 	// An invisible word joiner keeps `<` from starting a tag, wherever the text is printed.
-	$text   = static fn( $value ) => preg_replace( '~<(?=[a-z/!?])~i', "<\u{2060}", $value );
-	$word   = static fn( $value ) => preg_replace( '/[^a-z0-9_-]/i', '', $value );
-	$size   = static fn( $value ) => preg_replace( '/[^a-z0-9.%]/i', '', $value );
-	$url    = static fn( $value ) => preg_replace( '/["<>]/', '', $value );
-	$markup = static fn( $value ) => wp_kses( $value, comment_allowed_html() );
+	$text = static fn( $value ) => preg_replace( '~<(?=[a-z/!?])~i', "<\u{2060}", $value );
+	$word = static fn( $value ) => preg_replace( '/[^a-z0-9_-]/i', '', $value );
+	$size = static fn( $value ) => preg_replace( '/[^a-z0-9.%]/i', '', $value );
+	$url  = static fn( $value ) => preg_replace( '/["<>]/', '', $value );
+	$kind = static fn( $value ) => in_array( strtolower( $value ), array( 'subtitles', 'captions' ), true ) ? $value : 'metadata';
+	// The carousel changes quotes, so its captions can't keep attributes.
+	$markup = static fn( $value ) => wp_kses( $value, array_fill_keys( array( 'p', 'br', 'strong', 'em', 'b', 'i', 'code' ), array() ) );
 
 	// Each cleans the value of one attribute. Null drops the attribute.
 	$any_tag = array(
@@ -161,6 +163,7 @@ function tidy_display_attributes( $html ) {
 	$media = array(
 		'poster' => $url,
 		'src'    => $url,
+		'type'   => $url,
 	);
 
 	$by_tag = array(
@@ -170,7 +173,7 @@ function tidy_display_attributes( $html ) {
 		'SOURCE' => $media,
 		'TRACK'  => array(
 			'label'   => $text,
-			'kind'    => $word,
+			'kind'    => $kind,
 			'srclang' => $word,
 			'src'     => __NAMESPACE__ . '\tidy_caption_url',
 		),
@@ -194,10 +197,9 @@ function tidy_display_attributes( $html ) {
 
 			$cleaned = $clean( $value );
 
-			if ( null === $cleaned ) {
+			// Setting an address fails if it isn't valid.
+			if ( null === $cleaned || ( $cleaned !== $value && ! $tags->set_attribute( $name, $cleaned ) ) ) {
 				$tags->remove_attribute( $name );
-			} elseif ( $cleaned !== $value ) {
-				$tags->set_attribute( $name, $cleaned );
 			}
 		}
 	}
@@ -226,7 +228,7 @@ function tidy_image_meta( $value ) {
 function tidy_caption_url( $value ) {
 	preg_match( '~^https?://[^/]+/~i', home_url( '/' ), $site );
 
-	return $site && str_starts_with( $value, $site[0] ) ? $value : null;
+	return preg_match( '~^/\w~', $value ) || ( $site && str_starts_with( $value, $site[0] ) ) ? $value : null;
 }
 
 /**
