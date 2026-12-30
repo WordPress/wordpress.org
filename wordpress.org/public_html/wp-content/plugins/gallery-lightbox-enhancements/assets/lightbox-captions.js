@@ -882,6 +882,11 @@
 			return;
 		}
 
+		// Let the Image block manage its own caption when the overlay already provides one.
+		if ( overlay.querySelector( '.wp-lightbox-caption-scroll .wp-lightbox-caption' ) ) {
+			return;
+		}
+
 		markOverlayUnsettled( overlay );
 		requestSettledSync( overlay );
 
