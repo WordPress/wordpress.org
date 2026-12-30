@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Allow more HTML in comments on P2 and o2 blogs
- * Description: Forces comments to go through the more liberal post HTML filters, rather than the restrictive comment filters.
+ * Description: Forces comments to go through the more liberal post HTML filters, rather than the restrictive comment filters. Also tidies code titles and caption labels in posts and comments.
  * Version:     1.0
  * Author:      WordPress.org
  * Author URI:  https://wordpress.org/
@@ -28,6 +28,12 @@ function init() {
 	add_filter( 'force_filtered_html_on_import', __NAMESPACE__ . '\force_filtered_html_on_import', 10000 );
 
 	add_filter( 'wp_kses_allowed_html', __NAMESPACE__ . '\wp_kses_allowed_html' );
+
+	// After everything that adds to the content, but before o2 copies it into its JSON at 999999.
+	add_filter( 'the_content', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
+	add_filter( 'comment_text', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
+	// o2 skips the_content for cross-posts.
+	add_filter( 'o2_filtered_content', __NAMESPACE__ . '\tidy_display_attributes', 999998 );
 }
 add_action( 'setup_theme', __NAMESPACE__ . '\init' );
 
@@ -68,12 +74,20 @@ function filter_comment_content( $data ) {
  * reader can type into or a button they can press is out of place in one, and
  * o2 reads meaning into both. Same reasoning as the <title> removal below.
  *
+ * Data attributes are left out too: they are settings for plugins, not prose.
+ *
  * @return array[] Allowed HTML tags and attributes.
  */
 function comment_allowed_html() {
 	$tags = \wp_kses_allowed_html( 'post' );
 
 	unset( $tags['textarea'], $tags['button'] );
+
+	foreach ( $tags as $tag => $attributes ) {
+		if ( is_array( $attributes ) ) {
+			unset( $tags[ $tag ]['data-*'] );
+		}
+	}
 
 	return $tags;
 }
@@ -107,6 +121,61 @@ function strip_o2_control_classes( $html ) {
 	}
 
 	return $tags->get_updated_html();
+}
+
+/**
+ * Shows code titles and caption labels as written, such as a title of `<head>`.
+ *
+ * Tooltip and video player settings come from the plugins, so saved ones are dropped.
+ *
+ * @param string $html Rendered post or comment HTML.
+ * @return string
+ */
+function tidy_display_attributes( $html ) {
+	if ( ! is_string( $html ) || ! preg_match( '/data-tippy|data-mejs|<pre|<track/i', $html ) ) {
+		return $html;
+	}
+
+	$tags = new \WP_HTML_Tag_Processor( $html );
+
+	while ( $tags->next_tag() ) {
+		foreach ( array( 'data-tippy', 'data-mejs' ) as $prefix ) {
+			foreach ( $tags->get_attribute_names_with_prefix( $prefix ) ?? array() as $name ) {
+				$tags->remove_attribute( $name );
+			}
+		}
+
+		if ( 'PRE' === $tags->get_tag() ) {
+			// Only the bracket is encoded, so filtering the same content twice changes nothing.
+			replace_in_attribute( $tags, 'title', '/</', '&lt;' );
+		}
+
+		if ( 'TRACK' === $tags->get_tag() ) {
+			replace_in_attribute( $tags, 'label', '/</', '&lt;' );
+
+			// The player builds element IDs from these.
+			replace_in_attribute( $tags, 'kind', '/[^a-z0-9-]/i', '' );
+			replace_in_attribute( $tags, 'srclang', '/[^a-z0-9-]/i', '' );
+		}
+	}
+
+	return $tags->get_updated_html();
+}
+
+/**
+ * Replaces a pattern in the decoded value of an attribute, if the tag has it.
+ *
+ * @param \WP_HTML_Tag_Processor $tags        Processor, stopped at the tag.
+ * @param string                 $name        Attribute name.
+ * @param string                 $pattern     Regular expression.
+ * @param string                 $replacement Replacement.
+ */
+function replace_in_attribute( $tags, $name, $pattern, $replacement ) {
+	$value = $tags->get_attribute( $name );
+
+	if ( is_string( $value ) && preg_match( $pattern, $value ) ) {
+		$tags->set_attribute( $name, preg_replace( $pattern, $replacement, $value ) );
+	}
 }
 
 /**
