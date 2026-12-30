@@ -41,12 +41,26 @@ defined( 'ABSPATH' ) || die();
 	<?php do_action( 'browsehappy_browser_notice' ); ?>
 	<div id="main">
 		<ul id="browserlist" class="wrap">
-<?php foreach ( browsehappy_get_browser_data() as $browser => $data ) : ?>
+<?php
+// Note which strings have no translation, so that their English text can be marked as such.
+$untranslated = array();
+$track        = function ( $translation, $text ) use ( &$untranslated ) {
+	if ( $translation === $text ) {
+		$untranslated[ $translation ] = true;
+	}
+	return $translation;
+};
+add_filter( 'gettext_browsehappy', $track, 10, 2 );
+$browsers = browsehappy_get_browser_data();
+remove_filter( 'gettext_browsehappy', $track, 10 );
+
+foreach ( $browsers as $browser => $data ) :
+	?>
 			<li id="<?php echo esc_attr( $browser ); ?>">
 				<a href="<?php echo esc_url( $data->url ); ?>" title="<?php echo esc_attr( $data->long_name ); ?>">
 					<div class="icon"></div>
 					<h2 lang="en"><?php echo esc_html( $data->name ); ?></h2>
-					<p class="info"><?php echo esc_html( $data->info ); ?></p>
+					<p class="info"<?php echo isset( $untranslated[ $data->info ] ) ? ' lang="en"' : ''; ?>><?php echo esc_html( $data->info ); ?></p>
 					<?php /* translators: %s: Browser version. */ ?>
 					<p class="version"><?php printf( esc_html__( 'Latest Version: %s', 'browsehappy' ), '<strong>' . esc_html( apply_filters( 'get_browsehappy_version', $browser ) ) . '</strong>' ); ?></p>
 					<p class="website"><?php esc_html_e( 'Visit website for more info', 'browsehappy' ); ?></p>
