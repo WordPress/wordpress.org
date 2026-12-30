@@ -15,8 +15,15 @@ add_action( 'wp_enqueue_scripts', __NAMESPACE__ . '\register_assets' );
 add_filter( 'wporg_locale_switcher_options', __NAMESPACE__ . '\locale_switcher_options' );
 add_filter( 'posts_clauses', __NAMESPACE__ . '\wporg_archive_query_prioritize_locale', 10, 2 );
 
-if ( ! wp_next_scheduled( 'wporg_learn_update_locale_data' ) ) {
-	wp_schedule_event( time(), 'hourly', 'wporg_learn_update_locale_data' );
+if ( is_admin() || wp_doing_cron() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+	add_action(
+		'init',
+		function () {
+			if ( ! wp_next_scheduled( 'wporg_learn_update_locale_data' ) ) {
+				wp_schedule_event( time(), 'hourly', 'wporg_learn_update_locale_data' );
+			}
+		}
+	);
 }
 
 /**
