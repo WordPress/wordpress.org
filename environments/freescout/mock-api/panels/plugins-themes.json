@@ -32,7 +32,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "warning",
+					"tone": "approved",
 					"status": {
 						"icon": "✅",
 						"text": "Approved"
@@ -57,7 +57,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "warning",
+					"tone": "requested",
 					"status": {
 						"icon": "🔍",
 						"text": "In review · Assigned to Priya Shah"
@@ -82,7 +82,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "warning",
+					"tone": "requested",
 					"status": {
 						"icon": "⏳",
 						"text": "Pending initial review · Assigned to Marco Rossi"
@@ -116,7 +116,8 @@
 							"url": "https://downloads.wordpress.org/plugin/the-events-calendar.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "Easy Gallery Slider",
@@ -147,7 +148,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "🛡️",
 						"text": "Closed: Security Issue"
@@ -182,7 +183,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "📜",
 						"text": "Closed: Guideline Violation"
@@ -217,7 +218,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "™️",
 						"text": "Disabled: Licensing/Trademark Violation"
@@ -236,7 +237,7 @@
 						"tooltip": "Updated 2026-10-03"
 					},
 					"links": [],
-					"tone": "muted",
+					"tone": "rejected",
 					"status": {
 						"icon": "🚫",
 						"text": "Rejected",
@@ -282,7 +283,8 @@
 							"url": "https://downloads.wordpress.org/plugin/block-for-strava.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "Change From Address",
@@ -312,7 +314,8 @@
 							"url": "https://downloads.wordpress.org/plugin/change-from-address.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "Clicky Popular Posts Widget",
@@ -342,7 +345,8 @@
 							"url": "https://downloads.wordpress.org/plugin/clicky-popular-posts-widget.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "inactive"
 				},
 				{
 					"title": "Jetpack Twitter Via",
@@ -372,7 +376,8 @@
 							"url": "https://downloads.wordpress.org/plugin/jetpack-twitter-via.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "inactive"
 				},
 				{
 					"title": "Shiny Updates",
@@ -402,7 +407,8 @@
 							"url": "https://downloads.wordpress.org/plugin/shiny-updates.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "inactive"
 				},
 				{
 					"title": "Twenty Eleven Showcase Slider",
@@ -432,7 +438,8 @@
 							"url": "https://downloads.wordpress.org/plugin/twenty-eleven-showcase-slider.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "Uploads Unleashed",
@@ -462,7 +469,8 @@
 							"url": "https://downloads.wordpress.org/plugin/uploads-unleashed.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "WP Approve User",
@@ -492,7 +500,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wp-approve-user.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "WP Author Slug",
@@ -522,7 +531,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wp-author-slug.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "WP Display Header",
@@ -552,7 +562,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wp-display-header.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "WP Last Login",
@@ -582,7 +593,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wp-last-login.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "WP Search Suggest",
@@ -612,7 +624,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wp-search-suggest.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "WPMU Author Description",
@@ -642,7 +655,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wpmu-author-description.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "inactive"
 				},
 				{
 					"title": "WPMU Network Site Users Dropdown",
@@ -672,7 +686,8 @@
 							"url": "https://downloads.wordpress.org/plugin/wpmu-network-site-users-dropdown.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "Arya Stark",
@@ -703,7 +718,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "🔒",
 						"text": "Closed"
@@ -738,7 +753,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "👤",
 						"text": "Closed: Author Request"
@@ -773,7 +788,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "🔒",
 						"text": "Closed"
@@ -808,7 +823,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "🔒",
 						"text": "Closed"
@@ -843,7 +858,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "💤",
 						"text": "Closed: Unused"
@@ -862,7 +877,7 @@
 						"tooltip": "Updated 2026-07-30"
 					},
 					"links": [],
-					"tone": "muted",
+					"tone": "rejected",
 					"status": {
 						"icon": "🚫",
 						"text": "Rejected"
@@ -881,7 +896,7 @@
 						"tooltip": "Updated 2026-06-01"
 					},
 					"links": [],
-					"tone": "muted",
+					"tone": "rejected",
 					"status": {
 						"icon": "🚫",
 						"text": "Rejected"
@@ -911,7 +926,7 @@
 						"tooltip": "Updated 2026-03-28"
 					},
 					"links": [],
-					"tone": "warning",
+					"tone": "requested",
 					"status": {
 						"icon": "⏳",
 						"text": "In review or rejected"
@@ -930,7 +945,7 @@
 						"tooltip": "Updated 2026-07-02"
 					},
 					"links": [],
-					"tone": "warning",
+					"tone": "requested",
 					"status": {
 						"icon": "⏳",
 						"text": "In review or rejected"
@@ -964,7 +979,8 @@
 							"url": "https://downloads.wordpress.org/theme/testr-2__trashed.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "inactive"
 				},
 				{
 					"title": "Test theme",
@@ -994,7 +1010,8 @@
 							"url": "https://downloads.wordpress.org/theme/testr-3__trashed.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "inactive"
 				},
 				{
 					"title": "The Bootstrap",
@@ -1024,7 +1041,8 @@
 							"url": "https://downloads.wordpress.org/theme/the-bootstrap.latest-stable.zip",
 							"icon": "download-alt"
 						}
-					]
+					],
+					"tone": "open"
 				},
 				{
 					"title": "Testr",
@@ -1050,7 +1068,7 @@
 							"icon": "download-alt"
 						}
 					],
-					"tone": "error",
+					"tone": "closed",
 					"status": {
 						"icon": "⛔",
 						"text": "Suspended"

@@ -17,12 +17,32 @@ use PHPUnit\Framework\TestCase;
 class Item_Status_Test extends TestCase {
 
 	/**
-	 * Published plugins and themes have no status line.
+	 * Published plugins and themes have no status line, and are open until two years without an update.
 	 *
 	 * @return void
 	 */
 	public function test_published_has_no_status(): void {
-		$this->assertSame( array(), get_item_status( 'publish' ) );
+		$this->assertSame( array( 'tone' => 'open' ), get_item_status( 'publish' ) );
+		$this->assertSame( array( 'tone' => 'open' ), get_item_status( 'publish', '', '', '', time() - YEAR_IN_SECONDS ) );
+		$this->assertSame( array( 'tone' => 'inactive' ), get_item_status( 'publish', '', '', '', time() - 3 * YEAR_IN_SECONDS ) );
+	}
+
+	/**
+	 * Only published items go gray when not updated in two years.
+	 *
+	 * @return void
+	 */
+	public function test_old_unpublished_keeps_its_tone(): void {
+		$this->assertSame( 'requested', get_item_status( 'pending', '', '', '', time() - 3 * YEAR_IN_SECONDS )['tone'] );
+	}
+
+	/**
+	 * Unknown statuses have neither a tone nor a status line.
+	 *
+	 * @return void
+	 */
+	public function test_unknown_status(): void {
+		$this->assertSame( array(), get_item_status( 'future' ) );
 	}
 
 	/**
@@ -58,15 +78,15 @@ class Item_Status_Test extends TestCase {
 	 */
 	public static function data_statuses(): array {
 		return array(
-			'new'       => array( 'new', '⏳', 'Pending initial review', 'warning' ),
-			'pending'   => array( 'pending', '🔍', 'In review', 'warning' ),
-			'approved'  => array( 'approved', '✅', 'Approved', 'warning' ),
-			'closed'    => array( 'closed', '🔒', 'Closed', 'error' ),
-			'disabled'  => array( 'disabled', '🔒', 'Disabled', 'error' ),
-			'rejected'  => array( 'rejected', '🚫', 'Rejected', 'muted' ),
-			'draft'     => array( 'draft', '⏳', 'In review or rejected', 'warning' ),
-			'suspended' => array( 'suspend', '⛔', 'Suspended', 'error' ),
-			'delisted'  => array( 'delist', '', 'Delisted', 'muted' ),
+			'new'       => array( 'new', '⏳', 'Pending initial review', 'requested' ),
+			'pending'   => array( 'pending', '🔍', 'In review', 'requested' ),
+			'approved'  => array( 'approved', '✅', 'Approved', 'approved' ),
+			'closed'    => array( 'closed', '🔒', 'Closed', 'closed' ),
+			'disabled'  => array( 'disabled', '🔒', 'Disabled', 'closed' ),
+			'rejected'  => array( 'rejected', '🚫', 'Rejected', 'rejected' ),
+			'draft'     => array( 'draft', '⏳', 'In review or rejected', 'requested' ),
+			'suspended' => array( 'suspend', '⛔', 'Suspended', 'closed' ),
+			'delisted'  => array( 'delist', '', 'Delisted', 'inactive' ),
 		);
 	}
 
