@@ -61,6 +61,7 @@ class Plugin_Directory {
 		add_filter( 'single_term_title', array( $this, 'filter_single_term_title' ) );
 		add_filter( 'get_the_archive_title_prefix', array( $this, 'filter_get_the_archive_title_prefix' ) );
 		add_filter( 'the_content', array( $this, 'filter_rel_nofollow_ugc' ) );
+		add_filter( 'post_class_taxonomies', array( $this, 'filter_post_class_taxonomies' ) );
 		add_action( 'wp_head', array( Template::class, 'json_ld_schema' ), 1 );
 		add_action( 'wp_head', array( Template::class, 'hreflang_link_attributes' ), 2 );
 		add_filter( 'allowed_redirect_hosts', array( $this, 'filter_redirect_hosts' ) );
@@ -697,6 +698,19 @@ class Plugin_Directory {
 		}
 
 		return $term_link;
+	}
+
+	/**
+	 * Keeps the people taxonomies out of the post classes.
+	 *
+	 * A plugin can have many contributors, committers and support reps, each adding a class
+	 * to every card and plugin page that nothing styles or scripts against.
+	 *
+	 * @param string[] $taxonomies Taxonomies to generate a class for each term of.
+	 * @return string[]
+	 */
+	public function filter_post_class_taxonomies( $taxonomies ) {
+		return array_diff( $taxonomies, array( 'plugin_contributors', 'plugin_committers', 'plugin_support_reps' ) );
 	}
 
 	/**
