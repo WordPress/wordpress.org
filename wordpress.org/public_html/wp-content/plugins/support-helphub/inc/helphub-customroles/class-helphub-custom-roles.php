@@ -110,7 +110,7 @@ class HelpHub_Custom_Roles {
 		$this->file = $file;
 		$this->dir  = dirname( $this->file );
 
-		$this->add_helphub_customrole();
+		add_action( 'init', array( $this, 'add_helphub_customrole' ), 0 );
 
 		add_action( 'admin_init', array( $this, 'hh_restrict_admin_pages' ), 0 );
 
@@ -209,19 +209,21 @@ class HelpHub_Custom_Roles {
 	 * Adds a HelpHub custom role.
 	 */
 	public function add_helphub_customrole() {
+		$role     = 'helphub_editor';
+		$wp_roles = wp_roles();
 
-		// Load users library.
-		if ( ! function_exists( 'get_editable_roles' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/user.php';
+		// Bail early if the custom role is already added.
+		if ( $wp_roles->is_role( $role ) ) {
+			return;
 		}
-		get_editable_roles();
-		$role = 'helphub_editor';
 
-		// Check if the custom role is already added.
-		global $wp_roles;
 		$default_editorroles = $wp_roles->get_role( 'editor' );
-		if ( empty( $GLOBALS['wp_roles']->is_role( $role ) ) ) {
+		if ( $default_editorroles ) {
 			$wp_roles->add_role( $role, __( 'HelpHub Editor', 'wporg-forums' ), $default_editorroles->capabilities );
+
+			if ( did_action( 'set_current_user' ) ) {
+				wp_get_current_user()->get_role_caps();
+			}
 		}
 	}
 }

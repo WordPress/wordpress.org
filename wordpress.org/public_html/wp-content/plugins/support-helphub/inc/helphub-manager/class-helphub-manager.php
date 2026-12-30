@@ -105,7 +105,9 @@ class HelpHub_Manager {
 		$this->file = $file;
 		$this->dir  = dirname( $this->file );
 
-		$this->add_helphub_customrole();
+		if ( is_admin() ) {
+			add_action( 'init', array( $this, 'add_helphub_customrole' ), 0 );
+		}
 
 		add_action( 'bbp_template_after_user_profile', array( $this, 'helphub_profile_section' ) );
 
@@ -254,9 +256,25 @@ class HelpHub_Manager {
 		}
 
 		// Make sure the new role is a HelpHub one, or is being reset to nothing.
-		$roles = $this->get_helphub_roles();
-		if ( ! empty( $_POST['role'] ) && ! isset( $roles[ $_POST['role'] ] ) ) {
+		$roles    = $this->get_helphub_roles();
+		$new_role = isset( $_POST['role'] ) ? sanitize_key( wp_unslash( $_POST['role'] ) ) : '';
+		if ( ! empty( $new_role ) && ! isset( $roles[ $new_role ] ) ) {
 			return;
+		}
+
+		// Ensure the target HelpHub role is registered before assigning it.
+		if ( ! empty( $new_role ) && ! wp_roles()->is_role( $new_role ) ) {
+			if ( 'helphub_editor' === $new_role ) {
+				require_once dirname( __DIR__ ) . '/helphub-customroles/class-helphub-custom-roles.php';
+				helphub_custom_roles()->add_helphub_customrole();
+			} elseif ( 'helphub_manager' === $new_role ) {
+				$this->add_helphub_customrole();
+			}
+
+			if ( ! wp_roles()->is_role( $new_role ) ) {
+				bbpress()->errors->add( 'helphub_role_unavailable', __( 'The selected HelpHub role is currently unavailable.', 'wporg-forums' ) );
+				return;
+			}
 		}
 
 		$user_forum_role = bbp_get_user_role( $user_id );
@@ -264,7 +282,7 @@ class HelpHub_Manager {
 		$user = new stdClass();
 
 		$user->ID   = (int) $user_id;
-		$user->role = $_POST['role'];
+		$user->role = $new_role;
 
 		$edit_user = wp_update_user( $user );
 
@@ -288,22 +306,24 @@ class HelpHub_Manager {
 	 * Adds a HelpHub custom role.
 	 */
 	public function add_helphub_customrole() {
+		$role     = 'helphub_manager';
+		$wp_roles = wp_roles();
 
-		// Load users library.
-		if ( ! function_exists( 'get_editable_roles' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/user.php';
+		// Bail early if the HelpHub Manager role is already added.
+		if ( $wp_roles->is_role( $role ) ) {
+			return;
 		}
-		get_editable_roles();
-		$role = 'helphub_manager';
 
-		// Check if the HelpHub Manager role is already added.
-		global $wp_roles;
 		$default_editorroles = $wp_roles->get_role( 'editor' );
-		if ( empty( $GLOBALS['wp_roles']->is_role( $role ) ) ) {
+		if ( $default_editorroles ) {
 			$wp_roles->add_role( $role, __( 'HelpHub Manager', 'wporg-forums' ), $default_editorroles->capabilities );
 
 			$wp_roles->add_cap( $role, 'edit_theme_options' );
 			$wp_roles->add_cap( $role, 'manage_helphub' );
+
+			if ( did_action( 'set_current_user' ) ) {
+				wp_get_current_user()->get_role_caps();
+			}
 		}
 	}
 }
