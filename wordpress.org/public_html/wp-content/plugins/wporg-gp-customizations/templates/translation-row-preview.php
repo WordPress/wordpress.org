@@ -132,7 +132,12 @@ $priority_char = array(
 				<?php
 			endforeach;
 			echo '</ul>';
-		endif; ?>
+		endif;
+
+		if ( ! empty( $translation->current_translations ) ) :
+			?>
+			<span class="bubble has-current" title="<?php esc_attr_e( 'Approving this translation replaces the current translation.', 'glotpress' ); ?>"><?php esc_html_e( 'Replaces current', 'glotpress' ); ?></span>
+		<?php endif; ?>
 	</td>
 	<td class="actions">
 		<a href="#" class="action edit"><?php esc_html_e( 'Details', 'glotpress' ); ?></a>

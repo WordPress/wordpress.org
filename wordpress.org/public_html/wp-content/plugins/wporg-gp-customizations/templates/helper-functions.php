@@ -470,6 +470,16 @@ function wporg_gp_translate_textarea( $entry, $permissions, $index = 0 ) {
 				<?php
 			endforeach;
 		endif;
+
+		$current_translation = $entry->current_translations[ $index ] ?? '';
+		if ( '' !== $current_translation ) :
+			?>
+			<div class="current-translation">
+				<span class="current-translation-label"><?php esc_html_e( 'Current translation:', 'glotpress' ); ?></span>
+				<span class="current-translation-text"><?php echo esc_translation( $current_translation ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities so the translation renders exactly as written. ?></span>
+			</div>
+			<?php
+		endif;
 		?>
 		<textarea placeholder="Enter translation here" class="foreign-text" name="translation[<?php echo esc_attr( $entry->original_id ); ?>][]" id="translation_<?php echo esc_attr( $entry->original_id ); ?>_<?php echo esc_attr( $index ); ?>" <?php disabled( ! $can_edit ); ?>><?php echo gp_prepare_translation_textarea( esc_translation( gp_array_get( $entry->translations, $index ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- esc_translation() escapes the markup and double-encodes existing entities so the translation renders exactly as written. ?></textarea>
 	</div>

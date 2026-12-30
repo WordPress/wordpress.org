@@ -644,6 +644,12 @@ table.translations td.translation small {
 	font-size: 12px;
 }
 
+span.bubble.has-current {
+	display: inline-block;
+	color: inherit;
+	white-space: normal;
+}
+
 .original-tags {
 	margin-top: .2em;
 }
@@ -2373,6 +2379,11 @@ table.translations td.translation span.missing {
 .editor-panel .textareas p,
 .editor-panel .textareas blockquote.translation {
 	display: none;
+}
+
+.translation-sets-rtl .translation-wrapper:not(.textarea-direction-ltr) .current-translation-text {
+	direction: rtl;
+	unicode-bidi: isolate;
 }
 
 .editor-panel .original {
