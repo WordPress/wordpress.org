@@ -128,37 +128,20 @@ function strip_o2_control_classes( $html ) {
 /**
  * Shows code titles and caption labels as written, such as a title of `<head>`.
  *
- * Tooltip and video player settings come from the plugins, so saved ones are dropped.
- * Media addresses and image details keep only what the player and carousel expect.
+ * Tooltip, code and video player settings come from the plugins, so saved ones are dropped.
  *
  * @param string $html Rendered post or comment HTML.
  * @return string
  */
 function tidy_display_attributes( $html ) {
-	if ( ! is_string( $html ) || ! preg_match( '/data-|<(?:pre|img|video|audio|source|track)/i', $html ) ) {
+	if ( ! is_string( $html ) || ! preg_match( '/data-(?:tippy|mejs|dependencies)|<(?:pre|video|audio|source|track)/i', $html ) ) {
 		return $html;
 	}
 
 	// An invisible word joiner keeps `<` from starting a tag, wherever the text is printed.
 	$text = static fn( $value ) => preg_replace( '~<(?=[a-z/!?])~i', "<\u{2060}", $value );
 	$word = static fn( $value ) => preg_replace( '/[^a-z0-9_-]/i', '', $value );
-	$size = static fn( $value ) => preg_replace( '/[^a-z0-9.%]/i', '', $value );
 	$url  = static fn( $value ) => preg_replace( '/["<>]/', '', $value );
-	$kind = static fn( $value ) => in_array( strtolower( $value ), array( 'subtitles', 'captions' ), true ) ? $value : 'metadata';
-	// The carousel changes quotes, so its captions can't keep attributes.
-	$markup = static fn( $value ) => wp_kses( $value, array_fill_keys( array( 'p', 'br', 'strong', 'em', 'b', 'i', 'code' ), array() ) );
-
-	// Each cleans the value of one attribute. Null drops the attribute.
-	$any_tag = array(
-		'data-dependencies'      => '__return_null',
-		'data-image-caption'     => $markup,
-		'data-image-description' => $markup,
-		'data-image-meta'        => __NAMESPACE__ . '\tidy_image_meta',
-		'data-original-width'    => $size,
-		'data-original-height'   => $size,
-		'width'                  => $size,
-		'height'                 => $size,
-	);
 
 	$media = array(
 		'poster' => $url,
@@ -166,41 +149,38 @@ function tidy_display_attributes( $html ) {
 		'type'   => $url,
 	);
 
-	$by_tag = array(
+	$cleaners = array(
 		'PRE'    => array( 'title' => $text ),
 		'VIDEO'  => $media,
 		'AUDIO'  => $media,
 		'SOURCE' => $media,
 		'TRACK'  => array(
 			'label'   => $text,
-			'kind'    => $kind,
 			'srclang' => $word,
-			'src'     => __NAMESPACE__ . '\tidy_caption_url',
 		),
 	);
 
 	$tags = new \WP_HTML_Tag_Processor( $html );
 
 	while ( $tags->next_tag() ) {
-		foreach ( array( 'data-tippy', 'data-mejs' ) as $prefix ) {
+		foreach ( array( 'data-tippy', 'data-mejs', 'data-dependencies' ) as $prefix ) {
 			foreach ( $tags->get_attribute_names_with_prefix( $prefix ) ?? array() as $name ) {
 				$tags->remove_attribute( $name );
 			}
 		}
 
-		foreach ( $any_tag + ( $by_tag[ $tags->get_tag() ] ?? array() ) as $name => $clean ) {
+		foreach ( $cleaners[ $tags->get_tag() ] ?? array() as $name => $clean ) {
 			$value = $tags->get_attribute( $name );
 
-			if ( ! is_string( $value ) ) {
-				continue;
-			}
-
-			$cleaned = $clean( $value );
-
 			// Setting an address fails if it isn't valid.
-			if ( null === $cleaned || ( $cleaned !== $value && ! $tags->set_attribute( $name, $cleaned ) ) ) {
+			if ( is_string( $value ) && $clean( $value ) !== $value && ! $tags->set_attribute( $name, $clean( $value ) ) ) {
 				$tags->remove_attribute( $name );
 			}
+		}
+
+		// The player skips metadata tracks. Without an address, it would lose the other captions too.
+		if ( 'TRACK' === $tags->get_tag() && ! is_site_caption( $tags->get_attribute( 'kind' ), $tags->get_attribute( 'src' ) ) ) {
+			$tags->set_attribute( 'kind', 'metadata' );
 		}
 	}
 
@@ -208,27 +188,17 @@ function tidy_display_attributes( $html ) {
 }
 
 /**
- * Keeps the camera details of an image to plain text.
+ * Whether a video track is a caption file on this site.
  *
- * @param string $value JSON from the image.
- * @return string|null
+ * @param string|true|null $kind Kind of track.
+ * @param string|true|null $src  Address of the file.
+ * @return bool
  */
-function tidy_image_meta( $value ) {
-	$meta = json_decode( $value, true );
-
-	return is_array( $meta ) ? wp_json_encode( map_deep( $meta, 'wp_strip_all_tags' ) ) : null;
-}
-
-/**
- * Keeps the address of a caption file if it is on this site.
- *
- * @param string $value Address.
- * @return string|null
- */
-function tidy_caption_url( $value ) {
+function is_site_caption( $kind, $src ) {
 	preg_match( '~^https?://[^/]+/~i', home_url( '/' ), $site );
 
-	return preg_match( '~^/\w~', $value ) || ( $site && str_starts_with( $value, $site[0] ) ) ? $value : null;
+	return in_array( strtolower( $kind ?? 'subtitles' ), array( 'subtitles', 'captions' ), true )
+		&& ( preg_match( '~^/\w~', (string) $src ) || ( $site && str_starts_with( (string) $src, $site[0] ) ) );
 }
 
 /**
