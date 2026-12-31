@@ -36,6 +36,32 @@ class Plugin_Review extends Base {
 			)
 		);
 
+		// An API Endpoint to list the plugins which are awaiting their initial review.
+		register_rest_route(
+			'plugins/v1',
+			'/plugin-review/new',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'list_new_plugins' ),
+				'permission_callback' => array( $this, 'review_secret_permission_check' ),
+				'args'                => array(
+					'page'     => array(
+						'description' => 'The page of results to return.',
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'default'     => 1,
+					),
+					'per_page' => array(
+						'description' => 'The number of plugins to return per page.',
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'maximum'     => 100,
+						'default'     => 100,
+					),
+				),
+			)
+		);
+
 		/*
 		 * The endpoints below change a plugin. They're not authenticated as a WordPress.org
 		 * user, so each of them is told which user is performing the action.
@@ -222,6 +248,70 @@ class Plugin_Review extends Base {
 	}
 
 	/**
+	 * Permission check for the endpoints which only need the secret shared with the reviewer tools.
+	 *
+	 * @param \WP_REST_Request $request The Rest API Request.
+	 * @return bool|WP_Error True if the request is authorised, WP_Error upon failure.
+	 */
+	public function review_secret_permission_check( $request ) {
+		return $this->permission_check_api_bearer( $request, 'PLUGIN_REVIEW_ENDPOINT_SECRET' );
+	}
+
+	/**
+	 * Endpoint to list the plugins which are awaiting their initial review, oldest first.
+	 *
+	 * The per-plugin review URL is deliberately not part of the response. It carries the token
+	 * which limits a change to a single plugin, so listing it here would let the shared secret
+	 * alone change every plugin in the queue.
+	 *
+	 * @param \WP_REST_Request $request The Rest API Request.
+	 * @return \WP_REST_Response The plugins, with the totals in the `X-WP-Total` and `X-WP-TotalPages` headers.
+	 */
+	public function list_new_plugins( $request ) {
+		$query = new \WP_Query(
+			[
+				'post_type'      => 'plugin',
+				'post_status'    => 'new',
+				'posts_per_page' => $request['per_page'],
+				'paged'          => $request['page'],
+				'orderby'        => 'ID',
+				'order'          => 'ASC',
+			]
+		);
+
+		$plugins = [];
+		foreach ( $query->posts as $post ) {
+			$submitter = get_user_by( 'id', $post->post_author );
+			$submitted = (int) get_post_meta( $post->ID, '_submitted_date', true );
+
+			$plugins[] = [
+				'ID'             => $post->ID,
+				'name'           => html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ),
+				'slug'           => $post->post_name,
+				'post_status'    => $post->post_status,
+				'submitted_date' => $submitted ? gmdate( 'Y-m-d\TH:i:s\Z', $submitted ) : null,
+				'submitter'      => $submitter ? $submitter->user_login : null,
+				'edit_url'       => add_query_arg(
+					[
+						'action' => 'edit',
+						'post'   => $post->ID,
+					],
+					admin_url( 'post.php' )
+				),
+			];
+		}
+
+		$response = new \WP_REST_Response( $plugins );
+		$response->header( 'X-WP-Total', (string) $query->found_posts );
+		$response->header( 'X-WP-TotalPages', (string) $query->max_num_pages );
+
+		// The queue isn't public, and the request isn't logged in, so keep it out of shared caches.
+		$response->header( 'Cache-Control', 'no-store, private' );
+
+		return $response;
+	}
+
+	/**
 	 * Permission check for the endpoints which change a plugin.
 	 *
 	 * The requests are not authenticated as a WordPress.org user. They're authorised by the
@@ -232,7 +322,7 @@ class Plugin_Review extends Base {
 	 * @return bool|WP_Error True if the request is authorised, WP_Error upon failure.
 	 */
 	public function plugin_change_permission_check( $request ) {
-		$secret_check = $this->permission_check_api_bearer( $request, 'PLUGIN_REVIEW_ENDPOINT_SECRET' );
+		$secret_check = $this->review_secret_permission_check( $request );
 		if ( is_wp_error( $secret_check ) ) {
 			return $secret_check;
 		}
