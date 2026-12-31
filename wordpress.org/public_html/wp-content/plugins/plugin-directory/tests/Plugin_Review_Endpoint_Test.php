@@ -28,6 +28,11 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 	private const SECRET = 'test-review-endpoint-secret';
 
 	/**
+	 * The secret the list of new plugins is configured with.
+	 */
+	private const QUEUE_SECRET = 'test-review-queue-secret';
+
+	/**
 	 * Counter to give every fixture a unique slug and login.
 	 *
 	 * @var int
@@ -91,6 +96,10 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 			define( 'PLUGIN_REVIEW_ENDPOINT_SECRET', self::SECRET );
 		}
 
+		if ( ! defined( 'PLUGIN_REVIEW_QUEUE_SECRET' ) ) {
+			define( 'PLUGIN_REVIEW_QUEUE_SECRET', self::QUEUE_SECRET );
+		}
+
 		// A fresh server per test; creating it fires rest_api_init, which registers the routes.
 		global $wp_rest_server;
 		$wp_rest_server = null;
@@ -124,6 +133,8 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 		remove_action( 'post_updated', array( $transitions, 'record_owner_change' ), 11 );
 
 		add_action( 'post_updated', array( Helpdesk_Emails::class, 'post_updated' ), 10, 3 );
+
+		remove_filter( 'rest_send_nocache_headers', '__return_true' );
 
 		wp_set_current_user( 0 );
 
@@ -822,5 +833,161 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 		}
 
 		$this->assertPluginUnchanged( $this->plugin );
+	}
+
+	/*
+	 * Listing the new plugins.
+	 */
+
+	/**
+	 * Request the list of new plugins.
+	 *
+	 * @param array  $params Optional. The query parameters.
+	 * @param string $bearer Optional. The bearer token; '' to omit the header.
+	 * @return \WP_REST_Response The response.
+	 */
+	private function list_new( array $params = array(), string $bearer = PLUGIN_REVIEW_QUEUE_SECRET ): \WP_REST_Response {
+		$request = new \WP_REST_Request( 'GET', '/plugins/v1/plugin-review/new' );
+		$request->set_query_params( $params );
+
+		if ( '' !== $bearer ) {
+			$request->set_header( 'Authorization', 'Bearer ' . $bearer );
+		}
+
+		return rest_do_request( $request );
+	}
+
+	/**
+	 * The list is behind its own secret, not the one which authorises changes.
+	 */
+	public function test_listing_new_plugins_requires_the_queue_secret(): void {
+		foreach ( array( '', 'not-the-queue-secret', PLUGIN_REVIEW_ENDPOINT_SECRET ) as $bearer ) {
+			$response = $this->list_new( array(), $bearer );
+
+			$this->assertSame( 401, $response->get_status() );
+			$this->assertSame( 'not_authorized', $response->get_data()['code'] );
+		}
+	}
+
+	/**
+	 * The secret for the list doesn't authorise changing a plugin, even with the plugin's token.
+	 */
+	public function test_the_queue_secret_does_not_authorise_changes(): void {
+		$requests = array(
+			'assign'  => array( 'user_id' => $this->admin_id ),
+			'approve' => array( 'user_id' => $this->admin_id ),
+			'slug'    => array(
+				'user_id' => $this->admin_id,
+				'slug'    => 'review-endpoint-renamed',
+			),
+		);
+
+		foreach ( $requests as $action => $body ) {
+			$response = $this->dispatch( $action, $body, PLUGIN_REVIEW_QUEUE_SECRET );
+
+			$this->assertSame( 401, $response->get_status(), $action );
+			$this->assertSame( 'not_authorized', $response->get_data()['code'], $action );
+		}
+
+		$this->assertPluginUnchanged( $this->plugin );
+	}
+
+	/**
+	 * Only plugins awaiting their initial review are listed, with the documented fields.
+	 */
+	public function test_only_new_plugins_are_listed(): void {
+		$others = array();
+		foreach ( array( 'pending', 'approved', 'publish', 'rejected' ) as $status ) {
+			$others[] = $this->create_plugin( $status )->ID;
+		}
+		update_post_meta( $this->plugin->ID, '_submitted_date', 1767225600 );
+
+		$response = $this->list_new();
+		$plugins  = array_column( $response->get_data(), null, 'ID' );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'new' ), array_values( array_unique( array_column( $plugins, 'post_status' ) ) ) );
+		$this->assertSame( array(), array_intersect( $others, array_keys( $plugins ) ) );
+		$this->assertSame(
+			array(
+				'ID'             => $this->plugin->ID,
+				'name'           => 'Review Endpoint Fixture',
+				'slug'           => $this->plugin->post_name,
+				'post_status'    => 'new',
+				'submitted_date' => '2026-01-01T00:00:00Z',
+				'submitter'      => get_user_by( 'id', $this->admin_id )->user_login,
+				'edit_url'       => admin_url( 'post.php?action=edit&post=' . $this->plugin->ID ),
+			),
+			$plugins[ $this->plugin->ID ] ?? null
+		);
+	}
+
+	/**
+	 * The list isn't public, so it's sent with the no-cache headers although nobody is logged in.
+	 */
+	public function test_listing_new_plugins_is_not_cacheable(): void {
+		$this->assertFalse( apply_filters( 'rest_send_nocache_headers', is_user_logged_in() ) );
+
+		$this->list_new();
+
+		$this->assertTrue( apply_filters( 'rest_send_nocache_headers', is_user_logged_in() ) );
+	}
+
+	/**
+	 * The list doesn't hand out the tokens which authorise changing a plugin.
+	 */
+	public function test_listing_new_plugins_does_not_expose_the_plugin_token(): void {
+		$this->assertStringNotContainsString(
+			wp_hash( $this->plugin->ID, 'plugin-review' ),
+			wp_json_encode( $this->list_new()->get_data() )
+		);
+	}
+
+	/**
+	 * The list is paginated, oldest plugin first.
+	 */
+	public function test_listing_new_plugins_is_paginated(): void {
+		$this->create_plugin( 'new' );
+
+		$first  = $this->list_new( array( 'per_page' => 1 ) );
+		$second = $this->list_new(
+			array(
+				'per_page' => 1,
+				'page'     => 2,
+			)
+		);
+		$total  = (int) $first->get_headers()['X-WP-Total'];
+
+		$this->assertGreaterThanOrEqual( 2, $total );
+		$this->assertSame( $total, (int) $first->get_headers()['X-WP-TotalPages'] );
+		$this->assertCount( 1, $first->get_data() );
+		$this->assertCount( 1, $second->get_data() );
+		$this->assertLessThan( $second->get_data()[0]['ID'], $first->get_data()[0]['ID'] );
+	}
+
+	/**
+	 * A page past the last one is empty, but still has the totals of the queue.
+	 */
+	public function test_listing_new_plugins_past_the_last_page_keeps_the_totals(): void {
+		$first = $this->list_new( array( 'per_page' => 1 ) )->get_headers();
+		$past  = $this->list_new(
+			array(
+				'per_page' => 1,
+				'page'     => (int) $first['X-WP-TotalPages'] + 1,
+			)
+		);
+
+		$this->assertSame( 200, $past->get_status() );
+		$this->assertSame( array(), $past->get_data() );
+		$this->assertGreaterThanOrEqual( 1, (int) $first['X-WP-Total'] );
+		$this->assertSame( $first['X-WP-Total'], $past->get_headers()['X-WP-Total'] );
+		$this->assertSame( $first['X-WP-TotalPages'], $past->get_headers()['X-WP-TotalPages'] );
+	}
+
+	/**
+	 * A page size above the maximum is refused.
+	 */
+	public function test_listing_new_plugins_limits_the_page_size(): void {
+		$this->assertSame( 400, $this->list_new( array( 'per_page' => 101 ) )->get_status() );
 	}
 }

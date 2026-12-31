@@ -36,6 +36,32 @@ class Plugin_Review extends Base {
 			)
 		);
 
+		// An API Endpoint to list the plugins which are awaiting their initial review.
+		register_rest_route(
+			'plugins/v1',
+			'/plugin-review/new',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'list_new_plugins' ),
+				'permission_callback' => array( $this, 'list_permission_check' ),
+				'args'                => array(
+					'page'     => array(
+						'description' => 'The page of results to return.',
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'default'     => 1,
+					),
+					'per_page' => array(
+						'description' => 'The number of plugins to return per page.',
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'maximum'     => 100,
+						'default'     => 100,
+					),
+				),
+			)
+		);
+
 		/*
 		 * The endpoints below change a plugin. They're not authenticated as a WordPress.org
 		 * user, so each of them is told which user is performing the action.
@@ -219,6 +245,83 @@ class Plugin_Review extends Base {
 		$details['download_link'] = self::append_plugin_review_info_url( $details['download_link'], $post );
 
 		return $details;
+	}
+
+	/**
+	 * Permission check for listing the new plugins.
+	 *
+	 * This has a secret of its own, so that a tool which only reads the queue doesn't have to hold
+	 * the one which, together with a plugin's token, authorises changing that plugin.
+	 *
+	 * @param \WP_REST_Request $request The Rest API Request.
+	 * @return bool|WP_Error True if the request is authorised, WP_Error upon failure.
+	 */
+	public function list_permission_check( $request ) {
+		return $this->permission_check_api_bearer( $request, 'PLUGIN_REVIEW_QUEUE_SECRET' );
+	}
+
+	/**
+	 * Endpoint to list the plugins which are awaiting their initial review, oldest first.
+	 *
+	 * The per-plugin review URL is deliberately not part of the response. It carries the token
+	 * which limits a change to a single plugin, and gives access to its details, neither of which
+	 * the secret for this list is meant to allow.
+	 *
+	 * @param \WP_REST_Request $request The Rest API Request.
+	 * @return \WP_REST_Response The plugins, with the totals in the `X-WP-Total` and `X-WP-TotalPages` headers.
+	 */
+	public function list_new_plugins( $request ) {
+		// The queue isn't public, and the request isn't logged in, so ask for the no-cache headers.
+		add_filter( 'rest_send_nocache_headers', '__return_true' );
+
+		$query_args = [
+			'post_type'      => 'plugin',
+			'post_status'    => 'new',
+			'posts_per_page' => $request['per_page'],
+			'paged'          => $request['page'],
+			'orderby'        => 'ID',
+			'order'          => 'ASC',
+		];
+
+		$query = new \WP_Query( $query_args );
+		$total = $query->found_posts;
+
+		// WP_Query doesn't count the posts when the page is past the last one.
+		if ( ! $total && $request['page'] > 1 ) {
+			$query_args['paged']          = 1;
+			$query_args['posts_per_page'] = 1;
+			$query_args['fields']         = 'ids';
+
+			$total = ( new \WP_Query( $query_args ) )->found_posts;
+		}
+
+		$plugins = [];
+		foreach ( $query->posts as $post ) {
+			$submitter = get_user_by( 'id', $post->post_author );
+			$submitted = (int) get_post_meta( $post->ID, '_submitted_date', true );
+
+			$plugins[] = [
+				'ID'             => $post->ID,
+				'name'           => html_entity_decode( $post->post_title, ENT_QUOTES, 'UTF-8' ),
+				'slug'           => $post->post_name,
+				'post_status'    => $post->post_status,
+				'submitted_date' => $submitted ? gmdate( 'Y-m-d\TH:i:s\Z', $submitted ) : null,
+				'submitter'      => $submitter ? $submitter->user_login : null,
+				'edit_url'       => add_query_arg(
+					[
+						'action' => 'edit',
+						'post'   => $post->ID,
+					],
+					admin_url( 'post.php' )
+				),
+			];
+		}
+
+		$response = new \WP_REST_Response( $plugins );
+		$response->header( 'X-WP-Total', (string) $total );
+		$response->header( 'X-WP-TotalPages', (string) ceil( $total / $request['per_page'] ) );
+
+		return $response;
 	}
 
 	/**
