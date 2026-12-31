@@ -121,15 +121,21 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 		$this->expectOutputRegex( "~{$expected}~", WPorg_Handbook_Admin_Notices::show_new_handbook_message() );
 	}
 
-	/*
-	 * show_published_status_change_warning()
-	 */
+	//
+	// Tests for published status change warning.
+	//
 
+	/**
+	 * Tests that published status change warning hooks are registered.
+	 */
 	public function test_registers_published_status_change_warning_hooks() {
 		$this->assertEquals( 10, has_action( 'admin_notices', [ 'WPorg_Handbook_Admin_Notices', 'show_published_status_change_warning' ] ) );
 		$this->assertEquals( 10, has_action( 'enqueue_block_editor_assets', [ 'WPorg_Handbook_Admin_Notices', 'enqueue_published_status_change_warning' ] ) );
 	}
 
+	/**
+	 * Tests that a warning is shown when a user without publish capability edits a published handbook page.
+	 */
 	public function test_show_published_status_change_warning_for_user_without_publish_cap() {
 		$user_id = $this->factory->user->create( [ 'role' => 'contributor' ] );
 		$user    = get_userdata( $user_id );
@@ -138,40 +144,56 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 		$user->add_cap( 'edit_published_handbook_pages' );
 		wp_set_current_user( $user_id );
 
-		$post_id = $this->factory->post->create( [
-			'post_type'   => 'handbook',
-			'post_status' => 'publish',
-		] );
+		$post_id = $this->factory->post->create(
+			[
+				'post_type'   => 'handbook',
+				'post_status' => 'publish',
+			]
+		);
+
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Set global post context for admin screen test.
 		$GLOBALS['post'] = get_post( $post_id );
 
 		set_current_screen( 'post' );
 		$screen            = get_current_screen();
 		$screen->post_type = 'handbook';
+		$screen->is_block_editor( false );
 
 		$expected = '<div class="notice notice-warning"><p>Warning: You do not have permission to publish handbook pages\..+</p></div>' . "\n";
 
 		$this->expectOutputRegex( "~^{$expected}$~", WPorg_Handbook_Admin_Notices::show_published_status_change_warning() );
 	}
 
+	/**
+	 * Tests that no warning is shown when a user with publish capability edits a published handbook page.
+	 */
 	public function test_show_published_status_change_warning_shows_nothing_for_user_with_publish_cap() {
 		$user_id = $this->factory->user->create( [ 'role' => 'administrator' ] );
 		$user    = get_userdata( $user_id );
 		$user->add_cap( 'publish_handbook_pages' );
 		wp_set_current_user( $user_id );
 
-		$post_id = $this->factory->post->create( [
-			'post_type'   => 'handbook',
-			'post_status' => 'publish',
-		] );
+		$post_id = $this->factory->post->create(
+			[
+				'post_type'   => 'handbook',
+				'post_status' => 'publish',
+			]
+		);
+
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Set global post context for admin screen test.
 		$GLOBALS['post'] = get_post( $post_id );
 
 		set_current_screen( 'post' );
 		$screen            = get_current_screen();
 		$screen->post_type = 'handbook';
+		$screen->is_block_editor( false );
 
 		$this->expectOutputRegex( '~^$~', WPorg_Handbook_Admin_Notices::show_published_status_change_warning() );
 	}
 
+	/**
+	 * Tests that no warning is shown when editing a draft handbook page.
+	 */
 	public function test_show_published_status_change_warning_shows_nothing_for_draft_page() {
 		$user_id = $this->factory->user->create( [ 'role' => 'contributor' ] );
 		$user    = get_userdata( $user_id );
@@ -179,15 +201,20 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 		$user->add_cap( 'edit_published_handbook_pages' );
 		wp_set_current_user( $user_id );
 
-		$post_id = $this->factory->post->create( [
-			'post_type'   => 'handbook',
-			'post_status' => 'draft',
-		] );
+		$post_id = $this->factory->post->create(
+			[
+				'post_type'   => 'handbook',
+				'post_status' => 'draft',
+			]
+		);
+
+		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Set global post context for admin screen test.
 		$GLOBALS['post'] = get_post( $post_id );
 
 		set_current_screen( 'post' );
 		$screen            = get_current_screen();
 		$screen->post_type = 'handbook';
+		$screen->is_block_editor( false );
 
 		$this->expectOutputRegex( '~^$~', WPorg_Handbook_Admin_Notices::show_published_status_change_warning() );
 	}
