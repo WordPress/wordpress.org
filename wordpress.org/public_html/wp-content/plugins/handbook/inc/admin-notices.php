@@ -17,6 +17,7 @@ class WPorg_Handbook_Admin_Notices {
 		add_action( 'admin_notices', [ __CLASS__, 'show_missing_handbook_landing_page_message' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'show_imported_handbook_notice' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'show_imported_handbook_config_errors' ] );
+		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_published_status_change_warning' ] );
 	}
 
 	/**
@@ -230,6 +231,65 @@ class WPorg_Handbook_Admin_Notices {
 			);
 			echo "</p></div>\n";
 		}
+	}
+
+	/**
+	 * Determines if the current user is editing a published handbook page without
+	 * permission to publish, which causes WordPress to revert its status to pending.
+	 *
+	 * @return bool True if the warning should be shown, false otherwise.
+	 */
+	protected static function should_warn_published_status_change() {
+		$current_screen = get_current_screen();
+		if (
+			! $current_screen
+			|| 'post' !== $current_screen->base
+			|| ! in_array( $current_screen->post_type, wporg_get_handbook_post_types(), true )
+		) {
+			return false;
+		}
+
+		$post = get_post();
+		if ( ! $post || 'publish' !== $post->post_status ) {
+			return false;
+		}
+
+		$post_type_object = get_post_type_object( $current_screen->post_type );
+		if ( ! $post_type_object || current_user_can( $post_type_object->cap->publish_posts ) ) {
+			return false;
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the warning message shown when saving a published handbook page
+	 * without publish permissions will change its status to pending.
+	 *
+	 * @return string Warning message text.
+	 */
+	protected static function get_published_status_change_warning_message() {
+		return __( 'Warning: You do not have permission to publish handbook pages. Saving changes to this published page will change its status to Pending Review and temporarily remove it from the handbook until an editor republishes it.', 'wporg' );
+	}
+
+	/**
+	 * Enqueues a block editor warning notice when a user without publish
+	 * capability is editing a published handbook page.
+	 *
+	 * @access public
+	 */
+	public static function enqueue_published_status_change_warning() {
+		if ( ! self::should_warn_published_status_change() ) {
+			return;
+		}
+
+		wp_add_inline_script(
+			'wp-edit-post',
+			sprintf(
+				'wp.domReady( function() { if ( wp.data && wp.data.dispatch( "core/notices" ) ) { wp.data.dispatch( "core/notices" ).createWarningNotice( %s, { isDismissible: false } ); } } );',
+				wp_json_encode( self::get_published_status_change_warning_message() )
+			)
+		);
 	}
 }
 
