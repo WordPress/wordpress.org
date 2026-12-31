@@ -17,7 +17,6 @@ class WPorg_Handbook_Admin_Notices {
 		add_action( 'admin_notices', [ __CLASS__, 'show_missing_handbook_landing_page_message' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'show_imported_handbook_notice' ] );
 		add_action( 'admin_notices', [ __CLASS__, 'show_imported_handbook_config_errors' ] );
-		add_action( 'admin_notices', [ __CLASS__, 'show_published_status_change_warning' ] );
 		add_action( 'enqueue_block_editor_assets', [ __CLASS__, 'enqueue_published_status_change_warning' ] );
 	}
 
@@ -271,23 +270,6 @@ class WPorg_Handbook_Admin_Notices {
 	 */
 	protected static function get_published_status_change_warning_message() {
 		return __( 'Warning: You do not have permission to publish handbook pages. Saving changes to this published page will change its status to Pending Review and temporarily remove it from the handbook until an editor republishes it.', 'wporg' );
-	}
-
-	/**
-	 * Outputs an admin notice warning when a user without publish capability
-	 * is editing a published handbook page.
-	 *
-	 * @access public
-	 */
-	public static function show_published_status_change_warning() {
-		$current_screen = get_current_screen();
-		if ( ! $current_screen || $current_screen->is_block_editor() || ! self::should_warn_published_status_change() ) {
-			return;
-		}
-
-		echo '<div class="notice notice-warning"><p>';
-		echo esc_html( self::get_published_status_change_warning_message() );
-		echo "</p></div>\n";
 	}
 
 	/**
