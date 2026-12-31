@@ -25,7 +25,7 @@
 			cursor: inherit;
 		}
 
-		@media screen and ( max-width: $ms-breakpoint ) {
+		@media screen and ( max-width: $ms-breakpoint - 1 ) {
 			&.prev,
 			&.next {
 				font-size: 0;
