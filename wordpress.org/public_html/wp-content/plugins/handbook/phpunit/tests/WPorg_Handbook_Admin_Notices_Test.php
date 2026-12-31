@@ -126,6 +126,16 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 	//
 
 	/**
+	 * Registers and resets the wp-edit-post script handle for testing inline notices.
+	 */
+	protected function reset_edit_post_script() {
+		if ( ! wp_script_is( 'wp-edit-post', 'registered' ) ) {
+			wp_register_script( 'wp-edit-post', '', [], '1.0', true );
+		}
+		wp_scripts()->add_data( 'wp-edit-post', 'after', [] );
+	}
+
+	/**
 	 * Tests that published status change warning hook is registered.
 	 */
 	public function test_registers_published_status_change_warning_hooks() {
@@ -157,10 +167,7 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 		$screen            = get_current_screen();
 		$screen->post_type = 'handbook';
 
-		if ( ! wp_script_is( 'wp-edit-post', 'registered' ) ) {
-			wp_register_script( 'wp-edit-post', '' );
-		}
-		wp_scripts()->add_data( 'wp-edit-post', 'after', [] );
+		$this->reset_edit_post_script();
 
 		WPorg_Handbook_Admin_Notices::enqueue_published_status_change_warning();
 
@@ -192,10 +199,7 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 		$screen            = get_current_screen();
 		$screen->post_type = 'handbook';
 
-		if ( ! wp_script_is( 'wp-edit-post', 'registered' ) ) {
-			wp_register_script( 'wp-edit-post', '' );
-		}
-		wp_scripts()->add_data( 'wp-edit-post', 'after', [] );
+		$this->reset_edit_post_script();
 
 		WPorg_Handbook_Admin_Notices::enqueue_published_status_change_warning();
 
@@ -226,10 +230,7 @@ class WPorg_Handbook_Admin_Notices_Test extends WPorg_Handbook_TestCase {
 		$screen            = get_current_screen();
 		$screen->post_type = 'handbook';
 
-		if ( ! wp_script_is( 'wp-edit-post', 'registered' ) ) {
-			wp_register_script( 'wp-edit-post', '' );
-		}
-		wp_scripts()->add_data( 'wp-edit-post', 'after', [] );
+		$this->reset_edit_post_script();
 
 		WPorg_Handbook_Admin_Notices::enqueue_published_status_change_warning();
 
