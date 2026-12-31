@@ -43,7 +43,7 @@ class Plugin_Review extends Base {
 			array(
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'list_new_plugins' ),
-				'permission_callback' => array( $this, 'review_secret_permission_check' ),
+				'permission_callback' => array( $this, 'list_permission_check' ),
 				'args'                => array(
 					'page'     => array(
 						'description' => 'The page of results to return.',
@@ -248,21 +248,24 @@ class Plugin_Review extends Base {
 	}
 
 	/**
-	 * Permission check for the endpoints which only need the secret shared with the reviewer tools.
+	 * Permission check for listing the new plugins.
+	 *
+	 * This has a secret of its own, so that a tool which only reads the queue doesn't have to hold
+	 * the one which, together with a plugin's token, authorises changing that plugin.
 	 *
 	 * @param \WP_REST_Request $request The Rest API Request.
 	 * @return bool|WP_Error True if the request is authorised, WP_Error upon failure.
 	 */
-	public function review_secret_permission_check( $request ) {
-		return $this->permission_check_api_bearer( $request, 'PLUGIN_REVIEW_ENDPOINT_SECRET' );
+	public function list_permission_check( $request ) {
+		return $this->permission_check_api_bearer( $request, 'PLUGIN_REVIEW_QUEUE_SECRET' );
 	}
 
 	/**
 	 * Endpoint to list the plugins which are awaiting their initial review, oldest first.
 	 *
 	 * The per-plugin review URL is deliberately not part of the response. It carries the token
-	 * which limits a change to a single plugin, so listing it here would let the shared secret
-	 * alone change every plugin in the queue.
+	 * which limits a change to a single plugin, and gives access to its details, neither of which
+	 * the secret for this list is meant to allow.
 	 *
 	 * @param \WP_REST_Request $request The Rest API Request.
 	 * @return \WP_REST_Response The plugins, with the totals in the `X-WP-Total` and `X-WP-TotalPages` headers.
@@ -322,7 +325,7 @@ class Plugin_Review extends Base {
 	 * @return bool|WP_Error True if the request is authorised, WP_Error upon failure.
 	 */
 	public function plugin_change_permission_check( $request ) {
-		$secret_check = $this->review_secret_permission_check( $request );
+		$secret_check = $this->permission_check_api_bearer( $request, 'PLUGIN_REVIEW_ENDPOINT_SECRET' );
 		if ( is_wp_error( $secret_check ) ) {
 			return $secret_check;
 		}

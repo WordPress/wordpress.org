@@ -28,6 +28,11 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 	private const SECRET = 'test-review-endpoint-secret';
 
 	/**
+	 * The secret the list of new plugins is configured with.
+	 */
+	private const QUEUE_SECRET = 'test-review-queue-secret';
+
+	/**
 	 * Counter to give every fixture a unique slug and login.
 	 *
 	 * @var int
@@ -89,6 +94,10 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 
 		if ( ! defined( 'PLUGIN_REVIEW_ENDPOINT_SECRET' ) ) {
 			define( 'PLUGIN_REVIEW_ENDPOINT_SECRET', self::SECRET );
+		}
+
+		if ( ! defined( 'PLUGIN_REVIEW_QUEUE_SECRET' ) ) {
+			define( 'PLUGIN_REVIEW_QUEUE_SECRET', self::QUEUE_SECRET );
 		}
 
 		// A fresh server per test; creating it fires rest_api_init, which registers the routes.
@@ -835,7 +844,7 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 	 * @param string $bearer Optional. The bearer token; '' to omit the header.
 	 * @return \WP_REST_Response The response.
 	 */
-	private function list_new( array $params = array(), string $bearer = PLUGIN_REVIEW_ENDPOINT_SECRET ): \WP_REST_Response {
+	private function list_new( array $params = array(), string $bearer = PLUGIN_REVIEW_QUEUE_SECRET ): \WP_REST_Response {
 		$request = new \WP_REST_Request( 'GET', '/plugins/v1/plugin-review/new' );
 		$request->set_query_params( $params );
 
@@ -847,15 +856,38 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 	}
 
 	/**
-	 * The list is behind the shared secret.
+	 * The list is behind its own secret, not the one which authorises changes.
 	 */
-	public function test_listing_new_plugins_requires_the_secret(): void {
-		foreach ( array( '', 'not-the-shared-secret' ) as $bearer ) {
+	public function test_listing_new_plugins_requires_the_queue_secret(): void {
+		foreach ( array( '', 'not-the-queue-secret', PLUGIN_REVIEW_ENDPOINT_SECRET ) as $bearer ) {
 			$response = $this->list_new( array(), $bearer );
 
 			$this->assertSame( 401, $response->get_status() );
 			$this->assertSame( 'not_authorized', $response->get_data()['code'] );
 		}
+	}
+
+	/**
+	 * The secret for the list doesn't authorise changing a plugin, even with the plugin's token.
+	 */
+	public function test_the_queue_secret_does_not_authorise_changes(): void {
+		$requests = array(
+			'assign'  => array( 'user_id' => $this->admin_id ),
+			'approve' => array( 'user_id' => $this->admin_id ),
+			'slug'    => array(
+				'user_id' => $this->admin_id,
+				'slug'    => 'review-endpoint-renamed',
+			),
+		);
+
+		foreach ( $requests as $action => $body ) {
+			$response = $this->dispatch( $action, $body, PLUGIN_REVIEW_QUEUE_SECRET );
+
+			$this->assertSame( 401, $response->get_status(), $action );
+			$this->assertSame( 'not_authorized', $response->get_data()['code'], $action );
+		}
+
+		$this->assertPluginUnchanged( $this->plugin );
 	}
 
 	/**
