@@ -134,6 +134,8 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 
 		add_action( 'post_updated', array( Helpdesk_Emails::class, 'post_updated' ), 10, 3 );
 
+		remove_filter( 'rest_send_nocache_headers', '__return_true' );
+
 		wp_set_current_user( 0 );
 
 		foreach ( $this->post_ids as $post_id ) {
@@ -918,7 +920,17 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 			),
 			$plugins[ $this->plugin->ID ] ?? null
 		);
-		$this->assertSame( 'no-store, private', $response->get_headers()['Cache-Control'] );
+	}
+
+	/**
+	 * The list isn't public, so it's sent with the no-cache headers although nobody is logged in.
+	 */
+	public function test_listing_new_plugins_is_not_cacheable(): void {
+		$this->assertFalse( apply_filters( 'rest_send_nocache_headers', is_user_logged_in() ) );
+
+		$this->list_new();
+
+		$this->assertTrue( apply_filters( 'rest_send_nocache_headers', is_user_logged_in() ) );
 	}
 
 	/**
@@ -951,6 +963,25 @@ class Plugin_Review_Endpoint_Test extends TestCase {
 		$this->assertCount( 1, $first->get_data() );
 		$this->assertCount( 1, $second->get_data() );
 		$this->assertLessThan( $second->get_data()[0]['ID'], $first->get_data()[0]['ID'] );
+	}
+
+	/**
+	 * A page past the last one is empty, but still has the totals of the queue.
+	 */
+	public function test_listing_new_plugins_past_the_last_page_keeps_the_totals(): void {
+		$first = $this->list_new( array( 'per_page' => 1 ) )->get_headers();
+		$past  = $this->list_new(
+			array(
+				'per_page' => 1,
+				'page'     => (int) $first['X-WP-TotalPages'] + 1,
+			)
+		);
+
+		$this->assertSame( 200, $past->get_status() );
+		$this->assertSame( array(), $past->get_data() );
+		$this->assertGreaterThanOrEqual( 1, (int) $first['X-WP-Total'] );
+		$this->assertSame( $first['X-WP-Total'], $past->get_headers()['X-WP-Total'] );
+		$this->assertSame( $first['X-WP-TotalPages'], $past->get_headers()['X-WP-TotalPages'] );
 	}
 
 	/**

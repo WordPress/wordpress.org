@@ -271,16 +271,29 @@ class Plugin_Review extends Base {
 	 * @return \WP_REST_Response The plugins, with the totals in the `X-WP-Total` and `X-WP-TotalPages` headers.
 	 */
 	public function list_new_plugins( $request ) {
-		$query = new \WP_Query(
-			[
-				'post_type'      => 'plugin',
-				'post_status'    => 'new',
-				'posts_per_page' => $request['per_page'],
-				'paged'          => $request['page'],
-				'orderby'        => 'ID',
-				'order'          => 'ASC',
-			]
-		);
+		// The queue isn't public, and the request isn't logged in, so ask for the no-cache headers.
+		add_filter( 'rest_send_nocache_headers', '__return_true' );
+
+		$query_args = [
+			'post_type'      => 'plugin',
+			'post_status'    => 'new',
+			'posts_per_page' => $request['per_page'],
+			'paged'          => $request['page'],
+			'orderby'        => 'ID',
+			'order'          => 'ASC',
+		];
+
+		$query = new \WP_Query( $query_args );
+		$total = $query->found_posts;
+
+		// WP_Query doesn't count the posts when the page is past the last one.
+		if ( ! $total && $request['page'] > 1 ) {
+			$query_args['paged']          = 1;
+			$query_args['posts_per_page'] = 1;
+			$query_args['fields']         = 'ids';
+
+			$total = ( new \WP_Query( $query_args ) )->found_posts;
+		}
 
 		$plugins = [];
 		foreach ( $query->posts as $post ) {
@@ -305,11 +318,8 @@ class Plugin_Review extends Base {
 		}
 
 		$response = new \WP_REST_Response( $plugins );
-		$response->header( 'X-WP-Total', (string) $query->found_posts );
-		$response->header( 'X-WP-TotalPages', (string) $query->max_num_pages );
-
-		// The queue isn't public, and the request isn't logged in, so keep it out of shared caches.
-		$response->header( 'Cache-Control', 'no-store, private' );
+		$response->header( 'X-WP-Total', (string) $total );
+		$response->header( 'X-WP-TotalPages', (string) ceil( $total / $request['per_page'] ) );
 
 		return $response;
 	}
