@@ -10,7 +10,7 @@ namespace WordPressdotorg\API\Serve_Happy;
  */
 
 // The latest branch of PHP which WordPress.org recommends.
-define( 'RECOMMENDED_PHP', '8.3' );
+define( 'RECOMMENDED_PHP', '8.6' );
 
 // The oldest branch of PHP which WordPress core still works with.
 define( 'MINIMUM_PHP', '7.4' );
@@ -23,4 +23,4 @@ define( 'SECURE_PHP', '8.3' );
 
 // The lowest branch of PHP which is still considered acceptable in WordPress.
 // Sites with a version lower than this will see the ServeHappy dashboard widget urging them to update.
-define( 'ACCEPTABLE_PHP', '8.1' );
+define( 'ACCEPTABLE_PHP', '8.3' );
