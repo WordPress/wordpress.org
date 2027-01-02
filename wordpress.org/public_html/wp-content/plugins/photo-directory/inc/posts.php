@@ -50,6 +50,7 @@ class Posts {
 
 		// Dedicate primary feed to photos.
 		add_action( 'request',            [ __CLASS__, 'make_primary_feed_all_photos' ] );
+		add_action( 'parse_query', [ __CLASS__, 'identify_feed_by_its_contents' ] );
 		add_filter( 'the_content_feed',   [ __CLASS__, 'add_photo_to_rss_feed' ] );
 		add_action( 'rss2_item',          [ __CLASS__, 'add_photo_as_enclosure_to_rss_feed' ] );
 		add_filter( 'wp_get_attachment_image_attributes', [ __CLASS__, 'feed_attachment_image_attributes' ], 10, 3 );
@@ -457,6 +458,26 @@ class Posts {
 		}
 
 		return $query_vars;
+	}
+
+	/**
+	 * Identifies feeds of a search, term, or contributor as such, instead of as
+	 * the feed of all photos.
+	 *
+	 * Requesting a post type, as `make_primary_feed_all_photos()` does for all
+	 * feeds, also makes them a post type archive, which is what they'd get titled as.
+	 *
+	 * @param WP_Query $query The WP_Query object.
+	 */
+	public static function identify_feed_by_its_contents( $query ) {
+		if ( ! $query->is_main_query() || ! $query->is_feed() ) {
+			return;
+		}
+
+		if ( $query->is_search() || $query->is_tax() || $query->is_author() ) {
+			$query->is_post_type_archive = false;
+			$query->is_archive           = $query->is_tax() || $query->is_author();
+		}
 	}
 
 	/**
