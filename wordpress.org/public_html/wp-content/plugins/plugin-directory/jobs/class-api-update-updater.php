@@ -57,7 +57,11 @@ class API_Update_Updater {
 			return;
 		}
 
-		foreach ( $out_of_date_plugins as $plugin_slug ) {
+		foreach ( $out_of_date_plugins as $i => $plugin_slug ) {
+			if ( 0 === $i % 100 ) {
+				Manager::clear_memory_heavy_variables();
+			}
+
 			if ( ! self::update_single_plugin( $plugin_slug ) ) {
 				// If the update failed, but yet we know the DB data differs, clear cached data and try again.
 				$post = Plugin_Directory::get_plugin_post( $plugin_slug );

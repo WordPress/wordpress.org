@@ -79,6 +79,8 @@ class Plugin_Support_Resolved {
 			Manager::clear_memory_heavy_variables();
 		}
 
+		unset( $results, $plugin_stats );
+
 		// Find any plugin whose last support thread was before the above time cutoff and mark it as having no threads.
 		$plugins = get_posts( [
 			'post_type'      => 'plugin',
@@ -106,7 +108,11 @@ class Plugin_Support_Resolved {
 			],
 		] );
 
-		foreach ( $plugins as $plugin_id ) {
+		foreach ( $plugins as $i => $plugin_id ) {
+			if ( 0 === $i % 100 ) {
+				Manager::clear_memory_heavy_variables();
+			}
+
 			update_post_meta( $plugin_id, 'support_threads', 0 );
 			update_post_meta( $plugin_id, 'support_threads_resolved', 0 );
 		}
