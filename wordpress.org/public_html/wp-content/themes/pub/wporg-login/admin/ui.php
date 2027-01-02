@@ -184,7 +184,7 @@ function wporg_login_admin_settings_page() {
 
 			wporg_login_admin_settings_page_log_changes( 'Registration Block Words', get_option( 'registration_block_words' ), $block_words );
 
-			update_option( 'registration_block_words', $block_words );
+			update_option( 'registration_block_words', $block_words, false );
 		}
 
 		$banned_email_domains = wp_unslash( $_POST['banned_email_domains'] ?? '' );
@@ -216,7 +216,7 @@ function wporg_login_admin_settings_page() {
 
 			wporg_login_admin_settings_page_log_changes( 'Never Spam Tokens', get_option( 'never_spam_tokens' ), $never_spam_tokens );
 
-			update_option( 'never_spam_tokens', $never_spam_tokens );
+			update_option( 'never_spam_tokens', $never_spam_tokens, false );
 		}
 
 		$ip_block = wp_unslash( $_POST['ip_block'] ?? '' );
@@ -629,7 +629,10 @@ function wporg_login_block_account( $user, $reason = '' ) {
 	return true;
 }
 
-add_action( 'load-toplevel_page_user-registrations', function() {
+/**
+ * Handles bulk actions on the User Registrations admin screen.
+ */
+function wporg_login_handle_user_registrations_bulk_actions() {
 	// Perform bulk actions.
 	$action = $_REQUEST['action'] ?? ( $_REQUEST['action2'] ?? '' );
 	if (
@@ -658,4 +661,5 @@ add_action( 'load-toplevel_page_user-registrations', function() {
 	$url = add_query_arg( 'action', 'blocked_account', $url );
 	wp_safe_redirect( $url );
 	exit;
-} );
+}
+add_action( 'load-toplevel_page_user-registrations', 'wporg_login_handle_user_registrations_bulk_actions' );
