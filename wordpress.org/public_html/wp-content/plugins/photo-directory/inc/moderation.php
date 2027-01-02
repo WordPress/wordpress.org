@@ -781,7 +781,7 @@ https://wordpress.org/photos/
 		if ( 'moderated_count' === $column_name ) {
 			$query = new \WP_Query( [
 				'fields'         => 'ids',
-				'posts_per_page' => -1,
+				'posts_per_page' => 1,
 				'post_status'    => [ 'publish', Rejection::get_post_status() ],
 				'post_type'      => Registrations::get_post_type(),
 				'meta_query'     => User::get_moderator_meta_query( $user_id, true ),

@@ -156,7 +156,7 @@ class User {
 					'inclusive' => true,
 				],
 			],
-			'posts_per_page' => -1,
+			'posts_per_page' => 1,
 			'fields'         => 'ids',
 		];
 
@@ -259,7 +259,7 @@ class User {
 			'post_status'    => Rejection::get_post_status(),
 			'author'         => $user_id,
 			'fields'         => 'ids',
-			'posts_per_page' => -1,
+			'posts_per_page' => 1,
 		];
 
 		$args['meta_query'] = self::get_rejected_photos_meta_query( $exclude_submission_errors );
@@ -398,12 +398,12 @@ class User {
 			'post_status'    => $post_statuses,
 			'meta_query'     => self::get_moderator_meta_query( $user_id, $include_rejections ),
 			'fields'         => 'ids',
-			'posts_per_page' => -1,
+			'posts_per_page' => 1,
 		];
 
 		$query = new \WP_Query( $args );
 
-		return $query->post_count;
+		return $query->found_posts;
 	}
 
 	/**
@@ -434,12 +434,12 @@ class User {
 				],
 			],
 			'fields'         => 'ids',
-			'posts_per_page' => -1,
+			'posts_per_page' => 1,
 		];
 
 		$query = new \WP_Query( $args );
 
-		return $query->post_count;
+		return $query->found_posts;
 	}
 
 	/**
