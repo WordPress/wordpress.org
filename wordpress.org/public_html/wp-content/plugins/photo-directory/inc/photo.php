@@ -179,17 +179,20 @@ class Photo {
 	}
 
 	/**
-	 * Encodes an image file into a 'data://' stream as an alternative approach
-	 * to using `exif_read_data()` (which currently has issues with the Google
-	 * Storage stream).
+	 * Copies an image file into a seekable 'php://temp' stream as an alternative
+	 * approach to calling `exif_read_data()` directly (which currently has issues
+	 * with the Google Storage stream).
+	 *
+	 * Using `php://temp` caps RAM usage at 2 MB (spilling larger images to disk)
+	 * instead of loading and base64-encoding the entire photo in memory.
 	 *
 	 * Adapted from a section of `wp_read_image_metadata()`.
 	 *
 	 * @param string $file  Path to the image file.
 	 * @param bool   $force Optional. Should any potentially cached value be
-	 *                      ignored, forcing a new read from data stream?
+	 *                      ignored, forcing a new read from the stream?
 	 *                      Default false.
-	 * @return array
+	 * @return array|false
 	 */
 	protected static function exif_read_data_as_data_stream( $file, $force = false ) {
 		$cache_key   = 'exif_from_data_stream_' . $file;
@@ -200,18 +203,42 @@ class Photo {
 			return $cached;
 		}
 
-		$image = file_get_contents( $file );
-		$image_data = "data://image/jpeg;base64," . base64_encode( $image );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Streaming into php://temp avoids loading and base64-encoding the entire image in memory.
+		$source = fopen( $file, 'rb' );
+		if ( ! $source ) {
+			return false;
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- php://temp provides a seekable stream capped at 2 MB in memory.
+		$temp = fopen( 'php://temp', 'r+b' );
+		if ( ! $temp ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing local/stream handle.
+			fclose( $source );
+			return false;
+		}
+
+		$copied = stream_copy_to_stream( $source, $temp );
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing local/stream handle.
+		fclose( $source );
+
+		if ( false === $copied || ! rewind( $temp ) ) {
+			// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing temporary stream handle.
+			fclose( $temp );
+			return false;
+		}
 
 		// Don't silence errors when in debug mode, unless running unit tests.
 		if ( defined( 'WP_DEBUG' ) && WP_DEBUG
 			&& ! defined( 'WP_RUN_CORE_TESTS' )
 		) {
-			$exif = exif_read_data( $image_data );
+			$exif = exif_read_data( $temp );
 		} else {
 			// phpcs:ignore WordPress.PHP.NoSilencedErrors -- Silencing notice and warning is intentional. See https://core.trac.wordpress.org/ticket/42480
-			$exif = @exif_read_data( $image_data );
+			$exif = @exif_read_data( $temp );
 		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Closing temporary stream handle.
+		fclose( $temp );
 
 		wp_cache_set( $cache_key, $exif, $cache_group );
 
