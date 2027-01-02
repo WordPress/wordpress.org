@@ -177,14 +177,23 @@ class GlotPress_Translate_Bridge {
 	 * @return array|false False if the current loale is English (US), an array of the Locale and slug of the GlotPress translation set otherwise.
 	 */
 	private function glotpress_locale() {
+		static $locale_cache = array();
+
 		$wp_locale = get_locale();
+		$cache_key = $wp_locale;
+
+		if ( array_key_exists( $cache_key, $locale_cache ) ) {
+			return $locale_cache[ $cache_key ];
+		}
 
 		if ( 'en_US' === $wp_locale ) {
+			$locale_cache[ $cache_key ] = false;
 			return false;
 		}
 
 		preg_match( '!^([a-z]{2,3})(_([A-Z]{2}))?(_([a-z0-9]+))?$!', $wp_locale, $matches );
 		if ( ! $matches ) {
+			$locale_cache[ $cache_key ] = false;
 			return false;
 		}
 
@@ -209,7 +218,8 @@ class GlotPress_Translate_Bridge {
 
 		$slug = $variant ?: 'default';
 
-		return compact( 'locale', 'slug' );
+		$locale_cache[ $cache_key ] = compact( 'locale', 'slug' );
+		return $locale_cache[ $cache_key ];
 	}
 
 	/**
