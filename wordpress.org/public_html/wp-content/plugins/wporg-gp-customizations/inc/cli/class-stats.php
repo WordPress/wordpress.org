@@ -1198,12 +1198,12 @@ class Stats {
 		$code .= "Locale \t\t\t\t Active contributors Past contributors All contributors" . PHP_EOL;
 		$code .= '.........................................................................................' . PHP_EOL;
 		foreach ( $locales as $locale ) {
-			$current_contributors = $this->get_translation_contributors( $locale, 365 );
-			$all_contributors     = $this->get_translation_contributors( $locale );
+			$current_contributors = $this->count_translation_contributors( $locale, 365 );
+			$all_contributors     = $this->count_translation_contributors( $locale );
 			$code                .= str_pad( $locale->english_name, 40 ) .
-									str_pad( number_format_i18n( count( $current_contributors ) ), 20 ) .
-									str_pad( number_format_i18n( count( $all_contributors ) - count( $current_contributors ) ), 20 ) .
-									str_pad( number_format_i18n( count( $all_contributors ) ), 20 ) . PHP_EOL;
+									str_pad( number_format_i18n( $current_contributors ), 20 ) .
+									str_pad( number_format_i18n( $all_contributors - $current_contributors ), 20 ) .
+									str_pad( number_format_i18n( $all_contributors ), 20 ) . PHP_EOL;
 		}
 
 		if ( ! $this->echo_the_values ) {
@@ -1513,31 +1513,50 @@ class Stats {
 	 */
 	private function count_managers( string $role, string $type = 'total' ): array {
 		global $wpdb;
+		static $site_ids = array();
 
-		$locales  = get_locales();
-		$managers = array();
+		$locales      = get_locales();
+		$managers     = array();
+		$locale_index = 0;
+
 		foreach ( $locales as $locale ) {
-			$result  = get_sites(
-				array(
-					'locale'     => $locale->wp_locale,
-					'network_id' => WPORG_GLOBAL_NETWORK_ID,
-					'path'       => '/',
-					'archived'   => 0,
-					'deleted'    => 0,
-					'fields'     => 'ids',
-					'number'     => '1',
-				)
-			);
-			$site_id = array_shift( $result );
+			++$locale_index;
+			if ( 0 === $locale_index % 50 ) {
+				$wpdb->queries = array();
+				wp_cache_flush_runtime();
+			}
+
+			if ( ! array_key_exists( $locale->wp_locale, $site_ids ) ) {
+				$result = get_sites(
+					array(
+						'locale'     => $locale->wp_locale,
+						'network_id' => WPORG_GLOBAL_NETWORK_ID,
+						'path'       => '/',
+						'archived'   => 0,
+						'deleted'    => 0,
+						'fields'     => 'ids',
+						'number'     => '1',
+					)
+				);
+
+				$site_id                        = array_shift( $result );
+				$site_ids[ $locale->wp_locale ] = $site_id ? (int) $site_id : null;
+			}
+
+			$site_id = $site_ids[ $locale->wp_locale ];
 			if ( ! $site_id ) {
 				continue;
 			}
+
 			$query = new \WP_User_Query();
 
 			$query->prepare_query(
 				array(
-					'blog_id' => $site_id,
-					'role'    => $role,
+					'blog_id'     => $site_id,
+					'role'        => $role,
+					'fields'      => 'ID',
+					'number'      => 1,
+					'count_total' => true,
 				)
 			);
 
@@ -1550,7 +1569,7 @@ class Stats {
 				// Get the users that have start translating this year.
 				$user_ids = $wpdb->get_col(
 					$wpdb->prepare(
-						"SELECT `user_id`
+						"SELECT DISTINCT `user_id`
 						FROM `{$wpdb->user_translations_count}`
 						WHERE `locale` = %s AND
 							`accepted` > 0 AND
@@ -1560,69 +1579,66 @@ class Stats {
 					)
 				);
 
+				if ( empty( $user_ids ) ) {
+					$managers[ $locale->english_name ] = 0;
+					continue;
+				}
+
 				$query->query_where .= ' AND user_id IN (' . implode( ', ', array_map( 'intval', $user_ids ) ) . ')';
+				unset( $user_ids );
 			}
 
 			$query->query();
-			$users = $query->get_results();
 
-			$managers[ $locale->english_name ] = count( $users );
+			$managers[ $locale->english_name ] = (int) $query->get_total();
 		}
 
 		return $managers;
 	}
 
 	/**
-	 * Gets the translation contributors for the given locale.
+	 * Counts the translation contributors for the given locale.
 	 *
-	 * @return array
+	 * @param GP_Locale $locale       The locale object.
+	 * @param int|null  $max_age_days Optional. Maximum age in days since last modification.
+	 * @return int
 	 */
-	private function get_translation_contributors( GP_Locale $locale, $max_age_days = null ): array {
+	private function count_translation_contributors( GP_Locale $locale, ?int $max_age_days = null ): int {
 		global $wpdb;
-
-		$contributors = array();
-
-		$date_constraint = '';
-		if ( null !== $max_age_days ) {
-			$date_constraint = $wpdb->prepare( ' AND date_modified >= CURRENT_DATE - INTERVAL %d DAY', $max_age_days );
-		}
 
 		[ $locale, $locale_slug ] = array_merge( explode( '/', $locale->slug ), array( 'default' ) );
 
-		$users = $wpdb->get_col(
+		if ( null !== $max_age_days ) {
+			return (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT( DISTINCT utc.user_id )
+					FROM %i utc
+					INNER JOIN {$wpdb->users} u ON u.ID = utc.user_id
+					WHERE utc.accepted > 0 AND
+						utc.locale = %s AND
+						utc.locale_slug = %s AND
+						utc.date_modified >= CURRENT_DATE - INTERVAL %d DAY",
+					$wpdb->user_translations_count,
+					$locale,
+					$locale_slug,
+					$max_age_days
+				)
+			);
+		}
+
+		return (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT DISTINCT user_id
-				FROM {$wpdb->user_translations_count}
-				WHERE accepted > 0 AND
-					locale = %s AND
-					locale_slug = %s",
+				"SELECT COUNT( DISTINCT utc.user_id )
+				FROM %i utc
+				INNER JOIN {$wpdb->users} u ON u.ID = utc.user_id
+				WHERE utc.accepted > 0 AND
+					utc.locale = %s AND
+					utc.locale_slug = %s",
+				$wpdb->user_translations_count,
 				$locale,
 				$locale_slug
-			) . $date_constraint
+			)
 		);
-
-		if ( ! $users ) {
-			return $contributors;
-		}
-
-		$user_data = $wpdb->get_results( "SELECT user_nicename, display_name, user_email FROM $wpdb->users WHERE ID IN (" . implode( ',', $users ) . ')' );
-		foreach ( $user_data as $user ) {
-			if ( $user->display_name && $user->display_name !== $user->user_nicename ) {
-				$contributors[ $user->user_nicename ] = array(
-					'display_name' => $user->display_name,
-					'nice_name'    => $user->user_nicename,
-				);
-			} else {
-				$contributors[ $user->user_nicename ] = array(
-					'display_name' => $user->user_nicename,
-					'nice_name'    => $user->user_nicename,
-				);
-			}
-		}
-
-		uasort( $contributors, fn( $a, $b ) => strnatcasecmp( $a['display_name'], $b['display_name'] ) );
-
-		return $contributors;
 	}
 
 	/**
