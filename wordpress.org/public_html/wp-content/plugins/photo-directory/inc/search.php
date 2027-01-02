@@ -130,18 +130,15 @@ class Search {
 		global $wpdb;
 
 		if ( self::is_search( $query ) ) {
-			$insert_at = strpos( $where, 'OR (' . $wpdb->prefix . 'posts.post_content REGEXP ' );
-			if ( $insert_at ) {
-				$or_tag = $wpdb->prepare( "OR
-					(
-						tt_search.taxonomy = %s
-						AND
-						t_search.name = %s
-					) ",
+			// The parentheses wrap all of the words, the first word, and its first column.
+			$insert_at = strpos( $where, "((({$wpdb->posts}.post_" );
+			if ( false !== $insert_at ) {
+				$tag_or = $wpdb->prepare(
+					'( tt_search.taxonomy = %s AND t_search.name = %s ) OR ',
 					Registrations::get_taxonomy( 'tags' ),
-					get_query_var('s')
+					get_query_var( 's' )
 				);
-				$where = substr_replace( $where, $or_tag, $insert_at, 0 );
+				$where  = substr_replace( $where, $tag_or, $insert_at + 1, 0 );
 			}
 		}
 
