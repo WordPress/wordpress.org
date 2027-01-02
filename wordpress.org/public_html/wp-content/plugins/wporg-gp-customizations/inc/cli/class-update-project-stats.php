@@ -101,7 +101,12 @@ class Update_Project_Stats extends WP_CLI_Command {
 		$total_updated = 0;
 
 		// Update statistics for each project
-		foreach ( $project_ids as $project_id ) {
+		foreach ( $project_ids as $i => $project_id ) {
+			if ( 0 === $i % 50 ) {
+				$GLOBALS['wpdb']->queries = array();
+				wp_cache_flush_runtime();
+			}
+
 			$current_project = GP::$project->get( $project_id );
 			
 			if ( ! $current_project ) {
@@ -135,7 +140,7 @@ class Update_Project_Stats extends WP_CLI_Command {
 	 * @return array Array of project IDs.
 	 */
 	private function get_project_and_subproject_ids( $project ) {
-		$project_ids = array( $project->id );
+		$project_chunks = array( array( $project->id ) );
 
 		// Find all subprojects
 		$subprojects = GP::$project->find_many(
@@ -146,11 +151,10 @@ class Update_Project_Stats extends WP_CLI_Command {
 
 		// Recursively get IDs from subprojects
 		foreach ( $subprojects as $subproject ) {
-			$subproject_ids = $this->get_project_and_subproject_ids( $subproject );
-			$project_ids = array_merge( $project_ids, $subproject_ids );
+			$project_chunks[] = $this->get_project_and_subproject_ids( $subproject );
 		}
 
-		return $project_ids;
+		return array_merge( ...$project_chunks );
 	}
 
 	/**

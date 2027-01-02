@@ -517,15 +517,18 @@ class Language_Pack extends WP_CLI_Command {
 			$json_content = $format->print_exported_file( $gp_project, $gp_locale, $set, $entries );
 
 			// Decode and add comment with file reference for debugging.
-			$json_content_decoded          = json_decode( $json_content );
+			$json_content_decoded = json_decode( $json_content );
+			unset( $json_content );
 			$json_content_decoded->comment = [ 'reference' => $file ];
 
 			$json_content = wp_json_encode( $json_content_decoded );
+			unset( $json_content_decoded );
 
 			$hash = md5( $file );
 			$dest = "{$base_dest}-{$hash}.json";
 
 			file_put_contents( $dest, $json_content );
+			unset( $json_content );
 
 			$files[] = $dest;
 		}
@@ -746,10 +749,11 @@ class Language_Pack extends WP_CLI_Command {
 			$mapping    = $this->build_mapping( $entries );
 			$po_entries = array_key_exists( 'po', $mapping ) ? $mapping['po'] : [];
 
-			unset( $mapping['po'] );
+			unset( $mapping['po'], $entries );
 
 			// Create JED json files for each JS file.
 			$additional_files = $this->build_json_files( $data->gp_project, $gp_locale, $set, $mapping, $json_file_base );
+			unset( $mapping );
 
 			// Create PHP file.
 			$php_file_written = $this->build_php_file( $data->gp_project, $gp_locale, $set, $po_entries, $php_file );
@@ -759,6 +763,11 @@ class Language_Pack extends WP_CLI_Command {
 
 			// Create PO file.
 			$last_modified = $this->build_po_file( $data->gp_project, $gp_locale, $set, $po_entries, $po_file );
+			unset( $po_entries );
+
+			// Free runtime caches and query logs before spawning external tools or loading the next locale.
+			$GLOBALS['wpdb']->queries = array();
+			wp_cache_flush_runtime();
 
 			if ( is_wp_error( $last_modified ) ) {
 				WP_CLI::warning( sprintf( "PO generation for {$wp_locale} failed: %s", $last_modified->get_error_message() ) );

@@ -72,11 +72,12 @@ class Init_Locale extends WP_CLI_Command {
 
 		// Themes
 		$theme_projects = $wpdb->get_col( "SELECT path FROM {$wpdb->gp_projects} WHERE `parent_project_id` = 523 AND `active` = 1" );
-		$projects = array_merge( $projects, $theme_projects );
+		$projects       = array_merge( $projects, $theme_projects );
+		unset( $theme_projects );
 
 		// Plugins
 		$_plugin_projects = $wpdb->get_col( "SELECT path FROM {$wpdb->gp_projects} WHERE `parent_project_id` = 17 AND `active` = 1" );
-		$plugin_projects = array();
+		$plugin_projects  = array();
 		foreach ( $_plugin_projects as $plugin_project ) {
 			$plugin_projects[] = $plugin_project . '/dev';
 			$plugin_projects[] = $plugin_project . '/dev-readme';
@@ -85,8 +86,14 @@ class Init_Locale extends WP_CLI_Command {
 		}
 		unset( $_plugin_projects );
 		$projects = array_merge( $projects, $plugin_projects );
+		unset( $plugin_projects );
 
-		foreach ( $projects as $project_path ) {
+		foreach ( $projects as $i => $project_path ) {
+			if ( 0 === $i % 100 ) {
+				$wpdb->queries = array();
+				wp_cache_flush_runtime();
+			}
+
 			$project = GP::$project->by_path( $project_path );
 			if ( ! $project ) {
 				continue;
