@@ -197,9 +197,32 @@ class Stats extends GP_Route {
 			die();
 		}
 
+		// Batch-load all required GlotPress projects.
+		$project_paths = array();
+		foreach ( array_keys( $items ) as $slug ) {
+			$base_path       = 'wp-' . $view . '/' . $slug;
+			$project_paths[] = $base_path;
+			if ( 'plugins' === $view ) {
+				$project_paths[] = $base_path . '/stable';
+				$project_paths[] = $base_path . '/dev';
+			}
+		}
+
+		$projects_by_path = array();
+		foreach ( array_chunk( $project_paths, 500 ) as $path_chunk ) {
+			$placeholders   = implode( ', ', array_fill( 0, count( $path_chunk ), '%s' ) );
+			$found_projects = GP::$project->many(
+				"SELECT * FROM {$wpdb->gp_projects} WHERE path IN ( {$placeholders} )",
+				...$path_chunk
+			);
+			foreach ( $found_projects as $found_project ) {
+				$projects_by_path[ strtolower( $found_project->path ) ] = $found_project;
+			}
+		}
+
 		$project_ids = [];
 		foreach ( $items as $slug => $details ) {
-			$items[$slug]->project = GP::$project->by_path( 'wp-' . $view . '/' . $slug );
+			$items[ $slug ]->project = $projects_by_path[ strtolower( 'wp-' . $view . '/' . $slug ) ] ?? null;
 			if ( ! $items[$slug]->project || ! $items[$slug]->project->active ) {
 				// Not all top-all-time plugins/themes have translation projects.
 				unset( $items[ $slug ] );
@@ -210,8 +233,8 @@ class Stats extends GP_Route {
 				// For plugins, we're ignoring the Readme projects as they're not immediately useful.
 				// The display will use the "Code Stable" if present, else "Code Development"
 				$code_project =
-					GP::$project->by_path( 'wp-' . $view . '/' . $slug . '/stable' ) ?:
-					GP::$project->by_path( 'wp-' . $view . '/' . $slug . '/dev' );
+					( $projects_by_path[ strtolower( 'wp-' . $view . '/' . $slug . '/stable' ) ] ?? null ) ?:
+					( $projects_by_path[ strtolower( 'wp-' . $view . '/' . $slug . '/dev' ) ] ?? null );
 
 				// No code project? This happens when the plugin isn't translatable. The readme projects still exist though.
 				if ( ! $code_project ) {
@@ -225,7 +248,7 @@ class Stats extends GP_Route {
 			}
 		}
 
-		$sql_project_ids = implode( ', ', array_map( 'intval', array_keys( $project_ids ) ) );
+		$sql_project_ids = implode( ', ', array_map( 'intval', array_keys( $project_ids ) ) ) ?: '0';
 		$stats = $wpdb->get_results( $wpdb->prepare(
 			"SELECT `project_id`, `all`, `current`, `waiting`, `fuzzy`, `untranslated`
 				FROM {$wpdb->project_translation_status}
